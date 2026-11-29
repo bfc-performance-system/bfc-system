@@ -1696,6 +1696,8 @@ function fbEscucharSubnodos(){
     if(JSON.stringify(v)===JSON.stringify(PRUEBAS)) return;
     PRUEBAS = v;
     try{ localStorage.setItem('bfc_pruebas', JSON.stringify(PRUEBAS)); }catch(e){}
+    // R1-fix: escribir también en clave mayúscula para compatibilidad con indexNeuromuscular()
+    try{ localStorage.setItem('BFC_PRUEBAS', JSON.stringify(PRUEBAS)); }catch(e){}
     console.log('[BFC-SYNC] pruebas actualizadas');
     _fbRenderPaginaActiva();
   }, function(e){ console.warn('[BFC-SYNC] pruebas err:', e.message); });
@@ -1710,6 +1712,103 @@ function fbEscucharSubnodos(){
     console.log('[BFC-SYNC] bien_extra actualizado');
     _fbRenderPaginaActiva();
   }, function(e){ console.warn('[BFC-SYNC] bien_extra err:', e.message); });
+
+  // bfc/sesion_grupos — grupos de trabajo por sesión (R4: listener para sincronización entre dispositivos)
+  window.fbDB.ref('bfc/sesion_grupos').on('value', function(snap){
+    var v = snap.val();
+    if(!v || typeof v !== 'object') return;
+    var cambio = false;
+    Object.keys(v).forEach(function(sesId){
+      var entry = v[sesId];
+      if(!entry || typeof entry !== 'object') return;
+      var gKey = 'BFC_GRUPOS_' + sesId;
+      var tKey = 'BFC_TIEMPOS_' + sesId;
+      // Solo actualizar si hay datos y son distintos a lo local
+      if(entry.grupos){
+        var local = {}; try{ var lr=localStorage.getItem(gKey); if(lr) local=JSON.parse(lr)||{}; }catch(e){}
+        if(JSON.stringify(entry.grupos)!==JSON.stringify(local)){
+          try{ localStorage.setItem(gKey, JSON.stringify(entry.grupos)); cambio=true; }catch(e){}
+        }
+      }
+      if(entry.tiempos){
+        var localT = {}; try{ var lt=localStorage.getItem(tKey); if(lt) localT=JSON.parse(lt)||{}; }catch(e){}
+        if(JSON.stringify(entry.tiempos)!==JSON.stringify(localT)){
+          try{ localStorage.setItem(tKey, JSON.stringify(entry.tiempos)); cambio=true; }catch(e){}
+        }
+      }
+      if(entry.fecha && entry.fecha && sesId){
+        try{
+          var fidx = {}; try{ var fr=localStorage.getItem('BFC_GRUPOS_FECHA_IDX'); if(fr) fidx=JSON.parse(fr)||{}; }catch(e){}
+          if(fidx[entry.fecha] !== sesId){ fidx[entry.fecha]=sesId; localStorage.setItem('BFC_GRUPOS_FECHA_IDX',JSON.stringify(fidx)); cambio=true; }
+        }catch(e){}
+      }
+    });
+    if(cambio){
+      console.log('[BFC-SYNC] sesion_grupos actualizado');
+      _fbRenderPaginaActiva();
+    }
+  }, function(e){ console.warn('[BFC-SYNC] sesion_grupos err:', e.message); });
+
+  // bfc/eval_pre — evaluaciones PRE jornada (R3: listener para sincronización entre dispositivos)
+  window.fbDB.ref('bfc/eval_pre').on('value', function(snap){
+    var v = snap.val();
+    if(!v) return;
+    if(typeof v !== 'object') return;
+    // Comparar con lo que tenemos en localStorage para no pisar cambios locales más recientes
+    var local = {}; try{ var lRaw=localStorage.getItem('BFC_EVAL_PRE'); if(lRaw) local=JSON.parse(lRaw)||{}; }catch(e){}
+    if(JSON.stringify(v)===JSON.stringify(local)) return;
+    try{ localStorage.setItem('BFC_EVAL_PRE', JSON.stringify(v)); }catch(e){}
+    console.log('[BFC-SYNC] eval_pre actualizado');
+    _fbRenderPaginaActiva();
+  }, function(e){ console.warn('[BFC-SYNC] eval_pre err:', e.message); });
+
+  // bfc/gps_cat — datos GPS/Catapult (R7: listener para sincronización real-time entre dispositivos)
+  window.fbDB.ref('bfc/gps_cat').on('value', function(snap){
+    var v = snap.val();
+    if(!v) return;
+    var arr = Array.isArray(v) ? v : safeArr(v);
+    if(JSON.stringify(arr)===JSON.stringify( (function(){ try{ var r=localStorage.getItem('BFC_GPS_CAT'); return r?JSON.parse(r):[]; }catch(e){ return []; } })() )) return;
+    try{ localStorage.setItem('BFC_GPS_CAT', JSON.stringify(arr)); }catch(e){}
+    console.log('[BFC-SYNC] gps_cat actualizado:', arr.length);
+    _fbRenderPaginaActiva();
+  }, function(e){ console.warn('[BFC-SYNC] gps_cat err:', e.message); });
+
+  // bfc/notif — notificaciones del staff (R6: listener para sincronización real-time entre dispositivos)
+  window.fbDB.ref('bfc/notif').on('value', function(snap){
+    var v = snap.val();
+    if(!v) return;
+    var arr = Array.isArray(v) ? v : safeArr(v);
+    if(JSON.stringify(arr)===JSON.stringify(NOTIF_DB)) return;
+    NOTIF_DB = arr;
+    try{ localStorage.setItem('BFC_NOTIF', JSON.stringify(NOTIF_DB)); }catch(e){}
+    console.log('[BFC-SYNC] notif actualizado:', NOTIF_DB.length);
+    if(typeof notifActualizarBadge==='function') notifActualizarBadge();
+    _fbRenderPaginaActiva();
+  }, function(e){ console.warn('[BFC-SYNC] notif err:', e.message); });
+
+  // bfc/pp_db — post-partido (R2: listener para sincronización real-time entre dispositivos)
+  window.fbDB.ref('bfc/pp_db').on('value', function(snap){
+    var v = snap.val();
+    if(!v) return;
+    var arr = Array.isArray(v) ? v : safeArr(v);
+    if(JSON.stringify(arr)===JSON.stringify(PP_DB)) return;
+    PP_DB = arr;
+    try{ localStorage.setItem('BFC_POSTPARTIDO_DB', JSON.stringify(PP_DB)); }catch(e){}
+    console.log('[BFC-SYNC] pp_db actualizado:', PP_DB.length);
+    _fbRenderPaginaActiva();
+  }, function(e){ console.warn('[BFC-SYNC] pp_db err:', e.message); });
+
+  // bfc/ip_db — informe de partido (R2: listener para sincronización real-time entre dispositivos)
+  window.fbDB.ref('bfc/ip_db').on('value', function(snap){
+    var v = snap.val();
+    if(!v) return;
+    var arr = Array.isArray(v) ? v : safeArr(v);
+    if(JSON.stringify(arr)===JSON.stringify(IP_DB)) return;
+    IP_DB = arr;
+    try{ localStorage.setItem('BFC_IP_DB', JSON.stringify(IP_DB)); }catch(e){}
+    console.log('[BFC-SYNC] ip_db actualizado:', IP_DB.length);
+    _fbRenderPaginaActiva();
+  }, function(e){ console.warn('[BFC-SYNC] ip_db err:', e.message); });
 
   // bfc/historial — fbEscucharHistorial() ya maneja este nodo correctamente.
   // Bug 3 fix: removido listener duplicado aquí para evitar doble disparo y condiciones de carrera.
@@ -7496,6 +7595,8 @@ function jornadaEvalGuardar(){
     }
   });
   try{ localStorage.setItem('BFC_EVAL_PRE', JSON.stringify(evalDB)); }catch(e){}
+  // R3-fix: escritura directa al sub-nodo eval_pre para sincronización entre dispositivos
+  if(window.fbDB){ try{ window.fbDB.ref('bfc/eval_pre').set(evalDB||{}); }catch(e){} }
   fbAuditLog('jornada','Evaluaciones PRE guardadas para '+hoy);
   toast('✅ Evaluaciones guardadas');
   renderJornada();
@@ -7572,6 +7673,8 @@ function jornadaEvalProcesarCSV(fecha){
       importados++;
     }
     try{ localStorage.setItem('BFC_EVAL_PRE', JSON.stringify(evalDB)); }catch(err){}
+    // R3-fix: escritura directa al sub-nodo eval_pre para sincronización entre dispositivos
+    if(window.fbDB){ try{ window.fbDB.ref('bfc/eval_pre').set(evalDB||{}); }catch(err2){} }
     fbAuditLog('jornada','CSV eval-pre importado para '+fecha+': '+importados+' registros');
     closeModal();
     var msg = '✅ Importados: '+importados+' jugadores para '+fecha+'.';
@@ -7672,6 +7775,8 @@ function jornadaEliminarSesion(sesId){
       cntEval = Object.keys(evalDB_del[ses.fecha]).filter(function(k){ return k!=='_loaded'; }).length;
       delete evalDB_del[ses.fecha];
       localStorage.setItem('BFC_EVAL_PRE', JSON.stringify(evalDB_del));
+      // R3-fix: sincronizar eliminación al sub-nodo eval_pre
+      if(window.fbDB){ try{ window.fbDB.ref('bfc/eval_pre').set(evalDB_del||{}); }catch(e2){} }
     }
   }catch(e){}
   guardar();
@@ -14378,6 +14483,8 @@ function gpsEliminarSesion(){
   var gpsDB2=[]; try{ var gd2=localStorage.getItem('BFC_GPS_CAT'); if(gd2) gpsDB2=JSON.parse(gd2)||[]; }catch(e){}
   var gpsDB2Filtered = safeArr(gpsDB2).filter(function(r){ return r.fecha!==fechaSel; });
   try{ localStorage.setItem('BFC_GPS_CAT', JSON.stringify(gpsDB2Filtered)); }catch(e){}
+  // R7-fix: escritura directa al sub-nodo gps_cat para propagación inmediata entre dispositivos
+  if(window.fbDB){ try{ window.fbDB.ref('bfc/gps_cat').set(gpsDB2Filtered||[]); }catch(e){} }
 
   guardar();
   fbGuardar();
@@ -14509,6 +14616,8 @@ function guardarEntradaManualGPS(){
     ts: Date.now()
   });
   try{ localStorage.setItem('BFC_GPS_CAT', JSON.stringify(gpsDB)); }catch(e){ toast('❌ Error al guardar'); return; }
+  // R7-fix: escritura directa al sub-nodo gps_cat para propagación inmediata entre dispositivos
+  if(window.fbDB){ try{ window.fbDB.ref('bfc/gps_cat').set(gpsDB||[]); }catch(e){} }
   fbGuardar(); // sincronizar GPS a Firebase
   closeModal();
   toast('✅ Datos GPS guardados para '+nombre);
@@ -26201,6 +26310,8 @@ var NOTIF_AUTOR_ACTIVO = 'pf'; // por defecto el PF
 function notifSave(){
   try{ localStorage.setItem('BFC_NOTIF', JSON.stringify(NOTIF_DB)); }catch(e){}
   notifActualizarBadge();
+  // R6-fix: escritura directa al sub-nodo notif para propagación inmediata entre dispositivos
+  if(window.fbDB){ try{ window.fbDB.ref('bfc/notif').set(NOTIF_DB||[]); }catch(e){} }
   fbGuardar(); // sincronizar notificaciones a Firebase para todo el staff
 }
 function notifLoad(){
@@ -28742,6 +28853,8 @@ function catapultProcesarCSV(){
     }
 
     try{ localStorage.setItem('BFC_GPS_CAT', JSON.stringify(gpsDB)); }catch(ex){ toast('❌ Error guardando'); return; }
+    // R7-fix: escritura directa al sub-nodo gps_cat para propagación inmediata entre dispositivos
+    if(window.fbDB){ try{ window.fbDB.ref('bfc/gps_cat').set(gpsDB||[]); }catch(ex2){} }
     fbGuardar();
     fbAuditLog('gps','CSV Catapult importado: fecha='+fecha+', importados='+importados+', no_encontrados='+noEncontrados.length);
     // Recalcular UA automáticamente al importar GPS (silencioso — sin toast propio)
@@ -31251,7 +31364,12 @@ function bfcLimpiarChat(){
 var IP_DB_KEY = 'BFC_IP_DB';
 var IP_DB = [];
 function ipLoad(){ try{ var d=localStorage.getItem(IP_DB_KEY); if(d) IP_DB=JSON.parse(d)||[]; }catch(e){} }
-function ipSave(){ try{ localStorage.setItem(IP_DB_KEY, JSON.stringify(IP_DB)); }catch(e){} fbGuardar(); }
+function ipSave(){
+  try{ localStorage.setItem(IP_DB_KEY, JSON.stringify(IP_DB)); }catch(e){}
+  // R2-fix: escritura directa al sub-nodo para propagación inmediata entre dispositivos
+  if(window.fbDB){ try{ window.fbDB.ref('bfc/ip_db').set(IP_DB||[]); }catch(e){} }
+  fbGuardar();
+}
 
 function renderInformePartido(){
   var el = document.getElementById('page-informepartido');
@@ -31509,8 +31627,8 @@ function ipVerPDF(){
   var resColor=ip.golesF>ip.golesC?'#059669':ip.golesF<ip.golesC?'#dc2626':'#d97706';
   function jugNombre(jug){ var jd=plantelAll.find(function(p){ return p.id===jug.pid; }); return jd?((jd.apellido||jd.nombre||'').toUpperCase()):(jug.nombre||jug.pid||'').toUpperCase(); }
   function jugDorsal(jug){ var jd=plantelAll.find(function(p){ return p.id===jug.pid; }); return jd?(jd.dorsal||'—'):'—'; }
+  // R5-fix: detectar bloqueo de popup en móvil y usar blob URL como fallback
   var w=window.open('','_blank');
-  if(!w){ toast('Permite ventanas emergentes'); return; }
   var htmlP='<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Informe Partido '+ip.fecha+'</title>'
     +'<style>*{margin:0;padding:0;box-sizing:border-box;}body{font-family:Arial,sans-serif;font-size:11px;color:#1a1a1a;padding:20px;max-width:860px;margin:auto;}'
     +'h1{font-size:18px;font-weight:900;text-align:center;margin:8px 0;}'
@@ -31565,8 +31683,17 @@ function ipVerPDF(){
   htmlP+='<span>Generado: '+new Date().toLocaleDateString('es-CO')+'</span></div>';
   htmlP+='<div style="text-align:center;margin-top:16px;"><button onclick="window.print()" style="padding:8px 24px;background:#1a1a1a;color:#fff;border:none;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">🖨️ Imprimir / Guardar PDF</button></div>';
   htmlP+='</body></html>';
-  w.document.write(htmlP);
-  w.document.close();
+  if(w){ w.document.write(htmlP); w.document.close(); }
+  else {
+    // R5-fix: fallback para móvil cuando popup está bloqueado — abrir como blob URL
+    try{
+      var blob=new Blob([htmlP],{type:'text/html'});
+      var burl=URL.createObjectURL(blob);
+      var a=document.createElement('a'); a.href=burl; a.target='_blank'; a.rel='noopener';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function(){ URL.revokeObjectURL(burl); },10000);
+    }catch(e2){ toast('⚠️ No se pudo abrir la vista de impresión. Permite ventanas emergentes en el navegador.'); }
+  }
 }
 
 
@@ -31633,7 +31760,13 @@ window.cvCargarEstadoGuardado = cvCargarEstadoGuardado;
 var BFC_PP_KEY = 'BFC_POSTPARTIDO_DB';
 // PP_DB declarado globalmente al inicio del script para compatibilidad con fbEscuchar
 function ppLoad(){ try{ var r=localStorage.getItem(BFC_PP_KEY); PP_DB=r?JSON.parse(r):[]; }catch(e){ PP_DB=[]; } }
-function ppSave(){ try{ localStorage.setItem(BFC_PP_KEY,JSON.stringify(PP_DB)); }catch(e){} fbGuardar(); fbAuditLog('post-partido','Guardado análisis post-partido'); }
+function ppSave(){
+  try{ localStorage.setItem(BFC_PP_KEY,JSON.stringify(PP_DB)); }catch(e){}
+  // R2-fix: escritura directa al sub-nodo para propagación inmediata entre dispositivos
+  if(window.fbDB){ try{ window.fbDB.ref('bfc/pp_db').set(PP_DB||[]); }catch(e){} }
+  fbGuardar();
+  fbAuditLog('post-partido','Guardado análisis post-partido');
+}
 function infPartidoKey(fecha,rival){ return fecha+'_'+(rival||'').replace(/\s+/g,'_'); }
 
 // ─── Render principal ───────────────────────────────────────────────────────
@@ -32097,8 +32230,8 @@ function ppVerPDF(){
   var resColor=state.golesF>state.golesC?'#059669':state.golesF<state.golesC?'#dc2626':'#d97706';
   function jugN(j){ var jd=plantelAll.find(function(p){ return p.id===j.pid; }); return jd?((jd.apellido||jd.nombre||'').toUpperCase()):(j.nombre||'').toUpperCase(); }
   function jugD(j){ var jd=plantelAll.find(function(p){ return p.id===j.pid; }); return jd?(jd.dorsal||'—'):'—'; }
+  // R5-fix: detectar bloqueo de popup en móvil y usar blob URL como fallback
   var w=window.open('','_blank');
-  if(!w){ toast('Permite ventanas emergentes'); return; }
   var html='<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Post Partido</title>'
     +'<style>*{margin:0;padding:0;box-sizing:border-box;}body{font-family:Arial,sans-serif;font-size:11px;color:#1a1a1a;padding:20px;max-width:860px;margin:auto;}'
     +'.hdr{text-align:center;border-bottom:3px solid #1a1a1a;margin-bottom:16px;padding-bottom:12px;}'
@@ -32168,7 +32301,17 @@ function ppVerPDF(){
   html+='</div>';
   html+='<div style="text-align:center;margin-top:16px;"><button onclick="window.print()" style="padding:8px 24px;background:#1a1a1a;color:#fff;border:none;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;">🖨️ Imprimir / Guardar como PDF</button></div>';
   html+='</body></html>';
-  w.document.write(html); w.document.close();
+  if(w){ w.document.write(html); w.document.close(); }
+  else {
+    // R5-fix: fallback para móvil cuando popup está bloqueado — abrir como blob URL
+    try{
+      var blob2=new Blob([html],{type:'text/html'});
+      var burl2=URL.createObjectURL(blob2);
+      var a2=document.createElement('a'); a2.href=burl2; a2.target='_blank'; a2.rel='noopener';
+      document.body.appendChild(a2); a2.click(); document.body.removeChild(a2);
+      setTimeout(function(){ URL.revokeObjectURL(burl2); },10000);
+    }catch(e3){ toast('⚠️ No se pudo abrir la vista de impresión. Permite ventanas emergentes en el navegador.'); }
+  }
 }
 window.ppVerPDF=ppVerPDF;
 
