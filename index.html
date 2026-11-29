@@ -29517,7 +29517,7 @@ function dispEditarEstado(jid, fecha, nombre){
 
   // Si el estado actual es baja/rehabilitacion (gestionado por médico), mostrar en disponible como fallback operativo
   var estadoOp = est.estado||'disponible';
-  if(estadoOp==='baja'||estadoOp==='rehabilitacion') estadoOp='disponible';
+  if(estadoOp==='baja'||estadoOp==='rehabilitacion'||estadoOp==='readaptacion') estadoOp='disponible';
   _dispEstadoSel = estadoOp;
 
   // Mostrar referencia de novedad activa si existe
