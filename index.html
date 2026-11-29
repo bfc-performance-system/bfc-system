@@ -24854,6 +24854,14 @@ function histEliminar(id){
 function _histEliminarOk(id){
   HISTORIAL_DB = HISTORIAL_DB.filter(function(s){ return s.id!==id; });
   histSave(); renderHistorial();
+  // Eliminar el nodo en Firebase para que no vuelva a aparecer al recargar
+  if(window.fbDB && _histFirebaseLoaded){
+    window.fbDB.ref('bfc/historial/'+id).remove().then(function(){
+      console.log('[BFC] Sesión eliminada de Firebase:', id);
+    }).catch(function(e){
+      console.warn('[BFC] Error al eliminar sesión de Firebase:', e.message);
+    });
+  }
 }
 
 function histCargarSesion(id){
