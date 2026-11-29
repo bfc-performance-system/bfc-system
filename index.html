@@ -21461,6 +21461,9 @@ function sesEscucharFb(){
 }
 
 // ── Cargar sesión activa de hoy desde Firebase (al abrir el módulo) ────
+// Variables de módulo para compartir entre sesCargarActivaFb y _sesCargarActivaFbInterno
+var _sesLocalGuardado = null;
+var _sesLocalTsCache  = 0;
 function sesCargarActivaFb(cb){
   // Intentar leer desde localStorage primero (más rápido y tiene imágenes)
   var localGuardado = null;
@@ -21469,6 +21472,9 @@ function sesCargarActivaFb(cb){
     var ls = localStorage.getItem('BFC_SES_LOCAL');
     if(ls){ localGuardado = JSON.parse(ls); localTs = localGuardado._localTs || 0; }
   }catch(e){}
+  // Compartir con _sesCargarActivaFbInterno (distinto scope)
+  _sesLocalGuardado = localGuardado;
+  _sesLocalTsCache  = localTs;
   // NO cargar localStorage de forma provisional antes de que Firebase responda.
   // Firebase es la fuente de verdad: si dice null, no hay sesión activa aunque haya datos locales.
   // El localStorage se usa solo como respaldo de imágenes y merge cuando Firebase confirma sesión activa.
@@ -21560,6 +21566,9 @@ function _sesCargarActivaFbInterno(cb){
       return;
     }
     var tsRemoto = d._ts || 0;
+    // Usar variables de módulo compartidas desde sesCargarActivaFb (localTs/localGuardado no están en este scope)
+    var localTs      = _sesLocalTsCache;
+    var localGuardado = _sesLocalGuardado;
     // Si no tenemos sesión local, o Firebase es más reciente: aplicar Firebase
     if(tsRemoto > localTs || !localGuardado){
       // Firebase tiene datos más recientes (otro dispositivo editó después que nosotros)
