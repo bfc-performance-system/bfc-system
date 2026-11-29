@@ -3473,10 +3473,11 @@ function renderPlantilla(){
       if(apellidoCorto) h += "<div onclick=\"plantillaMostrarJugador(\'"+j.id+"\');\" style='font-size:7.5px;font-weight:600;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;line-height:1.1;'>"+escHtml(apellidoCorto)+(num?' #'+escHtml(num):'')+"</div>";
       else if(num) h += "<div style='font-size:7.5px;color:#475569;'>#"+escHtml(num)+"</div>";
       if(anioN) h += "<div style='font-size:7px;color:#334155;'>"+anioN+"</div>";
-      // Indicador de restricción bajo el nombre (verde claro, texto mínimo)
+      // Indicador de restricción bajo el nombre — emoji ⚠️ clickeable, muestra detalle en popup
       if(esRestriccion){
         var _restTxt = (dispEstP&&dispEstP.restriccion) ? dispEstP.restriccion : 'Restricción';
-        h += "<div style='font-size:6.5px;font-weight:700;color:#86efac;background:rgba(134,239,172,.12);border:1px solid rgba(134,239,172,.3);border-radius:4px;padding:1px 4px;margin-top:2px;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;'>⚡ "+escHtml(_restTxt)+"</div>";
+        h += "<span onclick=\"event.stopPropagation();var el=document.getElementById('restpop_"+j.id+"');if(el){el.style.display=el.style.display==='none'?'block':'none';}\" style='cursor:pointer;font-size:11px;display:inline-block;margin-top:2px;line-height:1;' title='Ver restricción'>⚠️</span>"
+           + "<div id='restpop_"+j.id+"' style='display:none;position:absolute;z-index:999;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);background:#1e293b;border:1px solid rgba(245,158,11,.5);border-radius:6px;padding:5px 8px;font-size:9px;font-weight:600;color:#fbbf24;white-space:nowrap;max-width:180px;white-space:normal;line-height:1.3;box-shadow:0 4px 12px rgba(0,0,0,.5);'>⚠️ "+escHtml(_restTxt)+"</div>";
       }
 
       if(j._esManual){
