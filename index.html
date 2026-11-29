@@ -748,7 +748,11 @@ function fbRestaurarBackup(key) {
     if (o.jdb)           JDB = safeArr(o.jdb);
     if (o.sdb)           SDB = safeArr(o.sdb);
     if (o.ci_db)         CI_DB = safeArr(o.ci_db);
-    if (o.historial)     HISTORIAL_DB = safeArr(o.historial);
+    // ⚠️ HISTORIAL: ignorar historial del payload raíz (bfc) — el historial se gestiona
+    // exclusivamente por fbEscucharHistorial() que lee bfc/historial directamente.
+    // Si lo cargamos aquí desde o.historial (payload que puede ser antiguo o incompleto)
+    // sobreescribiríamos HISTORIAL_DB con datos desactualizados y perderíamos sesiones.
+    // if (o.historial)  HISTORIAL_DB = safeArr(o.historial); // ← DESACTIVADO INTENCIONALMENTE
     if (o.ejercicios)    EJERCICIOS_DB = safeArr(o.ejercicios);
     if (o.notif)         NOTIF_DB = safeArr(o.notif);
     if (o.disp_db)       DISP_DB = safeArr(o.disp_db);
@@ -1814,7 +1818,11 @@ function fbGuardar() {
     var payload = {
       pl: PL, carga: CARGA, bien: BIEN, neuro: NEURO, evs: EVS.filter(function(ev){ if(ev.tipo!=='partido') return true; var t=(ev.titulo||'').trim().toLowerCase(); if(t==='bfc vs rival'||t.endsWith(' vs rival')) return false; if((ev.rival||'').trim().toLowerCase()==='rival') return false; return true; }),
       jdb: jdbSinFotos, sdb: SDB, pruebas: PRUEBAS||[], ci_db: CI_DB||[],
-      historial: HISTORIAL_DB||[], ejercicios: EJERCICIOS_DB||[],
+      // ⚠️ HISTORIAL EXCLUIDO DEL PAYLOAD: el historial ya se maneja con histSave() usando
+      // .update() por ID individual (bfc/historial/<sesId>). Si lo incluimos aquí con
+      // fbDB.ref('bfc').update({historial:[...]}) reemplazaría TODO el nodo historial con
+      // el array actual en memoria, borrando sesiones que no estén en HISTORIAL_DB en este momento.
+      ejercicios: EJERCICIOS_DB||[],
       notif: NOTIF_DB||[],
       expedientes_db: safeArr(EXPEDIENTES_DB),
       novedades_db: safeArr(NOVEDADES_DB),
