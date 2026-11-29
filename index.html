@@ -28939,8 +28939,14 @@ function dispGetInfo(key){
 
 // ─── CRUCE 1: Bienestar × Carga Interna → Semáforo riesgo ──────
 function cruzarBienestarCarga(jugId, fecha){
+  // Leer bienestar: primero desde array en memoria (BIEN, cargado desde Firebase),
+  // con fallback a localStorage para compatibilidad
   var bienDS = [];
-  try{ var d=localStorage.getItem('BFC_BW'); if(d) bienDS=JSON.parse(d)||[]; }catch(e){}
+  if(typeof BIEN !== 'undefined' && Array.isArray(BIEN) && BIEN.length){
+    bienDS = BIEN;
+  } else {
+    try{ var d=localStorage.getItem('BFC_BW'); if(d) bienDS=JSON.parse(d)||[]; }catch(e){}
+  }
 
   var bienReg = bienDS.filter(function(r){ return r.jugadorId===jugId && r.fecha===fecha; });
   var bienScore = null;
@@ -28950,7 +28956,8 @@ function cruzarBienestarCarga(jugId, fecha){
     bienScore = (dims.reduce(function(a,v){ return a+v; },0) / dims.length) * 2;
   }
 
-  ciLoad();
+  // Leer carga interna: ciLoad() ya intentó cargar CI_DB; si está vacío, intentar localStorage
+  if(typeof CI_DB === 'undefined' || !CI_DB.length){ ciLoad(); }
   var regCI = CI_DB.filter(function(r){ return r.jugadorId===jugId; });
   var acwrData = regCI.length ? ciACWR(regCI, fecha) : null;
   var acwr = acwrData ? acwrData.acwr : null;
@@ -29491,7 +29498,7 @@ function dispTabSemaforo(plantel, hoy){
   h += "<div style='display:grid;grid-template-columns:repeat(3,1fr);gap:10px;'>";
   h += "<div style='font-size:10px;color:var(--text-2);'><span style='color:var(--accent);font-weight:700;'>ACWR (7:28d)</span><br>Rico-González 2024 · Zona óptima 0.8–1.3</div>";
   h += "<div style='font-size:10px;color:var(--text-2);'><span style='color:var(--accent2);font-weight:700;'>Bienestar (5 ítems)</span><br>Hooper Index · Sueño + Dolor + Fatiga + Estrés + Disposición</div>";
-  h += "<div style='font-size:10px;color:var(--text-2);'><span style='color:var(--green);font-weight:700;'>CMJ Δ%</span><br>Claudino 2017 · Caída &gt;10% = recuperación incompleta</div>";
+  h += "<div style='font-size:10px;color:var(--text-2);'><span style='color:var(--green);font-weight:700;'>RPE anterior</span><br>Foster 2001 · Percepción de esfuerzo última sesión (0–10)</div>";
   h += "</div></div>";
 
   h += "<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin-bottom:14px;'>";
@@ -29532,10 +29539,19 @@ function dispTabSemaforo(plantel, hoy){
     h += "<div style='font-size:14px;font-weight:900;color:"+acwrInf.color+";'>"+(cruce.acwr!==null?cruce.acwr:'—')+"</div>";
     h += "<div style='font-size:8px;color:#64748b;font-weight:600;'>ACWR</div></div>";
 
-    var cmjColor = neuro===null?'#9ca3af':neuro.estado==='rojo'?'#dc2626':neuro.estado==='amarillo'?'#ca8a04':'#16a34a';
+    // RPE anterior: buscar el último registro de BIEN con rpe_post para este jugador
+    var rpeAnterior = null;
+    var bienAll = (typeof BIEN !== 'undefined' && Array.isArray(BIEN) && BIEN.length) ? BIEN : (function(){ try{ var d=localStorage.getItem('BFC_BW'); return d?JSON.parse(d)||[]:[];}catch(e){return[];} })();
+    var regsBien = bienAll.filter(function(b){ return (b.jugadorId===j.id||b.pid===j.id) && b.rpe_post!=null && b.rpe_post!==''; });
+    if(regsBien.length){
+      regsBien.sort(function(a,b){ return (a.fecha||'')>(b.fecha||'')?1:-1; });
+      rpeAnterior = parseFloat(regsBien[regsBien.length-1].rpe_post);
+      if(isNaN(rpeAnterior)) rpeAnterior = null;
+    }
+    var rpeColor = rpeAnterior===null?'#9ca3af':rpeAnterior>=8?'#dc2626':rpeAnterior>=6?'#ca8a04':'#16a34a';
     h += "<div style='text-align:center;background:rgba(255,255,255,.05);border-radius:var(--r-sm);padding:6px 4px;border:1px solid rgba(255,255,255,.06);'>";
-    h += "<div style='font-size:14px;font-weight:900;color:"+cmjColor+";'>"+(neuro?neuro.deltaPct+'%':'—')+"</div>";
-    h += "<div style='font-size:8px;color:#64748b;font-weight:600;'>CMJ Δ%</div></div>";
+    h += "<div style='font-size:14px;font-weight:900;color:"+rpeColor+";'>"+(rpeAnterior!==null?rpeAnterior:'—')+"</div>";
+    h += "<div style='font-size:8px;color:#64748b;font-weight:600;'>RPE ANT.</div></div>";
 
     h += "</div>";
 
@@ -29543,8 +29559,8 @@ function dispTabSemaforo(plantel, hoy){
       h += "<div style='font-size:10px;color:"+brCard+";font-weight:600;line-height:1.5;'>";
       cruce.alertas.forEach(function(a){ h += a+"<br>"; });
       h += "</div>";
-    } else if(neuro && neuro.mensaje){
-      h += "<div style='font-size:10px;color:"+cmjColor+";font-weight:600;'>"+neuro.mensaje+"</div>";
+    } else if(rpeAnterior!==null && rpeAnterior>=8){
+      h += "<div style='font-size:10px;color:"+rpeColor+";font-weight:600;'>⚠️ RPE elevado: revisar carga próxima sesión</div>";
     } else {
       h += "<div style='font-size:10px;color:#16a34a;font-weight:600;'>✅ Sin alertas detectadas</div>";
     }
@@ -30074,8 +30090,10 @@ function dispTabAreaMedica(plantel, hoy){
       h += "</div>";
       // Fila 2: apertura + días
       h += "<div style='font-size:11px;color:"+col.text+";opacity:.8;margin-bottom:4px;'>📅 Ingreso: <strong>"+exp.fechaApertura+"</strong> &nbsp;·&nbsp; <strong>"+diasAp+"</strong> día"+(diasAp===1?'':'s')+" en seguimiento</div>";
-      // Fila 3: diagnóstico / notas
-      if(exp.diagnosticoInicial) h+="<div style='font-size:11px;color:"+col.text+";opacity:.9;margin-bottom:4px;background:rgba(0,0,0,.06);border-radius:8px;padding:5px 9px;'>📝 "+escHtml(exp.diagnosticoInicial.substring(0,120))+(exp.diagnosticoInicial.length>120?'…':'')+"</div>";
+      // Fila 3: diagnóstico / notas — siempre muestra algo (diagnóstico o estado como fallback)
+      var diagText = exp.diagnosticoInicial || '';
+      var diagMostrar = diagText ? diagText : (exp.estadoInicial ? ('Estado: '+({baja:'Baja médica',rehabilitacion:'Rehabilitación',readaptacion:'Readaptación'}[exp.estadoInicial]||exp.estadoInicial)) : '');
+      if(diagMostrar) h+="<div style='font-size:11px;color:"+col.text+";opacity:.9;margin-bottom:4px;background:rgba(0,0,0,.06);border-radius:8px;padding:5px 9px;'>📝 "+escHtml(diagMostrar.substring(0,120))+(diagMostrar.length>120?'…':'')+"</div>";
       // Fila 4: retorno estimado
       if(retLbl) h+="<div style='font-size:11px;font-weight:700;color:"+(retAlert?'#b45309':col.text)+";margin-bottom:4px;'>"+(retAlert?'⚠️':'📅')+' '+retLbl+"</div>";
       // Fila 5: responsable + última sesión
@@ -30315,6 +30333,8 @@ function expVerExpediente(expId){
   expLoad();
   var exp=EXPEDIENTES_DB.find(function(e){return e.id===expId;});
   if(!exp){if(typeof toast==='function')toast('⚠️ Expediente no encontrado');return;}
+  // Guard: asegurar que bitacora siempre sea un array (evita TypeError en .length)
+  if(!exp.bitacora) exp.bitacora=[];
   var col=_EXP_COLORES[exp.faseActual]||{bg:'#f3f4f6',border:'#d1d5db',text:'#374151',icon:'📋'};
   var rol=window._userRol||'';
   var esMedico=(rol==='medico'||rol==='fisio'||rol==='pf'||rol==='readaptador');
