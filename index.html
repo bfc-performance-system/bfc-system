@@ -3616,7 +3616,7 @@ function renderPlantilla(){
       } else if(_retProxT){
         var _retDiasT = Math.round((new Date(_retT)-new Date(hoy))/86400000);
         var _rdTxt = _retDiasT===0 ? "Retorno hoy" : ("Retorno en "+_retDiasT+"d");
-        h += "<span onclick='plantillaMostrarJugador(\""+j.id+'\")' style='display:inline-flex;align-items:center;gap:3px;font-size:9px;font-weight:700;color:#fde68a;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);border-radius:99px;padding:2px 7px;cursor:pointer;'>🗓️ "+_rdTxt+"</span>";
+        h += "<span onclick='plantillaMostrarJugador(\""+j.id+"\")' style='display:inline-flex;align-items:center;gap:3px;font-size:9px;font-weight:700;color:#fde68a;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);border-radius:99px;padding:2px 7px;cursor:pointer;'>🗓️ "+_rdTxt+"</span>";
       }
       h += "</div>";
     } else if(esRestriccionT){
