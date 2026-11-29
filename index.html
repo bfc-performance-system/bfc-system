@@ -795,8 +795,35 @@ function fbEscucharHistorial() {
     // Si Firebase responde (aunque sea null/vacío), el historial está "cargado" — histSave() puede escribir.
     // Sin esto, si el historial está vacío en Firebase, fbArrNorm retorna null y el flag nunca se activa.
     _histFirebaseLoaded = true;
-    var remoto = snap.val();
-    remoto = fbArrNorm(remoto); if (!remoto) return;
+    var remotoRaw = snap.val();
+    // ✅ MIGRACIÓN AUTOMÁTICA: si Firebase devuelve historial como array (formato viejo con índices 0,1,2...)
+    // convertir a objeto indexado por ID y re-guardar con .update(). Esto sucede UNA SOLA VEZ al migrar
+    // del formato .set() (array) al nuevo .update() (objeto por ID). Tras la migración, el nodo queda
+    // limpio: solo objetos {sesId: datos}, sin duplicados ni índices numéricos.
+    if(remotoRaw && !Array.isArray(remotoRaw) && typeof remotoRaw === 'object'){
+      var claves = Object.keys(remotoRaw);
+      var tieneNumericas = claves.some(function(k){ return !isNaN(parseInt(k,10)) && String(parseInt(k,10)) === k; });
+      var tieneIdValidas  = claves.some(function(k){ return isNaN(parseInt(k,10)) || String(parseInt(k,10)) !== k; });
+      if(tieneNumericas && window.fbDB){
+        // Formato mezclado o puro array — migrar todo al formato ID
+        var migObj = {};
+        var arr = fbArrNorm(remotoRaw);
+        if(arr) arr.forEach(function(ses){
+          if(ses && ses.id) migObj[ses.id] = ses;
+        });
+        if(Object.keys(migObj).length > 0){
+          // Primero escribir los nuevos nodos por ID
+          window.fbDB.ref('bfc/historial').update(migObj).then(function(){
+            // Luego eliminar los índices numéricos que quedaron del array viejo
+            var borrar = {};
+            claves.forEach(function(k){ if(!isNaN(parseInt(k,10)) && String(parseInt(k,10)) === k) borrar[k] = null; });
+            if(Object.keys(borrar).length > 0) window.fbDB.ref('bfc/historial').update(borrar);
+            console.log('[BFC] Migración historial completada: '+Object.keys(migObj).length+' sesiones → formato ID');
+          }).catch(function(e){ console.warn('[BFC] Error migración historial:', e.message); });
+        }
+      }
+    }
+    var remoto = fbArrNorm(remotoRaw); if (!remoto) return;
     // Ignorar el eco de nuestro propio guardado reciente (ventana de 5s)
     var ahoraMs = Date.now();
     if (_histSaveTs > 0 && (ahoraMs - _histSaveTs) < 5000) return;
@@ -24285,14 +24312,20 @@ function histSave(){
       fbAuditLog('historial','Guardado historial de sesiones (solo local — Firebase aún no listo)');
       return;
     }
-    // Subir historial a Firebase sin las imágenes base64 (pueden superar el límite de 10MB)
-    // Las imágenes quedan guardadas en localStorage y se preservan al leer
-    var _snapHist = HISTORIAL_DB.map(function(ses){
+    // ✅ FIX ARQUITECTÓNICO: guardar cada sesión individualmente por ID usando .update()
+    // NUNCA más .set() sobre bfc/historial completo — eso era destructivo y borraba
+    // sesiones que no estaban en HISTORIAL_DB en ese momento (p.ej. por carga incompleta,
+    // edición en otro dispositivo, o race condition al abrir el sistema).
+    // Con .update() por ID: cada dispositivo solo escribe sus sesiones conocidas,
+    // nunca borra las de otros dispositivos ni las que no tiene en memoria.
+    var _updateObj = {};
+    HISTORIAL_DB.forEach(function(ses){
+      if(!ses || !ses.id) return; // ignorar sesiones sin ID — no se pueden indexar
       var sc = Object.assign({}, ses);
       if(sc.tareas && Array.isArray(sc.tareas)){
         sc.tareas = sc.tareas.map(function(t){
           var tc = Object.assign({}, t);
-          // Solo borrar img si es base64 — las URLs de Storage se sincronizan normalmente
+          // Excluir base64 del sync principal — las fotos van a bfc/fotos_sesion
           if(tc.img && typeof tc.img === 'string' && tc.img.indexOf('data:') === 0){
             delete tc.img;
           }
@@ -24300,13 +24333,16 @@ function histSave(){
           return tc;
         });
       }
-      return sc;
+      // Usar el ID de la sesión como clave del nodo — Firebase lo indexa por ID, no por posición
+      _updateObj[ses.id] = sc;
     });
-    window.fbDB.ref('bfc/historial').set(_snapHist).then(function(){
-      console.log('[BFC] Historial guardado en Firebase:', _snapHist.length, 'sesiones');
-    }).catch(function(e){
-      console.warn('[BFC] Error historial en Firebase:', e.message);
-    });
+    if(Object.keys(_updateObj).length > 0){
+      window.fbDB.ref('bfc/historial').update(_updateObj).then(function(){
+        console.log('[BFC] Historial guardado en Firebase (update seguro):', Object.keys(_updateObj).length, 'sesiones');
+      }).catch(function(e){
+        console.warn('[BFC] Error historial en Firebase:', e.message);
+      });
+    }
   }
   // Subir fotos de tareas al nodo separado bfc/fotos_sesion para que otros dispositivos las reciban
   // (las imgs base64 se strippean del payload principal arriba)
