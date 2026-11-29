@@ -9094,13 +9094,11 @@ function renderProgramacion() {
     if (!val) return '';
     var map = { C: ['C','d','e','f'], CD: ['C','D','e','f'], D: ['C','D','e','f'], E: ['c','d','E','f'], F: ['c','d','e','F'], cdef: ['c','d','e','f'], CDEF: ['C','D','E','F'] };
     var letters = map[val] || ['c','d','e','f'];
-    var colors  = { C: '#93c5fd', D: '#c4b5fd', E: '#6ee7b7', F: '#fda4af' };
     var out = '';
     var keys = ['C','D','E','F'];
     for (var i = 0; i < 4; i++) {
       var upper = letters[i] === keys[i];
-      var col = upper ? colors[keys[i]] : '#334155';
-      out += "<span style='font-size:" + (upper ? '13' : '10') + "px;font-weight:" + (upper ? '900' : '600') + ";color:" + col + ";margin-right:1px;'>" + letters[i] + "</span>";
+      out += "<span style='font-size:" + (upper ? '13' : '10') + "px;font-weight:" + (upper ? '900' : '600') + ";color:" + (upper ? '#ffffff' : 'rgba(255,255,255,.25)') + ";margin-right:1px;'>" + letters[i] + "</span>";
     }
     return "<span style='letter-spacing:1px;'>" + out + "</span>";
   }
@@ -10220,13 +10218,12 @@ function _progExportarMes(vYY, vMM) {
     // CDEF
     if(ses && ses.cdefSel){
       var cdefMap={C:['C','d','e','f'],CD:['C','D','e','f'],D:['C','D','e','f'],E:['c','d','E','f'],F:['c','d','e','F'],cdef:['c','d','e','f'],CDEF:['C','D','E','F']};
-      var cdefCols={C:'#93c5fd',D:'#c4b5fd',E:'#6ee7b7',F:'#fda4af'};
       var letters=cdefMap[ses.cdefSel]||['c','d','e','f'];
       var keys=['C','D','E','F'];
       var cdefOut='';
       for(var ci=0;ci<4;ci++){
         var upper=letters[ci]===keys[ci];
-        cdefOut+="<span style='font-size:"+(upper?'10':'8')+"px;font-weight:"+(upper?'900':'600')+";color:"+(upper?cdefCols[keys[ci]]:'#334155')+";margin-right:1px;'>"+letters[ci]+"</span>";
+        cdefOut+="<span style='font-size:"+(upper?'10':'8')+"px;font-weight:"+(upper?'900':'600')+";color:"+(upper?'#ffffff':'rgba(255,255,255,.25)')+";margin-right:1px;'>"+letters[ci]+"</span>";
       }
       cal += "<div style='margin-top:2px;'>"+cdefOut+"</div>";
     }
@@ -18780,7 +18777,9 @@ function mcPL2(sem2,rival,jornada,horaP,estadio,showFecha){
     var btop = (!isDesc && !isMD) ? "border-top:1px solid "+BORDER+";" : "";
     h += "<div style='padding:12px 8px;min-height:180px;"+br+btop+"background:"+colBg+";'>";
     h += "<div style='font-size:10px;font-weight:800;color:"+dayCol+";text-align:center;text-transform:uppercase;padding:3px 6px;border-radius:99px;background:"+dayBg+";margin-bottom:4px;'>"+(MC_DIAS_ACTIVOS[i]||MC_DIAS[i])+"</div>";
-    if(relLbl) h += "<div style='text-align:center;font-size:9px;font-weight:900;color:"+(isMD?"#fbbf24":"rgba(165,180,252,.85)")+";letter-spacing:.08em;margin-bottom:6px;'>"+relLbl+"</div>";
+    var _cdefAbrevPL2 = (function(v){ var m={"C":"Cdef","CD":"CDef","D":"CDef","E":"cdEf","F":"cdeF","cdef":"cdef","CDEF":"CDEF"}; return v?(m[v]||v):""; })(d.cdefTac||"");
+    var _relLblPL2 = relLbl + (_cdefAbrevPL2 ? " / "+_cdefAbrevPL2 : "");
+    if(_relLblPL2) h += "<div style='text-align:center;font-size:9px;font-weight:900;color:"+(isMD?"#fbbf24":"rgba(165,180,252,.85)")+";letter-spacing:.08em;margin-bottom:6px;'>"+_relLblPL2+"</div>";
     if(isDesc){
       h += "<div style='font-weight:800;color:rgba(255,255,255,.55);font-size:10px;line-height:1.35;text-align:center;margin:20px auto 0;letter-spacing:.05em;'>D<br>E<br>S<br>C<br>A<br>N<br>S<br>O</div>";
     } else if(isViaje){
@@ -18827,7 +18826,9 @@ function mcPL3(sem2,rival,jornada,horaP,estadio,showFecha){
     var btop3 = (!isDesc && !isMD) ? "border-top:1px solid "+BORDER+";" : "";
     h += "<div style='padding:12px 8px;min-height:180px;"+br+btop3+"background:"+colBg+";'>";
     h += "<div style='font-size:10px;font-weight:800;color:#fff;text-align:center;text-transform:uppercase;padding:3px 6px;border-radius:6px;background:"+dayBg+";margin-bottom:4px;'>"+(MC_DIAS_ACTIVOS[i]||MC_DIAS[i])+"</div>";
-    if(relLbl3) h += "<div style='text-align:center;font-size:9px;font-weight:900;color:"+(isMD?"#fbbf24":"rgba(165,180,252,.85)")+";letter-spacing:.08em;margin-bottom:6px;'>"+relLbl3+"</div>";
+    var _cdefAbrevPL3 = (function(v){ var m={"C":"Cdef","CD":"CDef","D":"CDef","E":"cdEf","F":"cdeF","cdef":"cdef","CDEF":"CDEF"}; return v?(m[v]||v):""; })(d.cdefTac||"");
+    var _relLblPL3 = relLbl3 + (_cdefAbrevPL3 ? " / "+_cdefAbrevPL3 : "");
+    if(_relLblPL3) h += "<div style='text-align:center;font-size:9px;font-weight:900;color:"+(isMD?"#fbbf24":"rgba(165,180,252,.85)")+";letter-spacing:.08em;margin-bottom:6px;'>"+_relLblPL3+"</div>";
     if(isDesc){
       h += "<div style='font-weight:800;color:rgba(255,255,255,.55);font-size:10px;line-height:1.35;text-align:center;margin:20px auto 0;letter-spacing:.05em;'>D<br>E<br>S<br>C<br>A<br>N<br>S<br>O</div>";
     } else if(isViaje){
@@ -32687,4 +32688,3 @@ document.addEventListener('DOMContentLoaded', function(){
 
 </body>
 </html>
-</body></html>
