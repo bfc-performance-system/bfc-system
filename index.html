@@ -24718,14 +24718,14 @@ function _histEliminarOk(id){
 }
 
 function histCargarSesion(id){
-  histLoad();
+  // ⚠️ NO llamar histLoad() — HISTORIAL_DB ya está completo desde Firebase
   var snap = HISTORIAL_DB.find(function(s){ return s.id===id; });
   if(!snap) return;
   showModal("<div style='padding:20px 24px;max-width:320px;text-align:center;'><div style='font-size:34px;margin-bottom:10px;'>📂</div><div style='color:#f1f5f9;font-weight:800;font-size:14px;margin-bottom:6px;'>¿Cargar esta sesión?</div><div style='color:#64748b;font-size:12px;margin-bottom:18px;'>Se reemplazará la sesión actual.</div><div style='display:flex;gap:8px;justify-content:center;'><button onclick='closeModal();_histCargarOk(\""+id+"\")' style='background:rgba(99,102,241,.2);border:1px solid rgba(99,102,241,.4);color:#a5b4fc;border-radius:9px;padding:9px 20px;font-size:12px;cursor:pointer;font-weight:800;'>Cargar</button><button onclick='closeModal()' style='background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#94a3b8;border-radius:9px;padding:9px 20px;font-size:12px;cursor:pointer;font-weight:700;'>Cancelar</button></div></div>");
   return; // Continúa en _histCargarOk
 }
 function _histCargarOk(id){
-  histLoad();
+  // ⚠️ NO llamar histLoad() — HISTORIAL_DB ya está completo desde Firebase
   var snap = HISTORIAL_DB.find(function(s){ return s.id===id; });
   if(!snap) return;
   // Reconstruir sesData con los datos del snapshot
@@ -24761,7 +24761,9 @@ function _histCargarOk(id){
 }
 
 function histUsarPlantilla(id){
-  histLoad();
+  // ⚠️ NO llamar histLoad() — HISTORIAL_DB ya tiene el historial completo desde Firebase.
+  // histLoad() lo reemplazaría con solo las últimas 15 del localStorage, perdiendo sesiones
+  // más antiguas y causando que find(id) retorne una versión incompleta (títulos vacíos, etc.)
   var snap = HISTORIAL_DB.find(function(s){ return s.id===id; });
   if(!snap){ toast('⚠️ Sesión no encontrada'); return; }
   var numTareas = (snap.tareas||[]).length;
