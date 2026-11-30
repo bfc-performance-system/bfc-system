@@ -25262,9 +25262,19 @@ function renderHistorial(){
   if(!el) return;
 
   // Leer filtros activos
-  var _hFiltroQ    = window._histFiltroQ    || '';
+  var _hFiltroQ     = window._histFiltroQ     || '';
   var _hFiltroDesde = window._histFiltroDesde || '';
   var _hFiltroHasta = window._histFiltroHasta || '';
+  var _hFiltroMC    = window._histFiltroMC    || '';
+  var _hOrden       = window._histOrden       || 'desc'; // desc=más reciente primero
+
+  // Recopilar microciclos únicos para el selector
+  var _mcUnicos = [];
+  HISTORIAL_DB.forEach(function(s){
+    var mc = s.morfociclo || s.microciclo || '';
+    if(mc && _mcUnicos.indexOf(mc) === -1) _mcUnicos.push(mc);
+  });
+  _mcUnicos.sort();
 
   // Aplicar filtros
   var listaFiltrada = HISTORIAL_DB.filter(function(snap){
@@ -25280,7 +25290,18 @@ function renderHistorial(){
     }
     if(_hFiltroDesde && snap.fecha < _hFiltroDesde) return false;
     if(_hFiltroHasta && snap.fecha > _hFiltroHasta) return false;
+    if(_hFiltroMC){
+      var mc = snap.morfociclo || snap.microciclo || '';
+      if(mc !== _hFiltroMC) return false;
+    }
     return true;
+  });
+
+  // Aplicar orden
+  listaFiltrada.sort(function(a,b){
+    var fa = a.fecha || '', fb = b.fecha || '';
+    if(_hOrden === 'asc') return fa > fb ? 1 : fa < fb ? -1 : 0;
+    return fa < fb ? 1 : fa > fb ? -1 : 0;
   });
 
   var _histTab = window._histTab || 'sesiones';
@@ -25317,15 +25338,29 @@ function renderHistorial(){
   h += "<input id='hist-q' type='text' placeholder='🔍 Buscar por tarea, microciclo, objetivo...' value='"+escHtml(_hFiltroQ)+"' "
      + "oninput=\"window._histFiltroQ=this.value;renderHistorial()\" "
      + "style='flex:1;min-width:200px;background:var(--bg-elevated);border:1px solid var(--border-b);border-radius:8px;padding:8px 12px;color:var(--text-1);font-size:12px;outline:none;'>";
-  h += "<div style='display:flex;gap:8px;align-items:center;'>";
+  h += "<div style='display:flex;gap:8px;align-items:center;flex-wrap:wrap;'>";
   h += "<label style='font-size:11px;color:var(--text-2);'>Desde</label>";
   h += "<input type='date' value='"+_hFiltroDesde+"' onchange=\"window._histFiltroDesde=this.value;renderHistorial()\" "
      + "style='background:var(--bg-elevated);border:1px solid var(--border-b);border-radius:8px;padding:7px 10px;color:var(--text-1);font-size:12px;outline:none;'>";
   h += "<label style='font-size:11px;color:var(--text-2);'>Hasta</label>";
   h += "<input type='date' value='"+_hFiltroHasta+"' onchange=\"window._histFiltroHasta=this.value;renderHistorial()\" "
      + "style='background:var(--bg-elevated);border:1px solid var(--border-b);border-radius:8px;padding:7px 10px;color:var(--text-1);font-size:12px;outline:none;'>";
-  if(_hFiltroQ||_hFiltroDesde||_hFiltroHasta)
-    h += "<button onclick=\"window._histFiltroQ='';window._histFiltroDesde='';window._histFiltroHasta='';renderHistorial()\" "
+  // Selector microciclo
+  h += "<select onchange=\"window._histFiltroMC=this.value;renderHistorial()\" "
+     + "style='background:var(--bg-elevated);border:1px solid var(--border-b);border-radius:8px;padding:7px 10px;color:var(--text-1);font-size:12px;outline:none;cursor:pointer;'>";
+  h += "<option value=''>"+ (_mcUnicos.length ? '📋 MC...' : 'Sin MC') +"</option>";
+  _mcUnicos.forEach(function(mc){
+    h += "<option value='"+escHtml(mc)+"'"+(mc===_hFiltroMC?' selected':'')+">"+escHtml(mc)+"</option>";
+  });
+  h += "</select>";
+  // Selector orden
+  h += "<select onchange=\"window._histOrden=this.value;renderHistorial()\" "
+     + "style='background:var(--bg-elevated);border:1px solid var(--border-b);border-radius:8px;padding:7px 10px;color:var(--text-1);font-size:12px;outline:none;cursor:pointer;'>";
+  h += "<option value='desc'"+(_hOrden==='desc'?' selected':'')+">↓ Más reciente</option>";
+  h += "<option value='asc'"+(_hOrden==='asc'?' selected':'')+">↑ Más antigua</option>";
+  h += "</select>";
+  if(_hFiltroQ||_hFiltroDesde||_hFiltroHasta||_hFiltroMC)
+    h += "<button onclick=\"window._histFiltroQ='';window._histFiltroDesde='';window._histFiltroHasta='';window._histFiltroMC='';renderHistorial()\" "
        + "style='background:rgba(248,113,113,.15);color:#f87171;border:1px solid rgba(248,113,113,.3);border-radius:8px;padding:7px 12px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;'>✕ Limpiar</button>";
   h += "</div></div>";
 
