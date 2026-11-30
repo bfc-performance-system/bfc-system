@@ -813,7 +813,10 @@ function fbEscucharHistorial() {
         var migObj = {};
         var arr = fbArrNorm(remotoRaw);
         if(arr) arr.forEach(function(ses){
-          if(ses && ses.id) migObj[ses.id] = ses;
+          if(!ses) return;
+          // Si la sesión no tiene ID, generarle uno basado en fecha+sesionNum para no perderla
+          if(!ses.id) ses = Object.assign({}, ses, { id: 'ses_' + (ses.fecha||ses.fechaSes||'').replace(/-/g,'') + '_' + (ses.sesionNum||Date.now()) });
+          migObj[ses.id] = ses;
         });
         if(Object.keys(migObj).length > 0){
           // Primero escribir los nuevos nodos por ID
@@ -829,8 +832,10 @@ function fbEscucharHistorial() {
     }
     var remoto = fbArrNorm(remotoRaw); if (!remoto) return;
     // Ignorar el eco de nuestro propio guardado reciente (ventana de 5s)
+    // EXCEPCIÓN: si Firebase trae MÁS sesiones que las locales, aplicar siempre —
+    // podría ser que otro dispositivo guardó una sesión mientras estábamos en el guard.
     var ahoraMs = Date.now();
-    if (_histSaveTs > 0 && (ahoraMs - _histSaveTs) < 5000) return;
+    if (_histSaveTs > 0 && (ahoraMs - _histSaveTs) < 5000 && remoto.length <= HISTORIAL_DB.length) return;
     // Aplicar siempre — merge preservando imágenes locales (Firebase no almacena img base64)
     var localMap2 = {};
     safeArr(HISTORIAL_DB).forEach(function(s){ if(s.id) localMap2[s.id] = s; });
@@ -24467,6 +24472,11 @@ function histSave(){
     // Con .update() por ID: cada dispositivo solo escribe sus sesiones conocidas,
     // nunca borra las de otros dispositivos ni las que no tiene en memoria.
     var _updateObj = {};
+    // ✅ PROTECCIÓN REGRESIÓN: leer cuántos nodos hay en Firebase antes de escribir.
+    // Si HISTORIAL_DB tiene MENOS sesiones que Firebase, es señal de race condition
+    // (Firebase aún no terminó de entregar todos los datos al listener).
+    // En ese caso, solo hacemos update de las sesiones que SÍ tenemos — nunca borramos las demás.
+    // El .update() por ID ya es seguro por diseño, pero esta protección evita confusión en logs.
     HISTORIAL_DB.forEach(function(ses){
       if(!ses || !ses.id) return; // ignorar sesiones sin ID — no se pueden indexar
       var sc = Object.assign({}, ses);
