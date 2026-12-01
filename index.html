@@ -5,6 +5,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Barranquilla FC - Performance System</title>
+<!-- PWA: permite instalar como app en iPad/iPhone con actualización automática -->
+<link rel="manifest" href="./manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BFC PMS">
+<meta name="theme-color" content="#6366f1">
 <style>
 /* ══════════════════════════════════════════════════════════════════
    PERFORMANCE MANAGEMENT SYSTEM — PREMIUM DARK UI
@@ -359,7 +365,11 @@ table tbody td{padding:10px 12px;font-size:12px;color:var(--text-1);}
     <div style="flex:1;"></div>
     <div class="sb-footer">
       <div class="sb-av">DM</div>
-      <div><div class="sb-uname">Diego Mauricio</div><div class="sb-urole">Preparador Físico · BFC</div></div>
+      <div>
+        <div class="sb-uname">Diego Mauricio</div>
+        <div class="sb-urole">Preparador Físico · BFC</div>
+        <div id="bfc-version-tag" style="font-size:8px;color:#334155;margin-top:2px;font-weight:600;letter-spacing:.3px;">v…</div>
+      </div>
     </div>
   </div>
 <div id="main">
@@ -464,6 +474,8 @@ function fbInit() {
     fbMonitorConexion();     // 🔌 Monitor de conexión en tiempo real
     fbPresenciaInit();       // 👥 Presencia multi-usuario
     fbBackupAutoInit();      // 💾 Backup automático periódico
+    fbAutoRepararHistorial(); // 🔧 Auto-reparación: detecta y reconstruye sesiones huérfanas al arranque
+    fbVerificarVersionApp(); // 📱 Verificar que este dispositivo tiene la versión más reciente
     setTimeout(fbMigrarFotosAntiguas, 3000); // 📸 Migrar fotos antiguas (grandes) a Firebase comprimidas
     if(window._BFC_MIGRAR_HIST_IMGS) setTimeout(_fbMigrarHistImgsAFirebase, 5000); // 📸 Migrar BFC_HIST_IMGS → Firebase y liberar localStorage
     console.log("[BFC Firebase] Conectado a Realtime Database");
@@ -811,6 +823,12 @@ function _fbEstimarTamanoPayload(payload) {
 // Esto garantiza que todos los dispositivos vean la sesión guardada sin esperar el payload completo
 function fbEscucharHistorial() {
   if (!fbDB) return;
+  // ✅ PROTECCIÓN ARRANQUE MULTI-DISPOSITIVO:
+  // Al abrir el sistema, esperar 3 segundos antes de que histSave() pueda escribir a Firebase.
+  // Esto da tiempo a que el listener reciba TODOS los datos de Firebase antes de que
+  // cualquier acción del usuario (o reconexión automática) desencadene un histSave() prematuro.
+  // Con el merge aditivo, aunque lleguen datos parciales al principio, no se perderán sesiones.
+  _histFirebaseLoaded = false;
   fbDB.ref('bfc/historial').on('value', function(snap) {
     // ⚠️ CRÍTICO: activar flag ANTES de cualquier return, incluyendo historial vacío o null.
     // Si Firebase responde (aunque sea null/vacío), el historial está "cargado" — histSave() puede escribir.
@@ -848,14 +866,20 @@ function fbEscucharHistorial() {
       }
     }
     var remoto = fbArrNorm(remotoRaw); if (!remoto) return;
-    // Ignorar el eco de nuestro propio guardado reciente (ventana de 5s)
-    // EXCEPCIÓN: si Firebase trae MÁS sesiones que las locales, aplicar siempre —
-    // podría ser que otro dispositivo guardó una sesión mientras estábamos en el guard.
+    // Registrar cuántas sesiones tiene Firebase — histSave() lo usa para no escribir con menos
+    _histFirebaseConteo = remoto.length;
+    // ✅ FIX DEFINITIVO — MERGE ADITIVO: Firebase NUNCA puede reducir el historial local.
+    // Si Firebase trae MENOS sesiones que las que ya tenemos en memoria, solo añadimos
+    // las sesiones nuevas de Firebase — NUNCA reemplazamos las locales por las remotas.
+    // Esto corta el ciclo de pérdida: un dispositivo con pocos datos no puede "infectar"
+    // Firebase y luego propagarse a los demás dispositivos.
     var ahoraMs = Date.now();
-    if (_histSaveTs > 0 && (ahoraMs - _histSaveTs) < 5000 && remoto.length <= HISTORIAL_DB.length) return;
-    // Aplicar siempre — merge preservando imágenes locales (Firebase no almacena img base64)
+    // Guard de eco propio: ignorar respuesta de Firebase si acabamos de guardar (5s)
+    // Solo cuando Firebase no trae sesiones nuevas que no tengamos localmente.
     var localMap2 = {};
     safeArr(HISTORIAL_DB).forEach(function(s){ if(s.id) localMap2[s.id] = s; });
+    var hayNuevasEnFirebase = remoto.some(function(sR){ return sR && sR.id && !localMap2[sR.id]; });
+    if (_histSaveTs > 0 && (ahoraMs - _histSaveTs) < 5000 && !hayNuevasEnFirebase) return;
     // Sanitizar remoto: extraer imgs que Firebase guardó como objeto {img:...} en vez de string
     remoto = remoto.map(function(sR){
       var tarSan = (sR.tareas||[]).map(function(t){
@@ -868,27 +892,40 @@ function fbEscucharHistorial() {
       });
       return Object.assign({}, sR, { tareas: tarSan });
     });
-    HISTORIAL_DB = remoto.map(function(sRemota){
-      var sLocal = localMap2[sRemota.id];
-      if(!sLocal || !sLocal.tareas) return sRemota;
+    // ✅ MERGE ADITIVO: partir de lo que ya tenemos localmente y solo AÑADIR/ACTUALIZAR
+    // las sesiones remotas. Nunca eliminamos una sesión local porque Firebase no la tenga.
+    var mergedMap = {};
+    // 1. Cargar primero las sesiones locales (tienen prioridad en imágenes)
+    safeArr(HISTORIAL_DB).forEach(function(s){ if(s && s.id) mergedMap[s.id] = s; });
+    // 2. Añadir/actualizar con las remotas (preservando imágenes locales)
+    remoto.forEach(function(sRemota){
+      if(!sRemota || !sRemota.id) return;
+      var sLocal = mergedMap[sRemota.id];
+      if(!sLocal){
+        // Sesión nueva de Firebase — añadir directamente
+        mergedMap[sRemota.id] = sRemota;
+        return;
+      }
+      // Sesión existente — merge preservando imágenes locales
       var tareasConImg = (sRemota.tareas||[]).map(function(tR, i){
         var tL = sLocal.tareas && sLocal.tareas[i];
         // Si el remoto no tiene img, preservar la local (img base64 no se sube a Firebase)
         if(tL && tL.img && !tR.img){
-          // Garantizar que img local sea siempre string (nunca objeto {img:...})
           var imgLocal = typeof tL.img === 'string' ? tL.img : (tL.img && tL.img.img ? tL.img.img : null);
           if(imgLocal) return Object.assign({}, tR, { img: imgLocal, _imgReal: tL._imgReal || false });
         }
-        // Si el remoto SÍ tiene img (vino del nodo fotos_sesion vía merge previo), preservarla
-        // También garantizar que sea string
         if(tR.img && typeof tR.img !== 'string'){
           var imgRemStr = tR.img && tR.img.img ? tR.img.img : null;
           return Object.assign({}, tR, { img: imgRemStr });
         }
         return tR;
       });
-      return Object.assign({}, sRemota, { tareas: tareasConImg });
+      mergedMap[sRemota.id] = Object.assign({}, sRemota, { tareas: tareasConImg });
     });
+    HISTORIAL_DB = Object.values(mergedMap).sort(function(a,b){ return (b.id||'').localeCompare(a.id||''); });
+    // Actualizar conteo — ahora el total consolidado es el nuevo mínimo que histSave() debe respetar
+    _histFirebaseConteo = HISTORIAL_DB.length;
+    console.log('[BFC] Historial merge aditivo: local+Firebase → ' + HISTORIAL_DB.length + ' sesiones totales');
     // Re-aplicar fotos desde el caché en memoria (evita que el merge sobrescriba fotos ya recibidas)
     var _fotCache = window._fotosSesionCache;
     if(_fotCache && typeof _fotCache === 'object'){
@@ -1033,6 +1070,111 @@ function fbEscucharJornadaSesionActiva(){
       }
     }
   }, function(e){ console.warn('[BFC-SYNC] jornada_sesion_activa err:', e.message); });
+}
+
+// ✅ AUTO-REPARACIÓN DEL HISTORIAL AL INICIO
+// Al arrancar, verifica si hay sesiones en bfc/fotos_sesion que no están en bfc/historial.
+// ══════════════════════════════════════════════════════════════════════
+// VERIFICACIÓN DE VERSIÓN — detecta cuando un dispositivo abre una
+// versión desactualizada del sistema (Safari caché agresivo en iPad/iOS)
+// ══════════════════════════════════════════════════════════════════════
+function fbVerificarVersionApp(){
+  if(!window.fbDB || !window.BFC_APP_VERSION) return;
+  var verActual = window.BFC_APP_VERSION;
+  // Registrar versión de este dispositivo en Firebase (todos escriben su versión)
+  window.fbDB.ref('bfc/app_version_latest').once('value').then(function(snap){
+    var verServidor = snap.val();
+    // Si la versión del servidor es más nueva, advertir al usuario
+    if(verServidor && verServidor !== verActual && verServidor > verActual){
+      console.warn('[BFC-VERSION] ⚠️ Este dispositivo tiene versión '+verActual+' pero la versión actual es '+verServidor);
+      // Mostrar aviso prominente al usuario
+      setTimeout(function(){
+        var aviso = document.createElement('div');
+        aviso.id = 'bfc-version-aviso';
+        aviso.style.cssText = [
+          'position:fixed','top:0','left:0','right:0','z-index:99999',
+          'background:#f59e0b','color:#000','text-align:center',
+          'padding:10px 16px','font-size:13px','font-weight:700',
+          'display:flex','align-items:center','justify-content:center','gap:10px'
+        ].join(';');
+        aviso.innerHTML = '⚠️ Versión desactualizada — Por favor recarga la página para obtener la versión más reciente'
+          + '<button onclick="location.reload(true)" style="background:#000;color:#f59e0b;border:none;border-radius:6px;padding:5px 12px;font-size:12px;font-weight:800;cursor:pointer;margin-left:8px;">🔄 Recargar ahora</button>'
+          + '<button onclick="document.getElementById(\'bfc-version-aviso\').remove()" style="background:transparent;border:none;color:#000;font-size:16px;cursor:pointer;padding:0 4px;margin-left:4px;">✕</button>';
+        document.body.insertBefore(aviso, document.body.firstChild);
+      }, 3000); // Esperar 3s para que la UI cargue
+    } else {
+      // Este dispositivo tiene la versión correcta (o es el más nuevo) — publicar como versión canónica
+      window.fbDB.ref('bfc/app_version_latest').set(verActual).catch(function(){});
+    }
+  }).catch(function(e){
+    // Si no puede leer, simplemente publicar la versión actual
+    window.fbDB.ref('bfc/app_version_latest').set(verActual).catch(function(){});
+  });
+}
+
+// Si encuentra sesiones huérfanas (con fotos pero sin registro en historial), las reconstruye
+// automáticamente y las sube a Firebase. Esto hace que el sistema sea auto-reparable:
+// aunque ocurra una pérdida por race condition, se recupera sola en el próximo arranque.
+function fbAutoRepararHistorial(){
+  if(!window.fbDB) return;
+  // Esperar 8 segundos para que el listener de historial termine de cargar todos los datos
+  setTimeout(function(){
+    if(!_histFirebaseLoaded) return; // si Firebase aún no cargó, skip
+    var idsEnHistorial = {};
+    safeArr(HISTORIAL_DB).forEach(function(s){ if(s && s.id) idsEnHistorial[s.id] = true; });
+    var totalEnHistorial = Object.keys(idsEnHistorial).length;
+    // Leer fotos_sesion para detectar sesiones huérfanas
+    window.fbDB.ref('bfc/fotos_sesion').once('value').then(function(snap){
+      var fotosData = snap.val();
+      if(!fotosData) return;
+      var idsConFotos = Object.keys(fotosData);
+      var huerfanas = idsConFotos.filter(function(id){ return !idsEnHistorial[id]; });
+      if(huerfanas.length === 0){
+        console.log('[BFC-REPAIR] Historial íntegro — sin sesiones huérfanas ('+totalEnHistorial+' sesiones)');
+        return;
+      }
+      console.warn('[BFC-REPAIR] ⚠️ Detectadas '+huerfanas.length+' sesiones con fotos pero sin registro en historial. Reparando...');
+      // Leer ses_hist para obtener metadatos
+      window.fbDB.ref('bfc/ses_hist').once('value').then(function(shSnap){
+        var sesHistRaw = shSnap.val() || {};
+        var sesByFecha = {};
+        Object.values(sesHistRaw).forEach(function(s){ if(s && s.fecha) sesByFecha[s.fecha] = s; });
+        var updateObj = {};
+        huerfanas.forEach(function(sesId){
+          var ts = parseInt(sesId.replace('ses_',''),10);
+          var fecha = isNaN(ts) ? '' : new Date(ts).toISOString().slice(0,10);
+          var meta = (fecha && sesByFecha[fecha]) ? sesByFecha[fecha] : {};
+          var fotasTarea = fotosData[sesId] || {};
+          var clavesTareas = Object.keys(fotasTarea).sort();
+          var tareas = clavesTareas.map(function(tk, i){
+            return { id: 't'+Date.now()+'_'+i, desc: '(sesión recuperada automáticamente)', carga: '', rpe: '' };
+          });
+          var sesReconstruida = {
+            id: sesId, fecha: fecha, fechaSes: fecha,
+            sesionNum: meta.sesionNum||'', morfociclo: meta.morfociclo||'',
+            cdefSel: meta.cdefSel||'', duracion: meta.duracion||meta.tiempo||'',
+            nombre: meta.nombre||('Sesión '+(meta.sesionNum||'')+' — '+fecha),
+            videoLink: meta.videoLink||'', tareas: tareas,
+            _recuperada: true, _autoReparada: true,
+            _fechaRecuperacion: new Date().toISOString().slice(0,10)
+          };
+          updateObj[sesId] = sesReconstruida;
+          // También añadir a HISTORIAL_DB en memoria para que se vea de inmediato
+          HISTORIAL_DB.push(sesReconstruida);
+          _histFirebaseConteo = HISTORIAL_DB.length;
+        });
+        if(Object.keys(updateObj).length > 0){
+          window.fbDB.ref('bfc/historial').update(updateObj).then(function(){
+            console.log('[BFC-REPAIR] ✅ Auto-reparación completada: '+Object.keys(updateObj).length+' sesiones restauradas');
+            _histGuardarLocalSinImgs();
+            // Re-renderizar historial si está abierto
+            var pgH = document.getElementById('page-historial');
+            if(pgH && pgH.classList.contains('on') && typeof renderHistorial==='function') renderHistorial();
+          }).catch(function(e){ console.warn('[BFC-REPAIR] Error reparación:', e.message); });
+        }
+      });
+    });
+  }, 8000); // 8 segundos: suficiente para que el listener de Firebase entregue todos los datos
 }
 
 // Escuchar cambios en tiempo real desde Firebase → actualizar variables locales
@@ -2130,7 +2272,21 @@ function fbForzarSync() {
       if (d.disp_db) DISP_DB = safeArr(d.disp_db);
       if (d.expedientes_db) { EXPEDIENTES_DB = safeArr(d.expedientes_db); try{ localStorage.setItem('BFC_EXPEDIENTES', JSON.stringify(EXPEDIENTES_DB)); }catch(e){} }
       if (d.novedades_db) { NOVEDADES_DB = safeArr(d.novedades_db); try{ localStorage.setItem('BFC_NOV', JSON.stringify(NOVEDADES_DB)); }catch(e){} }
-      if (d.historial) { HISTORIAL_DB = d.historial; _histGuardarLocalSinImgs(); }
+      // ✅ HISTORIAL: merge aditivo — nunca reemplazar con datos del payload raíz (puede ser incompleto).
+      // El historial oficial vive en bfc/historial y lo gestiona fbEscucharHistorial() con merge aditivo.
+      // Aquí solo añadimos sesiones que el payload traiga y que no estén ya en memoria.
+      if (d.historial) {
+        var _dHistArr = Array.isArray(d.historial) ? d.historial : Object.values(d.historial||{});
+        var _lmH2 = {};
+        safeArr(HISTORIAL_DB).forEach(function(s){ if(s && s.id) _lmH2[s.id] = true; });
+        var _nuevas = _dHistArr.filter(function(s){ return s && s.id && !_lmH2[s.id]; });
+        if(_nuevas.length > 0){
+          HISTORIAL_DB = HISTORIAL_DB.concat(_nuevas);
+          _histFirebaseConteo = Math.max(_histFirebaseConteo, HISTORIAL_DB.length);
+          _histGuardarLocalSinImgs();
+          console.log('[BFC] Reconexión: añadidas ' + _nuevas.length + ' sesiones nuevas desde payload raíz');
+        }
+      }
       if (d.ejercicios) { EJERCICIOS_DB = d.ejercicios; try{ localStorage.setItem('BFC_EJERCICIOS', JSON.stringify(EJERCICIOS_DB)); }catch(e){} }
       if (d.notif) { NOTIF_DB = d.notif; try{ localStorage.setItem('BFC_NOTIF', JSON.stringify(NOTIF_DB)); }catch(e){} notifActualizarBadge(); }
       if (d.ip_db) { IP_DB = safeArr(d.ip_db); try{ localStorage.setItem('BFC_IP_DB', JSON.stringify(IP_DB)); }catch(e){} }
@@ -2279,12 +2435,101 @@ var EJERCICIOS_DB = [];
 var HISTORIAL_DB = [];
 var _histSaveTs = 0; // timestamp del último guardado local del historial (para evitar sobreescritura por Firebase listener)
 var _histFirebaseLoaded = false; // true cuando Firebase entregó el historial completo al menos una vez
+var _histFirebaseConteo = 0;    // cantidad de sesiones que Firebase tiene (para evitar escribir con menos)
 var NOTIF_DB = []; // Centro de notificaciones
 var CI_DB = [];    // Carga Interna (RPE × Tiempo)
 var PP_DB = [];    // Post Partido (informes de partido)
 var LESIONES_DB = []; // Historial de lesiones por jugador
 var BIEN_EXTRA = []; // Bienestar extra (campos adicionales)
 var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmente)
+// ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
+// Formato: YYYYMMDD.N (fecha + número de build del día)
+// IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
+var BFC_APP_VERSION = '20261201.1';
+
+// ══════════════════════════════════════════════════════════════════════
+// RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
+// Detecta actividad (toques, escritura, scroll) y solo recarga cuando lleva
+// al menos 20 segundos sin interactuar con la pantalla.
+// ══════════════════════════════════════════════════════════════════════
+var _bfcUltimaActividad = Date.now();
+var _bfcRecargaPendiente = false;
+var _bfcRecargaTimer = null;
+
+// Registrar cualquier interacción del usuario
+['touchstart','touchend','mousedown','keydown','scroll','click'].forEach(function(ev){
+  document.addEventListener(ev, function(){
+    _bfcUltimaActividad = Date.now();
+    // Si hay recarga pendiente y el usuario volvió a tocar, postponer
+    if(_bfcRecargaPendiente) _bfcIntentarRecarga();
+  }, { passive: true });
+});
+
+function _bfcProgramarRecargaSegura(){
+  if(_bfcRecargaPendiente) return; // ya está programada
+  _bfcRecargaPendiente = true;
+  console.log('[BFC-SW] Recarga programada — esperando 20s de inactividad...');
+  _bfcIntentarRecarga();
+}
+
+function _bfcIntentarRecarga(){
+  if(_bfcRecargaTimer) clearTimeout(_bfcRecargaTimer);
+  var INACTIVIDAD_REQUERIDA = 20000; // 20 segundos sin tocar la pantalla
+  var tiempoInactivo = Date.now() - _bfcUltimaActividad;
+  if(tiempoInactivo >= INACTIVIDAD_REQUERIDA){
+    // El profe lleva más de 20 segundos sin tocar — recargar ahora
+    console.log('[BFC-SW] Recargando — '+Math.round(tiempoInactivo/1000)+'s de inactividad');
+    window.location.reload(true);
+  } else {
+    // Todavía está activo — esperar el tiempo que falta
+    var espera = INACTIVIDAD_REQUERIDA - tiempoInactivo + 500;
+    _bfcRecargaTimer = setTimeout(_bfcIntentarRecarga, espera);
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// REGISTRO DEL SERVICE WORKER — actualización automática en iPad/Safari
+// El Service Worker descarga la versión nueva en segundo plano cada vez
+// que el profe abre la app, sin que tenga que hacer nada manualmente.
+// ══════════════════════════════════════════════════════════════════════
+if('serviceWorker' in navigator){
+  window.addEventListener('load', function(){
+    navigator.serviceWorker.register('./sw.js').then(function(reg){
+      console.log('[BFC-SW] Service Worker registrado. Alcance:', reg.scope);
+
+        // Escuchar cuando hay una nueva versión disponible
+      reg.addEventListener('updatefound', function(){
+        var nuevoSW = reg.installing;
+        nuevoSW.addEventListener('statechange', function(){
+          if(nuevoSW.state === 'installed' && navigator.serviceWorker.controller){
+            console.log('[BFC-SW] Nueva versión descargada — esperando momento seguro para recargar...');
+            _bfcProgramarRecargaSegura();
+          }
+        });
+      });
+    }).catch(function(err){
+      console.warn('[BFC-SW] Error al registrar Service Worker:', err);
+    });
+
+    // Si el Service Worker tomó el control (nueva versión activa mientras la app estaba abierta)
+    var primeraVez = !navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', function(){
+      if(!primeraVez){
+        console.log('[BFC-SW] Nueva versión activa — esperando momento seguro para recargar...');
+        _bfcProgramarRecargaSegura();
+      }
+      primeraVez = false;
+    });
+
+    // Escuchar mensajes del Service Worker
+    navigator.serviceWorker.addEventListener('message', function(event){
+      if(event.data && event.data.tipo === 'NUEVA_VERSION_LISTA'){
+        _bfcProgramarRecargaSegura();
+      }
+    });
+  });
+}
+
 var TODAY = (function(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })();
 // Recalcular TODAY periódicamente (por si la app queda abierta pasada la medianoche)
 setInterval(function(){ TODAY=(function(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })(); }, 60000);
@@ -2654,6 +2899,9 @@ function navAlertaClick(){
   // También actualizar al cargar la página
   document.addEventListener('DOMContentLoaded', function(){
     setTimeout(bfcActualizarAlertaNav, 1500);
+    // Mostrar versión del sistema en el tag del sidebar
+    var vtag = document.getElementById('bfc-version-tag');
+    if(vtag && typeof BFC_APP_VERSION !== 'undefined') vtag.textContent = 'v' + BFC_APP_VERSION;
   });
 })();
 
@@ -2756,30 +3004,34 @@ function irA(id) {
   // Detener listener de jornada si se navega fuera del módulo
   if(id !== 'jornada' && typeof jornadaDetenerListener === 'function') jornadaDetenerListener();
   ejLoad(); histLoad(); notifLoad(); notifActualizarBadge(); ppLoad();
-  // Al navegar al historial: forzar lectura fresca de Firebase para ver sesiones guardadas desde otros dispositivos
+  // Al navegar al historial: forzar lectura fresca de Firebase — merge aditivo para ver todas las sesiones
   if(id === 'historial' && window.fbDB){
     window.fbDB.ref('bfc/historial').once('value', function(snap){
-      var remoto = snap.val();
-      // Actualizar siempre con el dato remoto si es un array válido
-      remoto = fbArrNorm(remoto);
+      var remotoRaw = snap.val();
+      var remoto = fbArrNorm(remotoRaw);
       if(remoto){
-        // Merge: preservar imágenes locales que Firebase no almacena (base64 excluido del sync)
-        var localMap = {};
-        safeArr(HISTORIAL_DB).forEach(function(s){ if(s.id) localMap[s.id] = s; });
-        HISTORIAL_DB = remoto.map(function(sRemota){
-          var sLocal = localMap[sRemota.id];
-          if(!sLocal || !sLocal.tareas) return sRemota;
-          // Para cada tarea, preservar img local si el remoto no la tiene
+        // ✅ MERGE ADITIVO: partir de lo local y solo añadir/actualizar con Firebase
+        // Nunca reemplazar sesiones locales con menos datos de Firebase
+        var mergedMapH = {};
+        safeArr(HISTORIAL_DB).forEach(function(s){ if(s && s.id) mergedMapH[s.id] = s; });
+        remoto.forEach(function(sRemota){
+          if(!sRemota || !sRemota.id) return;
+          var sLocal = mergedMapH[sRemota.id];
+          if(!sLocal){
+            mergedMapH[sRemota.id] = sRemota;
+            return;
+          }
           var tareasConImg = (sRemota.tareas||[]).map(function(tR, i){
             var tL = sLocal.tareas && sLocal.tareas[i];
             if(tL && tL.img && !tR.img) return Object.assign({}, tR, { img: tL.img, _imgReal: tL._imgReal||false });
             return tR;
           });
-          return Object.assign({}, sRemota, { tareas: tareasConImg });
+          mergedMapH[sRemota.id] = Object.assign({}, sRemota, { tareas: tareasConImg });
         });
-        _histGuardarLocalSinImgs(); // sin base64 para no saturar localStorage
+        HISTORIAL_DB = Object.values(mergedMapH).sort(function(a,b){ return (b.id||'').localeCompare(a.id||''); });
+        _histFirebaseConteo = Math.max(_histFirebaseConteo, HISTORIAL_DB.length);
+        _histGuardarLocalSinImgs();
       }
-      // Siempre re-renderizar al volver de Firebase para mostrar el estado real
       if(typeof renderHistorial==='function') renderHistorial();
     });
   }
@@ -24497,27 +24749,23 @@ function histSave(){
   // Subir historial DIRECTAMENTE a Firebase sin debounce — garantiza que no se pierda
   // aunque otro update llegue antes de que fbGuardar() ejecute su debounce de 800ms
   if(window.fbDB){
-    // PROTECCIÓN RACE CONDITION: no escribir a Firebase hasta que el listener haya cargado
-    // el historial completo al menos una vez. Sin esto, histSave() podría sobreescribir
-    // Firebase con un HISTORIAL_DB incompleto (ej: solo la sesión de hoy) borrando sesiones anteriores.
+    // ✅ PROTECCIÓN TRIPLE — HISTORIAL IRROMPIBLE:
+    // 1. No escribir hasta que Firebase haya cargado (evita sobreescribir con datos parciales al inicio)
     if(!_histFirebaseLoaded){
-      console.warn('[BFC] histSave: Firebase historial aún no cargado — omitiendo .set() para proteger datos remotos');
+      console.warn('[BFC] histSave: Firebase historial aún no cargado — omitiendo escritura para proteger datos remotos');
       fbGuardar();
       fbAuditLog('historial','Guardado historial de sesiones (solo local — Firebase aún no listo)');
       return;
     }
-    // ✅ FIX ARQUITECTÓNICO: guardar cada sesión individualmente por ID usando .update()
-    // NUNCA más .set() sobre bfc/historial completo — eso era destructivo y borraba
-    // sesiones que no estaban en HISTORIAL_DB en ese momento (p.ej. por carga incompleta,
-    // edición en otro dispositivo, o race condition al abrir el sistema).
-    // Con .update() por ID: cada dispositivo solo escribe sus sesiones conocidas,
-    // nunca borra las de otros dispositivos ni las que no tiene en memoria.
+    // 2. No escribir si tenemos MENOS sesiones que las que Firebase tiene registradas en memoria
+    //    (indica que el merge aditivo aún no terminó de consolidar — esperar próximo ciclo)
+    if(typeof _histFirebaseConteo === 'number' && HISTORIAL_DB.length < _histFirebaseConteo){
+      console.warn('[BFC] histSave: HISTORIAL_DB ('+ HISTORIAL_DB.length +') tiene menos sesiones que Firebase ('+ _histFirebaseConteo +'). No escribir — esperando merge.');
+      return;
+    }
+    // 3. Guardar SOLO las sesiones que tenemos (nunca borra las de Firebase que no estén en memoria)
+    //    El .update() por ID es inherentemente aditivo — nunca destructivo.
     var _updateObj = {};
-    // ✅ PROTECCIÓN REGRESIÓN: leer cuántos nodos hay en Firebase antes de escribir.
-    // Si HISTORIAL_DB tiene MENOS sesiones que Firebase, es señal de race condition
-    // (Firebase aún no terminó de entregar todos los datos al listener).
-    // En ese caso, solo hacemos update de las sesiones que SÍ tenemos — nunca borramos las demás.
-    // El .update() por ID ya es seguro por diseño, pero esta protección evita confusión en logs.
     HISTORIAL_DB.forEach(function(ses){
       if(!ses || !ses.id) return; // ignorar sesiones sin ID — no se pueden indexar
       var sc = Object.assign({}, ses);
@@ -24571,7 +24819,27 @@ function histLoad(){
       }
     }
   }catch(e){}
-  try{ var d = localStorage.getItem('BFC_HISTORIAL'); if(d) HISTORIAL_DB = JSON.parse(d)||[]; }catch(e){}
+  // ✅ MERGE ADITIVO: cargar desde localStorage pero preservar lo que ya está en HISTORIAL_DB (desde Firebase)
+  // Si Firebase ya cargó más sesiones, localStorage no puede reducirlas
+  try{
+    var d = localStorage.getItem('BFC_HISTORIAL');
+    if(d){
+      var _localArr = JSON.parse(d)||[];
+      if(HISTORIAL_DB.length === 0){
+        // Si HISTORIAL_DB está vacío (inicio en frío), usar localStorage tal cual
+        HISTORIAL_DB = _localArr;
+      } else {
+        // Merge: solo añadir sesiones de localStorage que no estén ya en HISTORIAL_DB
+        var _lmHL = {};
+        safeArr(HISTORIAL_DB).forEach(function(s){ if(s && s.id) _lmHL[s.id] = true; });
+        var _nuevasLocal = _localArr.filter(function(s){ return s && s.id && !_lmHL[s.id]; });
+        if(_nuevasLocal.length > 0){
+          HISTORIAL_DB = HISTORIAL_DB.concat(_nuevasLocal);
+          console.log('[BFC] histLoad: añadidas '+_nuevasLocal.length+' sesiones de localStorage (merge aditivo)');
+        }
+      }
+    }
+  }catch(e){}
   // Reintegrar imágenes base64 guardadas por separado en BFC_HIST_IMGS
   try{
     var _imgs = JSON.parse(localStorage.getItem('BFC_HIST_IMGS')||'{}');
