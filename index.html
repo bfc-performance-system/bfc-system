@@ -1841,7 +1841,11 @@ function fbEscucharSubnodos(){
       clearTimeout(window._bienMergeRetryT);
       window._bienMergeRetryT = setTimeout(function(){
         try{
-          if(fbDB && BIEN && BIEN.length>0) fbDB.ref('bfc/bien').set(BIEN).catch(function(e){ console.warn('[BFC-SYNC] bien merge re-upload err:', e.message); });
+          if(fbDB && BIEN && BIEN.length>0){
+            var _bReUp = {};
+            safeArr(BIEN).forEach(function(b){ if(b && b.id) _bReUp[b.id] = b; });
+            if(Object.keys(_bReUp).length > 0) fbDB.ref('bfc/bien').update(_bReUp).catch(function(e){ console.warn('[BFC-SYNC] bien merge re-upload err:', e.message); });
+          }
         }catch(e2){}
       }, 1500);
     } else {
@@ -2114,7 +2118,9 @@ function fbGuardar() {
       expedientes_db: safeArr(EXPEDIENTES_DB),
       novedades_db: safeArr(NOVEDADES_DB),
       bien_extra: BIEN_EXTRA||[],
-      bien_sesiones: BIEN_SESIONES||[],
+      // ⚠️ bien_sesiones EXCLUIDO del payload: se escribe por ID individual con .update() (no destructivo)
+      // Si se incluye aquí, fbDB.ref('bfc').update({bien_sesiones:[...]}) reemplazaría TODO el nodo
+      // con solo las sesiones locales, borrando sesiones de otras fechas/dispositivos.
       mc_hist: _fbMcHist, mc_last: _fbMcLast,
       mc_deleted: (function(){ var t=[]; try{ var s=localStorage.getItem('bfc_mc_deleted'); if(s) t=JSON.parse(s)||[]; }catch(e){} return t; })(),
       mc_hist_ts: (function(){ var t=0; try{ var s=localStorage.getItem('bfc_mc_hist_ts'); if(s) t=parseInt(s)||0; }catch(e){} return t||Date.now(); })(),
@@ -2134,7 +2140,7 @@ function fbGuardar() {
     // estos datos llegan al iPad por sus propios canales (fbEscucharSubnodos).
     var _snSnap = {
       pl: PL,
-      bien_sesiones: BIEN_SESIONES||[],
+      // ⚠️ bien_sesiones EXCLUIDO: se escribe por ID individual abajo (no destructivo)
       evs: payload.evs,
       ci_db: CI_DB||[],
       expedientes_db: safeArr(EXPEDIENTES_DB),
@@ -2146,7 +2152,18 @@ function fbGuardar() {
       pruebas: PRUEBAS||[],
       bien_extra: BIEN_EXTRA||[]
     };
+    // ✅ bien_sesiones: escritura por ID — nunca borra sesiones de otras fechas
+    if(safeArr(BIEN_SESIONES).length > 0){
+      var _bsUpdate = {};
+      safeArr(BIEN_SESIONES).forEach(function(s){ if(s && s.id) _bsUpdate[s.id] = s; });
+      fbDB.ref('bfc/bien_sesiones').update(_bsUpdate).catch(function(e){
+        console.warn('[BFC-SYNC] Error escritura bien_sesiones:', e.message);
+      });
+    }
+    // Nodos que tienen su propia escritura segura por ID — excluirlos del loop genérico
+    var _NODOS_EXCLUIDOS_SET = ['bien_sesiones','bien','ci_db','gps_cat','notif','ip_db','pp_db','eval_pre','mc_deleted'];
     Object.keys(_snSnap).forEach(function(k){
+      if(_NODOS_EXCLUIDOS_SET.indexOf(k) !== -1) return; // ya se escriben con .update() por ID
       var val = _snSnap[k];
       if(val && (Array.isArray(val) ? val.length > 0 : true)){
         fbDB.ref('bfc/'+k).set(val).catch(function(e){
@@ -2238,7 +2255,7 @@ function fbForzarSync() {
     ts: _forzarTs
   };
   toast('⏫ Subiendo todos los datos...');
-  fbDB.ref('bfc').set(payload)
+  fbDB.ref('bfc').update(payload)
     .then(function() {
       toast('✅ Sincronización completa — recargando datos...');
       var badge = document.getElementById('fb-sync-badge');
@@ -2445,7 +2462,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.1';
+var BFC_APP_VERSION = '20261201.2';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -7915,7 +7932,7 @@ function jornadaEvalGuardar(){
   });
   try{ localStorage.setItem('BFC_EVAL_PRE', JSON.stringify(evalDB)); }catch(e){}
   // R3-fix: escritura directa al sub-nodo eval_pre para sincronización entre dispositivos
-  if(window.fbDB){ try{ window.fbDB.ref('bfc/eval_pre').set(evalDB||{}); }catch(e){} }
+  if(window.fbDB){ try{ window.fbDB.ref('bfc/eval_pre').update(evalDB||{}); }catch(e){} }
   fbAuditLog('jornada','Evaluaciones PRE guardadas para '+hoy);
   toast('✅ Evaluaciones guardadas');
   renderJornada();
@@ -7993,7 +8010,7 @@ function jornadaEvalProcesarCSV(fecha){
     }
     try{ localStorage.setItem('BFC_EVAL_PRE', JSON.stringify(evalDB)); }catch(err){}
     // R3-fix: escritura directa al sub-nodo eval_pre para sincronización entre dispositivos
-    if(window.fbDB){ try{ window.fbDB.ref('bfc/eval_pre').set(evalDB||{}); }catch(err2){} }
+    if(window.fbDB){ try{ window.fbDB.ref('bfc/eval_pre').update(evalDB||{}); }catch(err2){} }
     fbAuditLog('jornada','CSV eval-pre importado para '+fecha+': '+importados+' registros');
     closeModal();
     var msg = '✅ Importados: '+importados+' jugadores para '+fecha+'.';
@@ -8041,9 +8058,10 @@ function jornadaCrearSesionForzar(nombre, fecha){
   }catch(e){}
   // Publicar sesión activa a Firebase para sincronizar con todos los dispositivos
   jornadaPublicarActiva(nuevaSes);
-  // Escritura directa al sub-nodo para garantizar persistencia inmediata
+  // ✅ Escritura por ID — no destructiva: nunca borra sesiones de otras fechas
   if(window.fbDB){
-    window.fbDB.ref('bfc/bien_sesiones').set(BIEN_SESIONES).catch(function(){});
+    var _upNueva = {}; _upNueva[nuevaSes.id] = nuevaSes;
+    window.fbDB.ref('bfc/bien_sesiones').update(_upNueva).catch(function(){});
   }
   guardar();
   fbGuardar();
@@ -8095,7 +8113,7 @@ function jornadaEliminarSesion(sesId){
       delete evalDB_del[ses.fecha];
       localStorage.setItem('BFC_EVAL_PRE', JSON.stringify(evalDB_del));
       // R3-fix: sincronizar eliminación al sub-nodo eval_pre
-      if(window.fbDB){ try{ window.fbDB.ref('bfc/eval_pre').set(evalDB_del||{}); }catch(e2){} }
+      if(window.fbDB){ try{ window.fbDB.ref('bfc/eval_pre').update(evalDB_del||{}); }catch(e2){} }
     }
   }catch(e){}
   guardar();
@@ -8196,12 +8214,18 @@ function jornadaCerrarConfirmado(){
       ts: Date.now(),
       nombre: sesActiva ? (sesActiva.nombre||'') : ''
     }).catch(function(){});
-    // Guardar bien_sesiones siempre como array para consistencia con fbGuardar()
+    // ✅ Guardar bien_sesiones por ID — no destructivo: preserva sesiones de otras fechas
     if(safeArr(BIEN_SESIONES).length > 0){
-      window.fbDB.ref('bfc/bien_sesiones').set(BIEN_SESIONES).catch(function(){});
+      var _upCierre = {};
+      safeArr(BIEN_SESIONES).forEach(function(s){ if(s && s.id) _upCierre[s.id] = s; });
+      window.fbDB.ref('bfc/bien_sesiones').update(_upCierre).catch(function(){});
     }
-    // Guardar bien (wellness + RPE) para que no se pierdan los datos de la sesión
-    window.fbDB.ref('bfc/bien').set(BIEN||[]).catch(function(){});
+    // Guardar bien (wellness + RPE) — .update() por ID para no borrar otras sesiones
+    if(safeArr(BIEN).length > 0){
+      var _bCierre = {};
+      safeArr(BIEN).forEach(function(b){ if(b && b.id) _bCierre[b.id] = b; });
+      if(Object.keys(_bCierre).length > 0) window.fbDB.ref('bfc/bien').update(_bCierre).catch(function(){});
+    }
   }
   // Persistir en localStorage también
   try{ localStorage.setItem('bfc_bien_sesiones', JSON.stringify(BIEN_SESIONES||[])); }catch(e){}
@@ -14799,8 +14823,8 @@ function gpsEliminarSesion(){
   var gpsDB2=[]; try{ var gd2=localStorage.getItem('BFC_GPS_CAT'); if(gd2) gpsDB2=JSON.parse(gd2)||[]; }catch(e){}
   var gpsDB2Filtered = safeArr(gpsDB2).filter(function(r){ return r.fecha!==fechaSel; });
   try{ localStorage.setItem('BFC_GPS_CAT', JSON.stringify(gpsDB2Filtered)); }catch(e){}
-  // R7-fix: escritura directa al sub-nodo gps_cat para propagación inmediata entre dispositivos
-  if(window.fbDB){ try{ window.fbDB.ref('bfc/gps_cat').set(gpsDB2Filtered||[]); }catch(e){} }
+  // R7-fix: escritura directa al sub-nodo gps_cat — .update() por ID para no borrar otras fechas
+  if(window.fbDB){ try{ var _gpsUpD={}; safeArr(gpsDB2Filtered).forEach(function(g){ if(g&&g.id) _gpsUpD[g.id]=g; }); if(Object.keys(_gpsUpD).length>0) window.fbDB.ref('bfc/gps_cat').update(_gpsUpD); }catch(e){} }
 
   guardar();
   fbGuardar();
@@ -14932,8 +14956,8 @@ function guardarEntradaManualGPS(){
     ts: Date.now()
   });
   try{ localStorage.setItem('BFC_GPS_CAT', JSON.stringify(gpsDB)); }catch(e){ toast('❌ Error al guardar'); return; }
-  // R7-fix: escritura directa al sub-nodo gps_cat para propagación inmediata entre dispositivos
-  if(window.fbDB){ try{ window.fbDB.ref('bfc/gps_cat').set(gpsDB||[]); }catch(e){} }
+  // R7-fix: escritura directa al sub-nodo gps_cat — .update() por ID para no borrar otras fechas
+  if(window.fbDB){ try{ var _gpsUpN={}; safeArr(gpsDB).forEach(function(g){ if(g&&g.id) _gpsUpN[g.id]=g; }); if(Object.keys(_gpsUpN).length>0) window.fbDB.ref('bfc/gps_cat').update(_gpsUpN); }catch(e){} }
   fbGuardar(); // sincronizar GPS a Firebase
   closeModal();
   toast('✅ Datos GPS guardados para '+nombre);
@@ -18515,7 +18539,9 @@ function _mcHistEliminarOk(hkey){
     if(_tomb.indexOf(hkey)<0){ _tomb.push(hkey); localStorage.setItem('bfc_mc_deleted', JSON.stringify(_tomb)); }
     // Escritura directa del tombstone a Firebase — llega a otros dispositivos sin esperar fbGuardar completo
     if(window.fbDB){
-      window.fbDB.ref('bfc/mc_deleted').set(_tomb).catch(function(e){
+      // mc_deleted es un array de hkeys — convertir a objeto para .update() no destructivo
+      var _tombObj = {}; safeArr(_tomb).forEach(function(hk,i){ if(hk) _tombObj['_'+hk.replace(/[^a-zA-Z0-9_]/g,'_')] = hk; });
+      window.fbDB.ref('bfc/mc_deleted').update(_tombObj).catch(function(e){
         console.warn('[BFC-MC] Error sincronizando tombstone a Firebase:', e.message);
       });
     }
@@ -26694,8 +26720,8 @@ var NOTIF_AUTOR_ACTIVO = 'pf'; // por defecto el PF
 function notifSave(){
   try{ localStorage.setItem('BFC_NOTIF', JSON.stringify(NOTIF_DB)); }catch(e){}
   notifActualizarBadge();
-  // R6-fix: escritura directa al sub-nodo notif para propagación inmediata entre dispositivos
-  if(window.fbDB){ try{ window.fbDB.ref('bfc/notif').set(NOTIF_DB||[]); }catch(e){} }
+  // R6-fix: escritura directa al sub-nodo notif — .update() por ID para no borrar otras notificaciones
+  if(window.fbDB){ try{ var _nUpd={}; safeArr(NOTIF_DB).forEach(function(n){ if(n&&n.id) _nUpd[n.id]=n; }); if(Object.keys(_nUpd).length>0) window.fbDB.ref('bfc/notif').update(_nUpd); }catch(e){} }
   fbGuardar(); // sincronizar notificaciones a Firebase para todo el staff
 }
 function notifLoad(){
@@ -29237,8 +29263,8 @@ function catapultProcesarCSV(){
     }
 
     try{ localStorage.setItem('BFC_GPS_CAT', JSON.stringify(gpsDB)); }catch(ex){ toast('❌ Error guardando'); return; }
-    // R7-fix: escritura directa al sub-nodo gps_cat para propagación inmediata entre dispositivos
-    if(window.fbDB){ try{ window.fbDB.ref('bfc/gps_cat').set(gpsDB||[]); }catch(ex2){} }
+    // R7-fix: escritura directa al sub-nodo gps_cat — .update() por ID para no borrar otras fechas
+    if(window.fbDB){ try{ var _gpsUpC={}; safeArr(gpsDB).forEach(function(g){ if(g&&g.id) _gpsUpC[g.id]=g; }); if(Object.keys(_gpsUpC).length>0) window.fbDB.ref('bfc/gps_cat').update(_gpsUpC); }catch(ex2){} }
     fbGuardar();
     fbAuditLog('gps','CSV Catapult importado: fecha='+fecha+', importados='+importados+', no_encontrados='+noEncontrados.length);
     // Recalcular UA automáticamente al importar GPS (silencioso — sin toast propio)
@@ -32180,8 +32206,8 @@ var IP_DB = [];
 function ipLoad(){ try{ var d=localStorage.getItem(IP_DB_KEY); if(d) IP_DB=JSON.parse(d)||[]; }catch(e){} }
 function ipSave(){
   try{ localStorage.setItem(IP_DB_KEY, JSON.stringify(IP_DB)); }catch(e){}
-  // R2-fix: escritura directa al sub-nodo para propagación inmediata entre dispositivos
-  if(window.fbDB){ try{ window.fbDB.ref('bfc/ip_db').set(IP_DB||[]); }catch(e){} }
+  // R2-fix: escritura directa al sub-nodo — .update() por ID para no borrar otros informes
+  if(window.fbDB){ try{ var _ipUpd={}; safeArr(IP_DB).forEach(function(r){ if(r&&r.id) _ipUpd[r.id]=r; }); if(Object.keys(_ipUpd).length>0) window.fbDB.ref('bfc/ip_db').update(_ipUpd); }catch(e){} }
   fbGuardar();
 }
 
@@ -32576,8 +32602,8 @@ var BFC_PP_KEY = 'BFC_POSTPARTIDO_DB';
 function ppLoad(){ try{ var r=localStorage.getItem(BFC_PP_KEY); PP_DB=r?JSON.parse(r):[]; }catch(e){ PP_DB=[]; } }
 function ppSave(){
   try{ localStorage.setItem(BFC_PP_KEY,JSON.stringify(PP_DB)); }catch(e){}
-  // R2-fix: escritura directa al sub-nodo para propagación inmediata entre dispositivos
-  if(window.fbDB){ try{ window.fbDB.ref('bfc/pp_db').set(PP_DB||[]); }catch(e){} }
+  // R2-fix: escritura directa al sub-nodo — .update() por ID para no borrar otros post-partidos
+  if(window.fbDB){ try{ var _ppUpd={}; safeArr(PP_DB).forEach(function(r){ if(r&&r.id) _ppUpd[r.id]=r; }); if(Object.keys(_ppUpd).length>0) window.fbDB.ref('bfc/pp_db').update(_ppUpd); }catch(e){} }
   fbGuardar();
   fbAuditLog('post-partido','Guardado análisis post-partido');
 }
