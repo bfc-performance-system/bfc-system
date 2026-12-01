@@ -2462,7 +2462,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.2';
+var BFC_APP_VERSION = '20261201.3';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -29192,21 +29192,33 @@ function catapultProcesarCSV(){
       // ── Fuzzy match contra plantel ──
       var nameNorm = normStr(nameRaw);
       var matched = null, bestScore = 0;
+      var csvTokens = nameNorm.split(/\s+/);
+      var csvFirst  = csvTokens[0] || '';                          // primer token del CSV
+      var csvLast   = csvTokens[csvTokens.length-1] || '';        // último token del CSV
       plantelAll.forEach(function(j){
-        var jFull  = normStr((j.apellido||j.lastname||'')+' '+(j.nombre||j.name||''));
+        var jFull    = normStr((j.apellido||j.lastname||'')+' '+(j.nombre||j.name||''));
         var jFullInv = normStr((j.nombre||j.name||'')+' '+(j.apellido||j.lastname||'')); // invertido
-        var jApell = normStr(j.apellido||j.lastname||'');
-        var jNom   = normStr(j.nombre||j.name||'');
+        var jApell   = normStr(j.apellido||j.lastname||'');
+        var jNom     = normStr(j.nombre||j.name||'');
         var score = 0;
-        if(jFull === nameNorm || jFullInv === nameNorm || jApell === nameNorm) score = 10;
-        // CSV puede tener apellido repetido (ej: "GUERRA GUERRA") — comparar primer token
-        else if(nameNorm.split(/\s+/)[0] === jApell && jApell.length>2) score = 8;
-        else if(nameNorm.split(/\s+/)[0] === jNom && jNom.length>2) score = 8; // primer token es nombre
+        // Score 12: apellido + nombre coinciden → desempata dos jugadores con mismo apellido
+        if(csvTokens.length >= 2 && csvLast === jApell && csvFirst === jNom && jApell.length>2 && jNom.length>2) score = 12;
+        else if(csvTokens.length >= 2 && csvFirst === jApell && csvLast === jNom && jApell.length>2 && jNom.length>2) score = 12; // formato APELLIDO NOMBRE
+        // Score 10: coincidencia exacta de nombre completo o solo apellido
+        else if(jFull === nameNorm || jFullInv === nameNorm || jApell === nameNorm) score = 10;
+        // Score 10: último token del CSV es el apellido (formato "NOMBRE APELLIDO", ej: "ALEXANDER RIASCOS")
+        else if(csvTokens.length >= 2 && csvLast === jApell && jApell.length>2) score = 10;
+        // Score 9: apellido repetido en CSV (ej: "LICONA LICONA") — primer token = apellido
+        else if(csvTokens.length >= 2 && csvFirst === csvLast && csvFirst === jApell && jApell.length>2) score = 9;
+        // Score 8: primer token del CSV es el apellido (formato "APELLIDO NOMBRE")
+        else if(csvFirst === jApell && jApell.length>2) score = 8;
+        // Score 7: primer token es nombre (solo si CSV tiene una sola palabra, evita ambigüedad)
+        else if(csvTokens.length === 1 && csvFirst === jNom && jNom.length>2) score = 7;
         else if(nameNorm.indexOf(jApell)>-1 && jApell.length>3) score = 6;
-        else if(nameNorm.indexOf(jNom)>-1 && jNom.length>3) score = 6; // nombre está en CSV
-        else if(jApell.indexOf(nameNorm.split(/\s+/)[0])>-1 && nameNorm.split(/\s+/)[0].length>3) score = 5;
+        else if(nameNorm.indexOf(jNom)>-1 && jNom.length>3) score = 6;
+        else if(jApell.indexOf(csvFirst)>-1 && csvFirst.length>3) score = 5;
         else {
-          var words = nameNorm.split(/\s+/);
+          var words = csvTokens;
           words.forEach(function(w){ if(w.length>3 && (jFull.indexOf(w)>-1||jApell.indexOf(w)>-1||jNom.indexOf(w)>-1)) score+=2; });
           words.forEach(function(w){ if(w.length>2 && (jNom.indexOf(w)>-1||jApell.indexOf(w)>-1)) score+=1; });
         }
