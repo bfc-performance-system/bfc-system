@@ -1675,15 +1675,39 @@ function fbEscucharSubnodos(){
     _fbRenderPaginaActiva();
   }, function(e){ console.warn('[BFC-SYNC] disp_db err:', e.message); });
 
-  // bfc/bien — bienestar/wellness (Bug 1+2 fix: escritura directa + re-render correcto)
+  // bfc/bien — bienestar/wellness
+  // MERGE INTELIGENTE: nunca pisar registros locales que Firebase aún no tiene.
+  // Escenario crítico: iPad en camerino con jugadores llenando wellness mientras
+  // otro dispositivo (PC del cuerpo técnico) está activo. Sin merge, el listener
+  // de Firebase sobreescribía BIEN con la versión antigua, borrando todos los
+  // registros recién guardados en el iPad.
   window.fbDB.ref('bfc/bien').on('value', function(snap){
     var v = snap.val();
     if(!v) return;
-    var arr = Array.isArray(v) ? v : safeArr(v);
-    if(JSON.stringify(arr)===JSON.stringify(BIEN)) return;
-    BIEN = arr;
+    var arrFb = Array.isArray(v) ? v : safeArr(v);
+    if(JSON.stringify(arrFb)===JSON.stringify(BIEN)) return;
+    // Merge: construir un mapa de IDs que ya existen en Firebase
+    var fbIds = {};
+    arrFb.forEach(function(r){ if(r && r.id) fbIds[r.id] = true; });
+    // Registros locales que Firebase aún no conoce (no sobreescribir)
+    var soloLocales = safeArr(BIEN).filter(function(r){ return r && r.id && !fbIds[r.id]; });
+    if(soloLocales.length > 0){
+      // Hay datos locales nuevos — merge en vez de reemplazar
+      BIEN = arrFb.concat(soloLocales);
+      console.log('[BFC-SYNC] bien MERGE: '+arrFb.length+' de Firebase + '+soloLocales.length+' locales nuevos preservados');
+      // Reenviar a Firebase para que quede sincronizado
+      clearTimeout(window._bienMergeRetryT);
+      window._bienMergeRetryT = setTimeout(function(){
+        try{
+          if(fbDB && BIEN && BIEN.length>0) fbDB.ref('bfc/bien').set(BIEN).catch(function(e){ console.warn('[BFC-SYNC] bien merge re-upload err:', e.message); });
+        }catch(e2){}
+      }, 1500);
+    } else {
+      // Firebase tiene todo lo local — reemplazo seguro
+      BIEN = arrFb;
+      console.log('[BFC-SYNC] bien actualizado:', BIEN.length);
+    }
     try{ localStorage.setItem('bfc_bien', JSON.stringify(BIEN)); }catch(e){}
-    console.log('[BFC-SYNC] bien actualizado:', BIEN.length);
     _fbRenderPaginaActiva();
   }, function(e){ console.warn('[BFC-SYNC] bien err:', e.message); });
 
