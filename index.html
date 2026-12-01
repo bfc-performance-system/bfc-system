@@ -478,8 +478,25 @@ function fbInit() {
 // ════════════════════════════════════════════════════════════════════════════
 function fbMonitorConexion() {
   if (!fbDB) return;
+  var _fbEraOnline = false;
   fbDB.ref('.info/connected').on('value', function(snap) {
-    FB_ONLINE = snap.val() === true;
+    var ahoraOnline = snap.val() === true;
+    // Si acaba de reconectarse (estaba offline y ahora volvió) → subir datos locales
+    if(ahoraOnline && !_fbEraOnline){
+      setTimeout(function(){
+        try{
+          if(typeof fbGuardar === 'function') fbGuardar();
+          if(typeof novSave === 'function') novSave();
+          if(typeof dispSave === 'function') dispSave();
+          if(typeof expSave === 'function') expSave();
+          if(typeof histSave === 'function') histSave();
+          console.log('[BFC] Reconexión Firebase — datos locales reenviados');
+          if(typeof toast === 'function') toast('🔄 Conexión restaurada — datos sincronizados');
+        }catch(e){ console.warn('[BFC] Error en reintento post-reconexión:', e.message); }
+      }, 1200); // espera 1.2s para que Firebase termine de establecer la sesión
+    }
+    _fbEraOnline = ahoraOnline;
+    FB_ONLINE = ahoraOnline;
     _fbActualizarBannerConexion();
   });
 }
@@ -29877,24 +29894,27 @@ function dispTabNovedades(plantel, hoy){
     h += "</div>";
   }
 
+  // Histórico: novedades cerradas (alta médica) O con fecha de retorno ya pasada
   var novsHist = safeArr(NOVEDADES_DB).filter(function(n){
-    return n.retornoEstimado && n.retornoEstimado < hoy;
-  }).sort(function(a,b){ return b.fecha>a.fecha?1:-1; }).slice(0,10);
+    if(n.activa===false || n.estado==='alta') return true; // dadas de alta → siempre en historial
+    return n.retornoEstimado && n.retornoEstimado < hoy;   // retorno vencido → también
+  }).sort(function(a,b){ return b.fecha>a.fecha?1:-1; }).slice(0,20);
 
   if(novsHist.length){
-    h += "<div class='lbl' style='margin-top:16px;margin-bottom:8px;'>📁 Histórico lesional (últimas 10)</div>";
+    h += "<div class='lbl' style='margin-top:16px;margin-bottom:8px;'>📁 Histórico lesional ("+novsHist.length+")</div>";
     h += "<table style='width:100%;border-collapse:collapse;font-size:11px;'>";
-    h += "<tr style='background:var(--bg-elevated);'><th style='padding:8px;text-align:left;font-size:9px;color:var(--text-2);text-transform:uppercase;'>Jugador</th><th style='padding:8px;text-align:left;font-size:9px;color:var(--text-2);text-transform:uppercase;'>Tipo</th><th style='padding:8px;text-align:left;font-size:9px;color:var(--text-2);text-transform:uppercase;'>Diagnóstico</th><th style='padding:8px;text-align:center;font-size:9px;color:var(--text-2);text-transform:uppercase;'>Días</th><th style='padding:8px;text-align:left;font-size:9px;color:var(--text-2);text-transform:uppercase;'>Retorno</th></tr>";
+    h += "<tr style='background:var(--bg-elevated);'><th style='padding:8px;text-align:left;font-size:9px;color:var(--text-2);text-transform:uppercase;'>Jugador</th><th style='padding:8px;text-align:left;font-size:9px;color:var(--text-2);text-transform:uppercase;'>Tipo</th><th style='padding:8px;text-align:left;font-size:9px;color:var(--text-2);text-transform:uppercase;'>Diagnóstico</th><th style='padding:8px;text-align:center;font-size:9px;color:var(--text-2);text-transform:uppercase;'>Días</th><th style='padding:8px;text-align:left;font-size:9px;color:var(--text-2);text-transform:uppercase;'>Estado</th></tr>";
     novsHist.forEach(function(n,i){
       var jug = plantel.find(function(j){ return j.id===n.jugadorId; });
       var nom = jug ? ((jug.nombre||jug.name||'')+' '+(jug.apellido||jug.lastname||'')).trim() : n.jugadorId;
       var tipoInf = NOV_TIPOS.find(function(t){ return t.key===n.tipo; })||{color:'#64748b',label:n.tipo};
+      var estadoHist = (n.estado==='alta'||n.activa===false) ? '<span style="color:#16a34a;font-weight:700;">✅ Alta</span>' : '<span style="color:#b45309;font-weight:700;">⚠️ Vencido</span>';
       h += "<tr style='background:"+(i%2?'#f8fafc':'#fff')+";border-bottom:1px solid #f1f5f9;'>";
       h += "<td style='padding:8px;font-weight:700;'>"+nom+"</td>";
       h += "<td style='padding:8px;'><span style='color:"+tipoInf.color+";font-size:9px;font-weight:700;'>"+tipoInf.label+"</span></td>";
-      h += "<td style='padding:8px;color:var(--text-2);'>"+n.descripcion+"</td>";
+      h += "<td style='padding:8px;color:var(--text-2);'>"+escHtml(n.descripcion||'')+"</td>";
       h += "<td style='padding:8px;text-align:center;font-weight:700;'>"+(n.diasBaja||'—')+"</td>";
-      h += "<td style='padding:8px;color:#16a34a;font-weight:700;'>"+n.retornoEstimado+"</td>";
+      h += "<td style='padding:8px;'>"+estadoHist+(n.fechaAlta?' <span style="font-size:9px;color:#6b7280;">'+n.fechaAlta+'</span>':(n.retornoEstimado?' <span style="font-size:9px;color:#6b7280;">'+n.retornoEstimado+'</span>':''))+"</td>";
       h += "</tr>";
     });
     h += "</table>";
@@ -30445,12 +30465,26 @@ function dispTabAreaMedica(plantel, hoy){
       else h+="<span style='font-size:10px;color:"+col.text+";opacity:.6;font-style:italic;'>Sin sesiones registradas en bitácora</span>";
       h += "</div>";
       h += "</div>";
-      // Botones
+      // Botones fase — disponibles siempre (no requieren login médico para cambiar fase)
+      var _FASES_EXP = ['baja','rehabilitacion','readaptacion'];
+      var _FASES_LBL_EXP = {baja:'Baja',rehabilitacion:'Rehabilitación',readaptacion:'Readaptación'};
+      var faseIdxExp = _FASES_EXP.indexOf(exp.faseActual);
+      var faseNextExp = faseIdxExp >= 0 && faseIdxExp < _FASES_EXP.length-1 ? _FASES_EXP[faseIdxExp+1] : null;
+      var _FASES_COL_EXP = {baja:'#ef4444',rehabilitacion:'#7c3aed',readaptacion:'#0891b2'};
+      // Buscar la novedad vinculada a este expediente para poder avanzar su fase
+      var novVinculada = safeArr(NOVEDADES_DB).find(function(nv){ return nv.jugadorId===exp.jugadorId && nv.activa!==false && nv.estado!=='alta'; });
       h += "<div style='display:flex;flex-direction:column;gap:6px;min-width:130px;align-items:stretch;'>";
       h += "<button onclick='expVerExpediente(\""+exp.id+"\")' style='background:"+col.text+";color:#fff;border:none;border-radius:9px;padding:8px 12px;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;'>📋 Ver expediente</button>";
+      if(novVinculada && faseNextExp){
+        var nextColExp = _FASES_COL_EXP[faseNextExp]||'#64748b';
+        var nextLblExp = _FASES_LBL_EXP[faseNextExp]||faseNextExp;
+        h += "<button onclick='novAvanzarFase("+novVinculada.id+",\""+faseNextExp+"\")' style='background:"+nextColExp+"18;color:"+nextColExp+";border:1px solid "+nextColExp+"44;border-radius:9px;padding:8px 12px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;'>→ "+nextLblExp+"</button>";
+      }
+      if(novVinculada){
+        h += "<button onclick='novAltaMedica("+novVinculada.id+")' style='background:rgba(16,185,129,.12);color:#10b981;border:1px solid rgba(16,185,129,.35);border-radius:9px;padding:7px 12px;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap;'>✅ Alta médica</button>";
+      }
       if(esMedico){
-        h += "<button onclick='expAgregarEntrada(\""+exp.id+"\")' style='background:rgba(0,0,0,.09);color:"+col.text+";border:1px solid "+col.border+";border-radius:9px;padding:8px 12px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;'>➕ Nueva sesión</button>";
-        h += "<button onclick='expCerrarModal(\""+exp.id+"\")' style='background:rgba(0,0,0,.04);color:#6b7280;border:1px solid #d1d5db;border-radius:9px;padding:7px 12px;font-size:10px;font-weight:600;cursor:pointer;white-space:nowrap;'>✅ Dar de alta</button>";
+        h += "<button onclick='expAgregarEntrada(\""+exp.id+"\")' style='background:rgba(0,0,0,.09);color:"+col.text+";border:1px solid "+col.border+";border-radius:9px;padding:7px 12px;font-size:10px;font-weight:600;cursor:pointer;white-space:nowrap;'>➕ Sesión clínica</button>";
       }
       h += "</div></div></div>";
     });
