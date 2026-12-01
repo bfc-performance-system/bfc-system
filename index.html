@@ -2108,13 +2108,14 @@ function fbGuardar() {
     // ⚠️  disp_db y plantilla_disp NO están en este payload — se manejan con .update() aislado
     var payload = {
       pl: PL, carga: CARGA, bien: BIEN, neuro: NEURO, evs: EVS.filter(function(ev){ if(ev.tipo!=='partido') return true; var t=(ev.titulo||'').trim().toLowerCase(); if(t==='bfc vs rival'||t.endsWith(' vs rival')) return false; if((ev.rival||'').trim().toLowerCase()==='rival') return false; return true; }),
-      jdb: jdbSinFotos, sdb: SDB, pruebas: PRUEBAS||[], ci_db: CI_DB||[],
+      jdb: jdbSinFotos, sdb: SDB, pruebas: PRUEBAS||[],
+      // ⚠️ ci_db EXCLUIDO: se escribe por ID individual abajo (no destructivo)
       // ⚠️ HISTORIAL EXCLUIDO DEL PAYLOAD: el historial ya se maneja con histSave() usando
       // .update() por ID individual (bfc/historial/<sesId>). Si lo incluimos aquí con
       // fbDB.ref('bfc').update({historial:[...]}) reemplazaría TODO el nodo historial con
       // el array actual en memoria, borrando sesiones que no estén en HISTORIAL_DB en este momento.
       ejercicios: EJERCICIOS_DB||[],
-      notif: NOTIF_DB||[],
+      // ⚠️ notif EXCLUIDO: se escribe por ID individual abajo (no destructivo)
       expedientes_db: safeArr(EXPEDIENTES_DB),
       novedades_db: safeArr(NOVEDADES_DB),
       bien_extra: BIEN_EXTRA||[],
@@ -2167,12 +2168,14 @@ function fbGuardar() {
     if(safeArr(NOTIF_DB).length>0){ var _nUpd2={}; safeArr(NOTIF_DB).forEach(function(n){ if(n&&n.id) _nUpd2[n.id]=n; }); if(Object.keys(_nUpd2).length>0) fbDB.ref('bfc/notif').update(_nUpd2).catch(function(e){ console.warn('[BFC-SYNC] notif err:',e.message); }); }
     // ✅ gps_cat: escritura por id (pid_fecha)
     if(_fbGpsCat.length>0){ var _gUpd2={}; _fbGpsCat.forEach(function(g){ if(g&&g.id) _gUpd2[g.id]=g; }); if(Object.keys(_gUpd2).length>0) fbDB.ref('bfc/gps_cat').update(_gUpd2).catch(function(e){ console.warn('[BFC-SYNC] gps_cat err:',e.message); }); }
+    // ✅ ci_db: escritura por ID (ci_xxx) — carga interna, calculada de RPE × tiempo
+    if(safeArr(CI_DB).length>0){ var _ciUpd={}; safeArr(CI_DB).forEach(function(r){ if(r&&r.id) _ciUpd[r.id]=r; }); if(Object.keys(_ciUpd).length>0) fbDB.ref('bfc/ci_db').update(_ciUpd).catch(function(e){ console.warn('[BFC-SYNC] ci_db err:',e.message); }); }
     // ✅ ip_db: escritura por ID
     if(_fbIpDb.length>0){ var _ipUpd2={}; _fbIpDb.forEach(function(r){ if(r&&r.id) _ipUpd2[r.id]=r; }); if(Object.keys(_ipUpd2).length>0) fbDB.ref('bfc/ip_db').update(_ipUpd2).catch(function(e){ console.warn('[BFC-SYNC] ip_db err:',e.message); }); }
     // ✅ pp_db: escritura por ID
     (function(){ var _ppArr=[]; try{ var _pps=localStorage.getItem('BFC_POSTPARTIDO_DB'); if(_pps) _ppArr=JSON.parse(_pps)||[]; }catch(e){} if(_ppArr.length>0){ var _ppUpd2={}; _ppArr.forEach(function(r){ if(r&&r.id) _ppUpd2[r.id]=r; }); if(Object.keys(_ppUpd2).length>0) fbDB.ref('bfc/pp_db').update(_ppUpd2).catch(function(e){ console.warn('[BFC-SYNC] pp_db err:',e.message); }); } })();
     // Nodos que tienen su propia escritura segura por ID — excluirlos del loop genérico
-    var _NODOS_EXCLUIDOS_SET = ['bien_sesiones','bien','ci_db','gps_cat','notif','ip_db','pp_db','eval_pre','mc_deleted'];
+    var _NODOS_EXCLUIDOS_SET = ['bien_sesiones','bien','ci_db','gps_cat','notif','ip_db','pp_db','eval_pre','mc_deleted','historial'];
     Object.keys(_snSnap).forEach(function(k){
       if(_NODOS_EXCLUIDOS_SET.indexOf(k) !== -1) return; // ya se escriben con .update() por ID
       var val = _snSnap[k];
@@ -2244,17 +2247,23 @@ function fbForzarSync() {
   var _forzarDispTs = 0; try{ var _fdt=localStorage.getItem('BFC_DISP_TS'); if(_fdt) _forzarDispTs=parseInt(_fdt)||0; }catch(e){}
   var _forzarPdTs = 0; try{ var _fpdt=localStorage.getItem('BFC_PLANTILLA_DISP_TS'); if(_fpdt) _forzarPdTs=parseInt(_fpdt)||0; }catch(e){}
   var payload = {
-    pl: PL, carga: CARGA, bien: BIEN, neuro: NEURO, evs: EVS,
-    jdb: jdbSinFotosForzar, sdb: SDB, pruebas: PRUEBAS||[], ci_db: CI_DB||[],
-    historial: HISTORIAL_DB||[], ejercicios: EJERCICIOS_DB||[],
-    notif: NOTIF_DB||[], disp_db: safeArr(DISP_DB),
+    pl: PL, carga: CARGA,
+    // ⚠️ bien EXCLUIDO: se escribe por ID individual abajo
+    neuro: NEURO, evs: EVS,
+    jdb: jdbSinFotosForzar, sdb: SDB, pruebas: PRUEBAS||[],
+    // ⚠️ ci_db EXCLUIDO: se escribe por ID individual abajo
+    // ⚠️ historial EXCLUIDO: se escribe por ID individual abajo
+    ejercicios: EJERCICIOS_DB||[],
+    // ⚠️ notif EXCLUIDO: se escribe por ID individual abajo
+    disp_db: safeArr(DISP_DB),
     expedientes_db: safeArr(EXPEDIENTES_DB),
     novedades_db: safeArr(NOVEDADES_DB),
     bien_extra: BIEN_EXTRA||[],
     // ⚠️ bien_sesiones EXCLUIDO: se escribe por ID individual abajo (no destructivo)
     mc_hist: _fbMcHist, mc_last: _fbMcLast,
     mc_hist_ts: (function(){ var t=0; try{ var s=localStorage.getItem('bfc_mc_hist_ts'); if(s) t=parseInt(s)||0; }catch(e){} return t||_forzarTs; })(),
-    ip_db: _fbIpDb, gps_cat: _fbGpsCat,
+    // ⚠️ ip_db EXCLUIDO: se escribe por ID individual abajo
+    // ⚠️ gps_cat EXCLUIDO: se escribe por ID individual abajo
     plantilla_disp: _fbPlantDisp,
     campos_extra: _fbCamposExtra,
     perf_vars_cfg: _fbPerfCfg,
@@ -2266,12 +2275,24 @@ function fbForzarSync() {
     ts: _forzarTs
   };
   toast('⏫ Subiendo todos los datos...');
+  // ✅ bien: escritura por ID — no destructiva
+  if(safeArr(BIEN).length > 0){ var _forzBienUp={}; safeArr(BIEN).forEach(function(b){ if(b&&b.id) _forzBienUp[b.id]=b; }); if(Object.keys(_forzBienUp).length>0) fbDB.ref('bfc/bien').update(_forzBienUp).catch(function(e){ console.warn('[BFC-SYNC] forzar bien err:',e.message); }); }
   // ✅ bien_sesiones: escritura por ID — no destructiva
   if(safeArr(BIEN_SESIONES).length > 0){
     var _forzBsUp = {};
     safeArr(BIEN_SESIONES).forEach(function(s){ if(s && s.id) _forzBsUp[s.id] = s; });
     if(Object.keys(_forzBsUp).length > 0) fbDB.ref('bfc/bien_sesiones').update(_forzBsUp).catch(function(e){ console.warn('[BFC-SYNC] forzar bien_sesiones err:', e.message); });
   }
+  // ✅ ci_db: escritura por ID — no destructiva
+  if(safeArr(CI_DB).length>0){ var _forzCiUp={}; safeArr(CI_DB).forEach(function(r){ if(r&&r.id) _forzCiUp[r.id]=r; }); if(Object.keys(_forzCiUp).length>0) fbDB.ref('bfc/ci_db').update(_forzCiUp).catch(function(e){ console.warn('[BFC-SYNC] forzar ci_db err:',e.message); }); }
+  // ✅ historial: escritura por ID — no destructiva
+  if(safeArr(HISTORIAL_DB).length>0){ var _forzHistUp={}; safeArr(HISTORIAL_DB).forEach(function(h){ if(h&&h.id) _forzHistUp[h.id]=h; }); if(Object.keys(_forzHistUp).length>0) fbDB.ref('bfc/historial').update(_forzHistUp).catch(function(e){ console.warn('[BFC-SYNC] forzar historial err:',e.message); }); }
+  // ✅ notif: escritura por ID — no destructiva
+  if(safeArr(NOTIF_DB).length>0){ var _forzNotifUp={}; safeArr(NOTIF_DB).forEach(function(n){ if(n&&n.id) _forzNotifUp[n.id]=n; }); if(Object.keys(_forzNotifUp).length>0) fbDB.ref('bfc/notif').update(_forzNotifUp).catch(function(e){ console.warn('[BFC-SYNC] forzar notif err:',e.message); }); }
+  // ✅ ip_db: escritura por ID — no destructiva
+  if(safeArr(_fbIpDb).length>0){ var _forzIpUp={}; safeArr(_fbIpDb).forEach(function(r){ if(r&&r.id) _forzIpUp[r.id]=r; }); if(Object.keys(_forzIpUp).length>0) fbDB.ref('bfc/ip_db').update(_forzIpUp).catch(function(e){ console.warn('[BFC-SYNC] forzar ip_db err:',e.message); }); }
+  // ✅ gps_cat: escritura por ID (pid_fecha) — no destructiva
+  if(safeArr(_fbGpsCat).length>0){ var _forzGpsUp={}; safeArr(_fbGpsCat).forEach(function(g){ if(g&&g.id) _forzGpsUp[g.id]=g; }); if(Object.keys(_forzGpsUp).length>0) fbDB.ref('bfc/gps_cat').update(_forzGpsUp).catch(function(e){ console.warn('[BFC-SYNC] forzar gps_cat err:',e.message); }); }
   fbDB.ref('bfc').update(payload)
     .then(function() {
       toast('✅ Sincronización completa — recargando datos...');
@@ -2479,7 +2500,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.4';
+var BFC_APP_VERSION = '20261201.5';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
