@@ -1490,6 +1490,11 @@ function fbEscuchar() {
               // Leer la página activa EN EL MOMENTO de ejecutar, no cuando se programó
               var _pgNow = document.querySelector('.page.on');
               var _pgIdNow = _pgNow && _pgNow.id ? _pgNow.id.replace('page-','') : null;
+              // ⚠️ Protección formulario de novedad: no re-renderizar disponibilidad si el usuario está escribiendo
+              if(_pgIdNow === 'disponibilidad' && typeof _novFormEnProgreso === 'function' && _novFormEnProgreso()){
+                console.log('[BFC] Re-render disponibilidad bloqueado — formulario de novedad en progreso');
+                return;
+              }
               if(_pgIdNow && _fbRenders[_pgIdNow]) _fbRenders[_pgIdNow]();
             }catch(e){}
           }, 300);
@@ -2568,7 +2573,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261202.34';
+var BFC_APP_VERSION = '20261202.35';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -4166,7 +4171,9 @@ function plantillaConfirmarManual(editId){
 
 function plantillaEliminarManual(id){
   _plantillaManual = _plantillaManual.filter(function(j){ return j.id!==id; });
-  try{ localStorage.setItem('BFC_MANUAL_JUG', JSON.stringify(_plantillaManual)); localStorage.setItem('BFC_MANUAL_JUG_TS', String(Date.now())); }catch(e){}
+  // Usar timestamp nuevo para ganar comparación en listener de Firebase y evitar que otro dispositivo restaure el eliminado
+  var _tsAhora = Date.now();
+  try{ localStorage.setItem('BFC_MANUAL_JUG', JSON.stringify(_plantillaManual)); localStorage.setItem('BFC_MANUAL_JUG_TS', String(_tsAhora)); }catch(e){}
   if(typeof fbGuardar==='function') fbGuardar();
   renderPlantilla();
 }
@@ -20094,9 +20101,26 @@ function delDB(id,t){
   );
 }
 function _delDBOk(id,t){
-  if(t==="j")JDB=safeArr(JDB).filter(function(x){return x.id!==id;});
-  else SDB=safeArr(SDB).filter(function(x){return x.id!==id;});
-  guardar();renderBD();
+  if(t==="j") JDB = safeArr(JDB).filter(function(x){ return x.id!==id; });
+  else         SDB = safeArr(SDB).filter(function(x){ return x.id!==id; });
+  renderBD();
+  // ⚠️ ORDEN CRÍTICO: primero .remove() en Firebase, luego guardar()
+  // guardar()/fbGuardar() usa .update() por ID que nunca elimina nodos de Firebase
+  if(window.fbDB){
+    var removes = (t==="j")
+      ? [ window.fbDB.ref('bfc/jdb/'+id).remove(),
+          window.fbDB.ref('bfc/fotos/'+id).remove() ]
+      : [ window.fbDB.ref('bfc/sdb/'+id).remove() ];
+    Promise.all(removes).then(function(){
+      console.log('[BFC] Registro eliminado de Firebase definitivamente:', id, '('+t+')');
+      guardar();
+    }).catch(function(e){
+      console.warn('[BFC] Error al eliminar registro de Firebase:', e.message);
+      guardar();
+    });
+  } else {
+    guardar();
+  }
   if(typeof toast==='function') toast('🗑️ Registro eliminado');
 }
 
@@ -30875,6 +30899,19 @@ function _novAltaOk(novId){
   if(typeof toast==='function') toast('✅ Alta médica registrada — '+nom+' disponible');
   renderDisponibilidad();
   if(document.getElementById('page-plantilla') && document.getElementById('page-plantilla').innerHTML.length>100) renderPlantilla();
+}
+
+// ── Detectar si el formulario de novedad/lesión tiene datos sin guardar ──
+// Usado por el listener de Firebase para NO re-renderizar la página mientras el usuario escribe
+function _novFormEnProgreso(){
+  var camposTexto = ['nov-desc','nov-zona','nov-dias'];
+  var tieneTxt = camposTexto.some(function(cid){
+    var el = document.getElementById(cid);
+    return el && el.value && el.value.trim() !== '';
+  });
+  var jugSelect = document.getElementById('nov-jug');
+  var tieneJug = jugSelect && jugSelect.value && jugSelect.value !== '';
+  return tieneJug || tieneTxt;
 }
 
 function novGuardar(){
