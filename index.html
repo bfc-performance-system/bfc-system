@@ -1233,8 +1233,11 @@ function fbEscuchar() {
       // Si localStorage está vacío pero JDB en memoria ya tiene jugadores con fotos, usarlo como fuente local
       if(_localJDB.length === 0 && safeArr(JDB).length > 0) _localJDB = safeArr(JDB);
       var _localJDBMap={}; _localJDB.forEach(function(j){ if(j.id) _localJDBMap[j.id]=j; });
+      // ✅ Filtrar jugadores que han sido eliminados intencionalmente — no restaurar
+      var _elim = window._bfcEliminados || {};
       // Merge: datos vienen de Firebase, fotos de localStorage (Firebase no las guarda en jdb)
-      var _newJDB = safeArr(d.jdb).map(function(fJ){
+      // Los eliminados se excluyen aunque Firebase los devuelva (aún no llegó el .remove())
+      var _newJDB = safeArr(d.jdb).filter(function(fJ){ return !_elim[fJ.id]; }).map(function(fJ){
         var lc = _localJDBMap[fJ.id];
         if(lc && lc.foto) fJ.foto = lc.foto; // siempre preservar foto local
         return fJ;
@@ -1280,7 +1283,12 @@ function fbEscuchar() {
         rerender = true;
       }
     }
-    if (d.sdb   && JSON.stringify(d.sdb)   !== JSON.stringify(SDB))   { SDB   = d.sdb;   rerender = true; }
+    if (d.sdb   && JSON.stringify(d.sdb)   !== JSON.stringify(SDB))   {
+      // ✅ Filtrar staff eliminado — no restaurar desde Firebase
+      var _elimSdb = window._bfcEliminados || {};
+      SDB = safeArr(d.sdb).filter(function(s){ return !_elimSdb[s.id]; });
+      rerender = true;
+    }
     // disp_db — solo aplica si viene con ts más reciente que el guardado local
     if (d.disp_db && JSON.stringify(d.disp_db) !== JSON.stringify(DISP_DB)) {
       var _localDispTs = 0; try{ var _ldt=localStorage.getItem('BFC_DISP_TS'); if(_ldt) _localDispTs=parseInt(_ldt)||0; }catch(e){}
@@ -2145,6 +2153,9 @@ function fbGuardar() {
     // jdb sin fotos — las fotos van en nodo separado bfc/fotos via fbGuardarFotos()
     var _jdbParaFb = []; try{ var _rjdb=localStorage.getItem('bfc_jdb'); if(_rjdb) _jdbParaFb=JSON.parse(_rjdb)||[]; }catch(e){}
     if(_jdbParaFb.length === 0) _jdbParaFb = safeArr(JDB);
+    // ✅ Nunca resubir a Firebase jugadores que se eliminaron (aunque localStorage los tenga por race condition)
+    var _fbElim = window._bfcEliminados || {};
+    _jdbParaFb = _jdbParaFb.filter(function(j){ return j && j.id && !_fbElim[j.id]; });
     var jdbSinFotos = _jdbParaFb.map(function(j){ var c=Object.assign({},j); delete c.foto; return c; });
     console.log('[BFC-FOTO] fbGuardar: jugadores en jdb (sin fotos):', jdbSinFotos.length);
     // ⚠️  disp_db y plantilla_disp NO están en este payload — se manejan con .update() aislado
@@ -2184,8 +2195,8 @@ function fbGuardar() {
     if(safeArr(BIEN).length>0){ var _bienUpd={}; safeArr(BIEN).forEach(function(r){ if(r&&r.id) _bienUpd[r.id]=r; }); if(Object.keys(_bienUpd).length>0) fbDB.ref('bfc/bien').update(_bienUpd).catch(function(e){ console.warn('[BFC-SYNC] bien err:',e.message); }); }
     // ✅ pl: escritura por ID — plantel, nunca destructivo
     if(safeArr(PL).length>0){ var _plUpd={}; safeArr(PL).forEach(function(r){ if(r&&r.id) _plUpd[r.id]=r; }); if(Object.keys(_plUpd).length>0) fbDB.ref('bfc/pl').update(_plUpd).catch(function(e){ console.warn('[BFC-SYNC] pl err:',e.message); }); }
-    // ✅ sdb: escritura por ID — staff, nunca destructivo
-    if(safeArr(SDB).length>0){ var _sdbUpd={}; safeArr(SDB).forEach(function(r){ if(r&&r.id) _sdbUpd[r.id]=r; }); if(Object.keys(_sdbUpd).length>0) fbDB.ref('bfc/sdb').update(_sdbUpd).catch(function(e){ console.warn('[BFC-SYNC] sdb err:',e.message); }); }
+    // ✅ sdb: escritura por ID — staff, nunca destructivo (filtra eliminados)
+    if(safeArr(SDB).length>0){ var _sdbUpd={}; safeArr(SDB).filter(function(r){ return r&&r.id&&!_fbElim[r.id]; }).forEach(function(r){ _sdbUpd[r.id]=r; }); if(Object.keys(_sdbUpd).length>0) fbDB.ref('bfc/sdb').update(_sdbUpd).catch(function(e){ console.warn('[BFC-SYNC] sdb err:',e.message); }); }
     // ✅ carga: escritura por ID — carga externa GPS, nunca destructivo
     if(safeArr(CARGA).length>0){ var _cargaUpd={}; safeArr(CARGA).forEach(function(r){ if(r&&r.id) _cargaUpd[r.id]=r; }); if(Object.keys(_cargaUpd).length>0) fbDB.ref('bfc/carga').update(_cargaUpd).catch(function(e){ console.warn('[BFC-SYNC] carga err:',e.message); }); }
     // ✅ bien_extra: escritura por ID
@@ -2573,7 +2584,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261202.35';
+var BFC_APP_VERSION = '20261202.36';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -20103,6 +20114,16 @@ function delDB(id,t){
 function _delDBOk(id,t){
   if(t==="j") JDB = safeArr(JDB).filter(function(x){ return x.id!==id; });
   else         SDB = safeArr(SDB).filter(function(x){ return x.id!==id; });
+  // ✅ Marcar como eliminado ANTES de cualquier operación asíncrona
+  // El listener de Firebase respetará esta marca y no restaurará el registro
+  if(!window._bfcEliminados) window._bfcEliminados = {};
+  window._bfcEliminados[id] = Date.now();
+  // ✅ Actualizar localStorage AHORA (síncronamente) para que fbGuardar()
+  // no tome una versión vieja de bfc_jdb/bfc_sdb que aún tenga el eliminado
+  try{
+    if(t==="j") localStorage.setItem('bfc_jdb', _jdbLocalSinFotos(JDB));
+    else        localStorage.setItem('bfc_sdb', JSON.stringify(SDB));
+  }catch(e){}
   renderBD();
   // ⚠️ ORDEN CRÍTICO: primero .remove() en Firebase, luego guardar()
   // guardar()/fbGuardar() usa .update() por ID que nunca elimina nodos de Firebase
