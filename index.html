@@ -2562,7 +2562,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.27';
+var BFC_APP_VERSION = '20261201.28';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -22184,19 +22184,20 @@ function sesFinalizar(){
   // ⚠️ Si estamos editando una sesión histórica, NO correr el flujo de finalizar
   // (que limpia Firebase y deja el módulo en blanco). Solo guardar en historial y volver.
   if(sesData._editandoHistId){
-    sesSave();
+    // NO llamar sesSave() — escribiría datos del historial a bfc/sesion_activa,
+    // contaminando la sesión activa en el iPad.
+    // guardarEnHistorial() ya tiene el guard interno y no llama sesSave() cuando
+    // _editandoHistId está activo.
     guardarEnHistorial();
     toast('✅ Cambios guardados en historial.');
-    // Restaurar sesión activa real si existe en Firebase
+    // Limpiar solo el estado local de edición — NO llamar sesInit() ni renderSesion()
+    // para evitar el "refresh" visual que ocurre cuando el computador va a buscar
+    // la sesión activa del iPad a Firebase y la renderiza encima de lo que el usuario estaba viendo.
     sesData = null;
     _sesLocalTs = 0; _sesLastSyncTs = 0; _sesLastRemoteTs = 0;
     _sesEscuchando = false; window._sesInitFbPendiente = false;
-    // ⚠️ INDEPENDIZACIÓN HISTORIAL: limpiar BFC_SES_LOCAL para que la sesión
-    // histórica editada no persista en localStorage y no confunda a otros dispositivos
-    // ni a la próxima recarga como si fuera una sesión activa pendiente.
     try{ localStorage.removeItem('BFC_SES_LOCAL'); }catch(e){}
-    sesInit();
-    if(typeof renderSesion==='function') renderSesion();
+    // Ir directo al historial sin reinicializar el módulo de sesión activa
     if(typeof irA==='function') irA('historial');
     return;
   }
