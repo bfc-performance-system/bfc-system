@@ -2562,7 +2562,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.26';
+var BFC_APP_VERSION = '20261201.27';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -25057,10 +25057,24 @@ function _sesGuardarManualEjecutar(){
 window.sesGuardarManual = sesGuardarManual;
 
 function guardarEnHistorial(){
+  // Capturar sesionNum del DOM antes de cualquier operación de guardado
+  // (evita que el campo quede vacío si la pantalla no estaba completamente visible)
+  var _numDOM = document.getElementById('ses-num');
+  if(_numDOM && _numDOM.value && _numDOM.value.trim() !== ''){
+    sesData.sesionNum = _numDOM.value.trim();
+  }
+
   // Notificación automática
   notifAuto("sesion", "Sesión "+( sesData.sesionNum||"")+" guardada en historial. Fecha: "+(sesData.fecha||new Date().toLocaleDateString("es-CO"))+" · Tareas: "+(sesData.tareas||[]).length, null, null);
 
-  sesSave();
+  // Solo llamar sesSave() si NO estamos editando una sesión histórica.
+  // Cuando _editandoHistId está activo, sesSave() escribiría los datos del historial
+  // al nodo sesion_activa de Firebase, contaminando la sesión activa en otros dispositivos.
+  if(!sesData._editandoHistId){
+    sesSave();
+  } else {
+    console.log('[BFC-HIST] Editando historial (id='+sesData._editandoHistId+') — sesSave() omitido para no afectar sesion_activa');
+  }
   // NO llamar histLoad() aquí — histLoad() lee desde localStorage que solo tiene 15 sesiones,
   // sobreescribiría HISTORIAL_DB en memoria (que tiene TODAS las sesiones de Firebase) con una versión recortada,
   // causando pérdida de sesiones antiguas al hacer el set() a Firebase en histSave().
