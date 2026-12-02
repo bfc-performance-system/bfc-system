@@ -1078,39 +1078,51 @@ function fbEscucharJornadaSesionActiva(){
 // VERIFICACIÓN DE VERSIÓN — detecta cuando un dispositivo abre una
 // versión desactualizada del sistema (Safari caché agresivo en iPad/iOS)
 // ══════════════════════════════════════════════════════════════════════
+// Flag global: si true, este dispositivo tiene versión vieja y NO debe escribir a Firebase
+window._bfcVersionDesactualizada = false;
+
 function fbVerificarVersionApp(){
   if(!window.fbDB || !window.BFC_APP_VERSION) return;
   var verActual = window.BFC_APP_VERSION;
-  // Registrar versión de este dispositivo en Firebase (todos escriben su versión)
   window.fbDB.ref('bfc/app_version_latest').once('value').then(function(snap){
     var verServidor = snap.val();
-    // Si la versión del servidor es más nueva, advertir al usuario
     if(verServidor && verServidor !== verActual && verServidor > verActual){
       console.warn('[BFC-VERSION] ⚠️ Este dispositivo tiene versión '+verActual+' pero la versión actual es '+verServidor);
-      // Mostrar aviso prominente al usuario
+      // BLOQUEAR writes de Firebase para que no sobreescriba datos más nuevos
+      window._bfcVersionDesactualizada = true;
+      // Intentar recarga automática silenciosa primero (funciona en Chrome/Android)
+      // En Safari/iPad, si el SW no pudo actualizar, forzar con cache-bust en la URL
       setTimeout(function(){
-        var aviso = document.createElement('div');
+        // Si la URL no tiene ya el parámetro de versión, recargar con él para romper caché Safari
+        if(location.search.indexOf('v=') < 0){
+          location.href = location.pathname + '?v=' + verServidor;
+          return;
+        }
+        // Si ya tiene parámetro pero sigue desactualizado, mostrar aviso
+        var aviso = document.getElementById('bfc-version-aviso');
+        if(aviso) return;
+        aviso = document.createElement('div');
         aviso.id = 'bfc-version-aviso';
         aviso.style.cssText = [
           'position:fixed','top:0','left:0','right:0','z-index:99999',
-          'background:#f59e0b','color:#000','text-align:center',
-          'padding:10px 16px','font-size:13px','font-weight:700',
+          'background:#ef4444','color:#fff','text-align:center',
+          'padding:12px 16px','font-size:13px','font-weight:700',
           'display:flex','align-items:center','justify-content:center','gap:10px'
         ].join(';');
-        aviso.innerHTML = '⚠️ Versión desactualizada — Por favor recarga la página para obtener la versión más reciente'
-          + '<button onclick="location.reload(true)" style="background:#000;color:#f59e0b;border:none;border-radius:6px;padding:5px 12px;font-size:12px;font-weight:800;cursor:pointer;margin-left:8px;">🔄 Recargar ahora</button>'
-          + '<button onclick="document.getElementById(\'bfc-version-aviso\').remove()" style="background:transparent;border:none;color:#000;font-size:16px;cursor:pointer;padding:0 4px;margin-left:4px;">✕</button>';
+        aviso.innerHTML = '🔴 Versión desactualizada — Escritura bloqueada para proteger los datos'
+          + '<button onclick="location.href=location.pathname+\'?v='+verServidor+'\'" style="background:#fff;color:#ef4444;border:none;border-radius:6px;padding:5px 12px;font-size:12px;font-weight:800;cursor:pointer;margin-left:8px;">🔄 Actualizar ahora</button>';
         document.body.insertBefore(aviso, document.body.firstChild);
-      }, 3000); // Esperar 3s para que la UI cargue
+      }, 2000);
     } else {
-      // Solo publicar como versión canónica si este dispositivo tiene la versión más nueva
-      // Evita que un dispositivo con caché vieja sobreescriba la versión correcta en Firebase
+      window._bfcVersionDesactualizada = false;
+      // Limpiar aviso si existe (por si se actualizó)
+      var av = document.getElementById('bfc-version-aviso');
+      if(av) av.remove();
       if(!verServidor || verActual >= verServidor){
         window.fbDB.ref('bfc/app_version_latest').set(verActual).catch(function(){});
       }
     }
   }).catch(function(e){
-    // Si no puede leer, publicar la versión actual solo si no hay versión guardada
     window.fbDB.ref('bfc/app_version_latest').once('value').then(function(s){
       var vFB = s.val();
       if(!vFB || verActual >= vFB) window.fbDB.ref('bfc/app_version_latest').set(verActual).catch(function(){});
@@ -2103,6 +2115,12 @@ function fbGuardarPlantillaDisp() {
 // que un guardado general desde otro dispositivo pise estados médicos/tácticos.
 function fbGuardar() {
   if (!fbDB) return;
+  // 🔒 BLOQUEO DE VERSIÓN: si este dispositivo tiene una versión desactualizada,
+  // NO escribir a Firebase para no sobreescribir datos más nuevos de otros dispositivos
+  if(window._bfcVersionDesactualizada){
+    console.warn('[BFC-VERSION] ⛔ fbGuardar bloqueado — versión desactualizada. No se escribe a Firebase.');
+    return;
+  }
   clearTimeout(FB_SYNC_TIMEOUT);
   FB_SYNC_TIMEOUT = setTimeout(function() {
     // Leer datos que solo viven en localStorage (no tienen variable global persistente)
@@ -2538,7 +2556,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.24';
+var BFC_APP_VERSION = '20261201.25';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -24869,6 +24887,11 @@ function histSave(){
   // Subir historial DIRECTAMENTE a Firebase sin debounce — garantiza que no se pierda
   // aunque otro update llegue antes de que fbGuardar() ejecute su debounce de 800ms
   if(window.fbDB){
+    // 🔒 BLOQUEO DE VERSIÓN: si versión desactualizada, NO escribir historial a Firebase
+    if(window._bfcVersionDesactualizada){
+      console.warn('[BFC-VERSION] ⛔ histSave Firebase bloqueado — versión desactualizada.');
+      return;
+    }
     // ✅ PROTECCIÓN TRIPLE — HISTORIAL IRROMPIBLE:
     // 1. No escribir hasta que Firebase haya cargado (evita sobreescribir con datos parciales al inicio)
     if(!_histFirebaseLoaded){
