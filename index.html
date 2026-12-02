@@ -2538,7 +2538,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.20';
+var BFC_APP_VERSION = '20261201.21';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -26816,6 +26816,7 @@ function notifSave(){
   fbGuardar(); // sincronizar notificaciones a Firebase para todo el staff
 }
 function notifLoad(){
+  NOTIF_DB = safeArr(NOTIF_DB); // garantizar array antes de cualquier operación
   try{
     var d = localStorage.getItem('BFC_NOTIF');
     if(d) NOTIF_DB=safeArr(JSON.parse(d));
