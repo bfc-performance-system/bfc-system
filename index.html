@@ -2562,7 +2562,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.28';
+var BFC_APP_VERSION = '20261201.29';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -21830,7 +21830,9 @@ function sesSyncFb(){
       _ts: _syncTs,
       ts: _syncTs,    // campo canónico leído por todos los listeners
       _fecha: sesData.fecha || TODAY,
-      tareas: tareasParaFb
+      tareas: tareasParaFb,
+      _editandoHistId: null  // ⚠️ NUNCA subir este flag a Firebase — contaminaría sesion_activa
+                             // en todos los dispositivos que escuchan ese nodo
     });
     // Marcar inmediatamente para que el listener no re-aplique nuestro propio update
     _sesLastSyncTs = _syncTs;
@@ -25089,13 +25091,13 @@ function guardarEnHistorial(){
   if(sesData._editandoHistId){
     var _idxById = HISTORIAL_DB.findIndex(function(s){ return s.id===sesData._editandoHistId; });
     if(_idxById >= 0){
-      var _fechaDelId = HISTORIAL_DB[_idxById].fecha || HISTORIAL_DB[_idxById].fechaSes || '';
-      if(_fechaDelId === fechaISO){
-        existe = _idxById; // Solo usar si la fecha coincide
-      } else {
-        console.warn('[BFC] guardarEnHistorial: _editandoHistId apunta a fecha distinta ('+_fechaDelId+' vs '+fechaISO+'), ignorando ID');
-        sesData._editandoHistId = null; // limpiar flag inconsistente
-      }
+      // _editandoHistId es autoridad absoluta — el usuario puede estar cambiando la fecha
+      // de la sesión, así que NO validamos que coincida con fechaISO.
+      existe = _idxById;
+      console.log('[BFC] guardarEnHistorial: usando _editandoHistId='+sesData._editandoHistId+' (fecha original: '+(HISTORIAL_DB[_idxById].fecha||'')+', fecha nueva: '+fechaISO+')');
+    } else {
+      console.warn('[BFC] guardarEnHistorial: _editandoHistId='+sesData._editandoHistId+' no encontrado en HISTORIAL_DB, se creará registro nuevo');
+      sesData._editandoHistId = null;
     }
   }
   if(existe < 0){
@@ -25121,7 +25123,8 @@ function guardarEnHistorial(){
   var _snapPrev = existe>=0 ? HISTORIAL_DB[existe] : {};
   // Usar el ID del registro existente, o el _sesId basado en fecha — nunca un timestamp nuevo
   // hist_YYYYMMDD garantiza que recargas y reinicios siempre actualicen el mismo nodo en Firebase
-  var _sesIdFinal = (_snapPrev.id) || (sesData._sesId) || ('hist_' + fechaISO.replace(/-/g,''));
+  // _editandoHistId tiene prioridad máxima — garantiza que se actualice el nodo correcto
+  var _sesIdFinal = (sesData._editandoHistId) || (_snapPrev.id) || (sesData._sesId) || ('hist_' + fechaISO.replace(/-/g,''));
   // Guardar el ID en sesData para que futuros guardados actualicen el mismo registro
   sesData._sesId = _sesIdFinal;
   var snapshot = {
