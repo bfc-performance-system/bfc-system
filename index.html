@@ -2531,7 +2531,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.14';
+var BFC_APP_VERSION = '20261201.15';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -2810,7 +2810,7 @@ function _bienEstadoDia(pid, fechaStr){
 }
 function calcTendencia3P(pid, maxDias){
   maxDias = maxDias || 7;
-  var plantelAll = JDB.length>0 ? JDB : PL;
+  var plantelAll = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var p = plantelAll.find(function(x){return x.id===pid;}) || {};
   var perfDist = (p.perfil&&p.perfil.distancia) ? p.perfil.distancia : 9800;
   var diasB=0, diasC=0;
@@ -2835,7 +2835,7 @@ function calcTendencia3P(pid, maxDias){
 // ─────────────────────────────────────────────────────────────────────
 
 function calcEstado3P(pid){
-  var plantelAll = JDB.length>0 ? JDB : PL;
+  var plantelAll = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var p = plantelAll.find(function(x){return x.id===pid;}) || {};
 
   // PILAR 1: BIENESTAR
@@ -9460,7 +9460,7 @@ function renderProgramacion() {
   SES_DB_RAW = [];
   try { SES_DB_RAW = JSON.parse(localStorage.getItem('bfc_ses_hist') || '[]') || []; } catch(e) {}
 
-  var plantelAll = JDB.length > 0 ? JDB : PL;
+  var plantelAll = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var DISP_arr   = safeArr(DISP_DB);
 
   // ── Helpers ──
@@ -11536,7 +11536,7 @@ function _dbTabSemanaCICE(plantelAll) {
 
 function renderDashboard() {
   ciLoad(); dispLoad();
-  var plantelAll = JDB.length>0 ? JDB : PL;
+  var plantelAll = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var el = document.getElementById("page-dashboard");
   if(!el) return;
 
@@ -15573,7 +15573,7 @@ function renderBienHoy() {
 // ════════════════════════════════════════════════════════════════════
 // ── DETALLE INDIVIDUAL WELLNESS — modal desde semáforo ───────────────
 function bienDetalleJugador(pid){
-  var plantelAll = JDB.length>0 ? JDB : PL;
+  var plantelAll = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var j = plantelAll.find(function(x){ return x.id===pid; });
   if(!j) return;
   var nombre = ((j.nombre||j.name||'')+' '+(j.apellido||j.lastname||'')).trim();
@@ -21589,7 +21589,7 @@ function prevBDFS(inp){ prevBDF("s", inp); }
 // REPORTES DIARIO Y SEMANAL
 // ================================================
 function reporteDiario(){
-  var plantelAll = JDB.length>0 ? JDB : PL;
+  var plantelAll = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var fecha = new Date().toLocaleDateString("es-CO",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
   var aptos=0,alerta=0,riesgo=0,sinDatos=0;
   var filas = plantelAll.map(function(p){
@@ -21663,7 +21663,7 @@ function reporteDiario(){
 }
 
 function reporteSemanal(){
-  var plantelAll = JDB.length>0 ? JDB : PL;
+  var plantelAll = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   // Calcular el lunes de la semana actual
   var hoy = new Date();
   var dow = hoy.getDay()||7;
@@ -22887,7 +22887,7 @@ function renderSesion(){
     return; // el usuario tiene foco en un campo — no destruir el DOM
   }
 
-  var plantelAll = JDB.length>0 ? JDB : PL;
+  var plantelAll = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   // Agrupar jugadores por posición
   var grupos = {};
   var ordenGrupos = [];
@@ -23347,7 +23347,7 @@ function sesMatEliminar(btn){
 function sesVerPreview(){
   // No llamar sesSave() si venimos del historial — los inputs del DOM no corresponden a esta sesión
   if(!window._sesVerDesdeHistorial) sesSave();
-  var plantelAll = JDB.length>0 ? JDB : PL;
+  var plantelAll = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var LOGO_B64 = document.querySelector(".nav-logo")?document.querySelector(".nav-logo").src:"";
   var fecha = sesData.fecha
     ? new Date(sesData.fecha+"T12:00:00").toLocaleDateString("es-CO",{day:"numeric",month:"long",year:"numeric"}).toUpperCase()
@@ -27869,7 +27869,7 @@ function ciTabHoy(plantel){
 
 // ── DETALLE JUGADOR desde CI (Cambio 2) ─────────────────────────
 function ciDetalleJugador(pid){
-  var plantelAll = JDB.length>0 ? JDB : PL;
+  var plantelAll = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var j = plantelAll.find(function(x){ return x.id===pid; });
   if(!j) return;
   var nombre = ((j.nombre||j.name||'')+' '+(j.apellido||j.lastname||'')).trim();
@@ -32324,7 +32324,7 @@ function renderInformePartido(){
   var el = document.getElementById('page-informepartido');
   if(!el) return;
   ipLoad();
-  var plantelAll = JDB.length>0 ? JDB : PL;
+  var plantelAll = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var tabAct = window._ipTab || 'editor';
   var tabs = [{k:'editor',l:'📝 Editor'},{k:'historial',l:'📅 Historial'}];
   var h = "<div style='padding:0 0 32px;'>";
