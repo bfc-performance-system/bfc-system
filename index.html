@@ -1372,7 +1372,7 @@ function fbEscuchar() {
       } catch(e) {}
     }
     if (d.ip_db)     { IP_DB = safeArr(d.ip_db); try{ localStorage.setItem('BFC_IP_DB', JSON.stringify(IP_DB)); }catch(e){} }
-    if (d.gps_cat)   { try{ localStorage.setItem('BFC_GPS_CAT', JSON.stringify(d.gps_cat)); }catch(e){} rerender = true; }
+    if (d.gps_cat)   { try{ localStorage.setItem('BFC_GPS_CAT', JSON.stringify(safeArr(d.gps_cat))); }catch(e){} rerender = true; }
     // plantilla_disp — solo aplica si viene con ts más reciente que el guardado local
     if (d.plantilla_disp) {
       var _localPdTs = 0; try{ var _lpdt=localStorage.getItem('BFC_PLANTILLA_DISP_TS'); if(_lpdt) _localPdTs=parseInt(_lpdt)||0; }catch(e){}
@@ -2365,7 +2365,7 @@ function fbForzarSync() {
       if (d.ip_db) { IP_DB = safeArr(d.ip_db); try{ localStorage.setItem('BFC_IP_DB', JSON.stringify(IP_DB)); }catch(e){} }
       if (d.mc_hist) { try{ localStorage.setItem('bfc_mc_hist', JSON.stringify(d.mc_hist)); }catch(e){} }
       if (d.mc_last) { try{ localStorage.setItem('bfc_mc_last', JSON.stringify(d.mc_last)); }catch(e){} }
-      if (d.gps_cat) { try{ localStorage.setItem('BFC_GPS_CAT', JSON.stringify(d.gps_cat)); }catch(e){} }
+      if (d.gps_cat) { try{ localStorage.setItem('BFC_GPS_CAT', JSON.stringify(safeArr(d.gps_cat))); }catch(e){} }
       if (d.plantilla_disp) { _plantillaDisp = d.plantilla_disp||{}; try{ localStorage.setItem('BFC_PLANTILLA_DISP', JSON.stringify(_plantillaDisp)); }catch(e){} }
       if (d.campos_extra) { _bdCamposExtra = safeArr(d.campos_extra); try{ localStorage.setItem('BFC_BD_CAMPOS_EXTRA', JSON.stringify(_bdCamposExtra)); }catch(e){} }
       if (d.perf_vars_cfg) { try{ localStorage.setItem('BFC_PERF_VARS_CFG', JSON.stringify(d.perf_vars_cfg)); }catch(e){} }
@@ -2518,7 +2518,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.6';
+var BFC_APP_VERSION = '20261201.7';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
