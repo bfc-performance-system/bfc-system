@@ -1332,7 +1332,7 @@ function fbEscuchar() {
       }
     }
     if (d.ejercicios && JSON.stringify(d.ejercicios) !== JSON.stringify(EJERCICIOS_DB)) { EJERCICIOS_DB = d.ejercicios; try{ localStorage.setItem('BFC_EJERCICIOS', JSON.stringify(EJERCICIOS_DB)); }catch(e){} rerender = true; }
-    if (d.notif && JSON.stringify(d.notif) !== JSON.stringify(NOTIF_DB))        { NOTIF_DB  = d.notif;     try{ localStorage.setItem('BFC_NOTIF', JSON.stringify(NOTIF_DB)); }catch(e){} rerender = true; notifActualizarBadge(); }
+    if (d.notif && JSON.stringify(d.notif) !== JSON.stringify(NOTIF_DB))        { NOTIF_DB  = safeArr(d.notif);     try{ localStorage.setItem('BFC_NOTIF', JSON.stringify(NOTIF_DB)); }catch(e){} rerender = true; notifActualizarBadge(); }
     // Claves adicionales — escribir directamente a localStorage
     // mc_hist: merge por _hkey — el registro con savedAt más reciente gana por clave, nunca se pierde uno del otro dispositivo
     if ('mc_hist' in d) {
@@ -2381,7 +2381,7 @@ function fbForzarSync() {
         }
       }
       if (d.ejercicios) { EJERCICIOS_DB = d.ejercicios; try{ localStorage.setItem('BFC_EJERCICIOS', JSON.stringify(EJERCICIOS_DB)); }catch(e){} }
-      if (d.notif) { NOTIF_DB = d.notif; try{ localStorage.setItem('BFC_NOTIF', JSON.stringify(NOTIF_DB)); }catch(e){} notifActualizarBadge(); }
+      if (d.notif) { NOTIF_DB = safeArr(d.notif); try{ localStorage.setItem('BFC_NOTIF', JSON.stringify(NOTIF_DB)); }catch(e){} notifActualizarBadge(); }
       if (d.ip_db) { IP_DB = safeArr(d.ip_db); try{ localStorage.setItem('BFC_IP_DB', JSON.stringify(IP_DB)); }catch(e){} }
       if (d.mc_hist) { try{ localStorage.setItem('bfc_mc_hist', JSON.stringify(d.mc_hist)); }catch(e){} }
       if (d.mc_last) { try{ localStorage.setItem('bfc_mc_last', JSON.stringify(d.mc_last)); }catch(e){} }
@@ -2538,7 +2538,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.19';
+var BFC_APP_VERSION = '20261201.20';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -26856,6 +26856,7 @@ function notifAuto(tipo, texto, jugadorId, jugadorNombre){
     return n.tipo===tipo && n.fecha===hoyStr && (n.texto||'').slice(0,80)===textoCorto;
   });
   if(duplicada) return;
+  NOTIF_DB = safeArr(NOTIF_DB);
   NOTIF_DB.unshift({
     id: 'n_'+Date.now(),
     tipo: tipo,
