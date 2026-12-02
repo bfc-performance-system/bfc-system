@@ -2538,7 +2538,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.22';
+var BFC_APP_VERSION = '20261201.23';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -25298,6 +25298,15 @@ function _histEliminarOk(id){
     }).catch(function(e){
       console.warn('[BFC] Error al eliminar sesión de Firebase:', e.message);
     });
+    // ⚠️ CRÍTICO: también eliminar fotos de bfc/fotos_sesion para que
+    // fbAutoRepararHistorial no detecte la sesión como "huérfana" y la restaure
+    window.fbDB.ref('bfc/fotos_sesion/'+id).remove().then(function(){
+      console.log('[BFC] Fotos de sesión eliminadas de Firebase:', id);
+    }).catch(function(e){
+      console.warn('[BFC] Error al eliminar fotos de Firebase:', e.message);
+    });
+    // Eliminar también de bfc/ses_hist (metadatos de calendario)
+    window.fbDB.ref('bfc/ses_hist/'+id).remove().catch(function(){});
   }
 }
 
