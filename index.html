@@ -1103,12 +1103,18 @@ function fbVerificarVersionApp(){
         document.body.insertBefore(aviso, document.body.firstChild);
       }, 3000); // Esperar 3s para que la UI cargue
     } else {
-      // Este dispositivo tiene la versión correcta (o es el más nuevo) — publicar como versión canónica
-      window.fbDB.ref('bfc/app_version_latest').set(verActual).catch(function(){});
+      // Solo publicar como versión canónica si este dispositivo tiene la versión más nueva
+      // Evita que un dispositivo con caché vieja sobreescriba la versión correcta en Firebase
+      if(!verServidor || verActual >= verServidor){
+        window.fbDB.ref('bfc/app_version_latest').set(verActual).catch(function(){});
+      }
     }
   }).catch(function(e){
-    // Si no puede leer, simplemente publicar la versión actual
-    window.fbDB.ref('bfc/app_version_latest').set(verActual).catch(function(){});
+    // Si no puede leer, publicar la versión actual solo si no hay versión guardada
+    window.fbDB.ref('bfc/app_version_latest').once('value').then(function(s){
+      var vFB = s.val();
+      if(!vFB || verActual >= vFB) window.fbDB.ref('bfc/app_version_latest').set(verActual).catch(function(){});
+    }).catch(function(){ window.fbDB.ref('bfc/app_version_latest').set(verActual).catch(function(){}); });
   });
 }
 
@@ -2525,7 +2531,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.13';
+var BFC_APP_VERSION = '20261201.14';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
