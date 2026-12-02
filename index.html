@@ -2568,7 +2568,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261202.32';
+var BFC_APP_VERSION = '20261202.33';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -25356,6 +25356,7 @@ function histEliminar(id){
 }
 function _histEliminarOk(id){
   HISTORIAL_DB = HISTORIAL_DB.filter(function(s){ return s.id!==id; });
+  _histFirebaseConteo = HISTORIAL_DB.length; // eliminación intencional — ajustar conteo para que histSave() no bloquee
   histSave(); renderHistorial();
   // Eliminar el nodo en Firebase para que no vuelva a aparecer al recargar
   if(window.fbDB && _histFirebaseLoaded){
