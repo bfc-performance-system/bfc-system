@@ -2151,7 +2151,7 @@ function fbGuardar() {
     // ✅ jdb: escritura por ID — jugadores DB (fotos excluidas), nunca destructivo
     if(safeArr(jdbSinFotos).length>0){ var _jdbUpd={}; safeArr(jdbSinFotos).forEach(function(r){ if(r&&r.id) _jdbUpd[r.id]=r; }); if(Object.keys(_jdbUpd).length>0) fbDB.ref('bfc/jdb').update(_jdbUpd).catch(function(e){ console.warn('[BFC-SYNC] jdb err:',e.message); }); }
     // ✅ evs: escritura por ID — eventos
-    if(safeArr(EVS_DB||[]).length>0){ var _evsUpd={}; safeArr(EVS_DB||[]).forEach(function(r){ if(r&&r.id) _evsUpd[r.id]=r; }); if(Object.keys(_evsUpd).length>0) fbDB.ref('bfc/evs').update(_evsUpd).catch(function(e){ console.warn('[BFC-SYNC] evs err:',e.message); }); }
+    if(safeArr(EVS||[]).length>0){ var _evsUpd={}; safeArr(EVS||[]).forEach(function(r){ if(r&&r.id) _evsUpd[r.id]=r; }); if(Object.keys(_evsUpd).length>0) fbDB.ref('bfc/evs').update(_evsUpd).catch(function(e){ console.warn('[BFC-SYNC] evs err:',e.message); }); }
     // ✅ ejercicios: escritura por ID
     if(safeArr(EJERCICIOS_DB||[]).length>0){ var _ejUpd={}; safeArr(EJERCICIOS_DB||[]).forEach(function(r){ if(r&&r.id) _ejUpd[r.id]=r; }); if(Object.keys(_ejUpd).length>0) fbDB.ref('bfc/ejercicios').update(_ejUpd).catch(function(e){ console.warn('[BFC-SYNC] ejercicios err:',e.message); }); }
     // ✅ bien_sesiones: escritura por ID — nunca borra sesiones de otras fechas
@@ -2525,7 +2525,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.12';
+var BFC_APP_VERSION = '20261201.13';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
