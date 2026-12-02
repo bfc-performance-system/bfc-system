@@ -2568,7 +2568,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261202.33';
+var BFC_APP_VERSION = '20261202.34';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -25357,23 +25357,23 @@ function histEliminar(id){
 function _histEliminarOk(id){
   HISTORIAL_DB = HISTORIAL_DB.filter(function(s){ return s.id!==id; });
   _histFirebaseConteo = HISTORIAL_DB.length; // eliminación intencional — ajustar conteo para que histSave() no bloquee
-  histSave(); renderHistorial();
-  // Eliminar el nodo en Firebase para que no vuelva a aparecer al recargar
+  renderHistorial();
+  // ⚠️ ORDEN CRÍTICO: primero eliminar de Firebase, luego histSave()
+  // Si histSave() corre primero, su .update() reactiva el listener que restaura la sesión
   if(window.fbDB && _histFirebaseLoaded){
-    window.fbDB.ref('bfc/historial/'+id).remove().then(function(){
-      console.log('[BFC] Sesión eliminada de Firebase:', id);
+    Promise.all([
+      window.fbDB.ref('bfc/historial/'+id).remove(),
+      window.fbDB.ref('bfc/fotos_sesion/'+id).remove(),
+      window.fbDB.ref('bfc/ses_hist/'+id).remove()
+    ]).then(function(){
+      console.log('[BFC] Sesión eliminada de Firebase definitivamente:', id);
+      histSave(); // guardar DESPUÉS de que Firebase confirmó la eliminación
     }).catch(function(e){
       console.warn('[BFC] Error al eliminar sesión de Firebase:', e.message);
+      histSave(); // guardar de todas formas aunque falle algún remove
     });
-    // ⚠️ CRÍTICO: también eliminar fotos de bfc/fotos_sesion para que
-    // fbAutoRepararHistorial no detecte la sesión como "huérfana" y la restaure
-    window.fbDB.ref('bfc/fotos_sesion/'+id).remove().then(function(){
-      console.log('[BFC] Fotos de sesión eliminadas de Firebase:', id);
-    }).catch(function(e){
-      console.warn('[BFC] Error al eliminar fotos de Firebase:', e.message);
-    });
-    // Eliminar también de bfc/ses_hist (metadatos de calendario)
-    window.fbDB.ref('bfc/ses_hist/'+id).remove().catch(function(){});
+  } else {
+    histSave();
   }
 }
 
