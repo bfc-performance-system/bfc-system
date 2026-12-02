@@ -2800,7 +2800,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261202.37';
+var BFC_APP_VERSION = '20261202.38';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -3359,37 +3359,9 @@ function irA(id) {
   // Detener listener de jornada si se navega fuera del módulo
   if(id !== 'jornada' && typeof jornadaDetenerListener === 'function') jornadaDetenerListener();
   ejLoad(); histLoad(); notifLoad(); notifActualizarBadge(); ppLoad();
-  // Al navegar al historial: forzar lectura fresca de Firebase — merge aditivo para ver todas las sesiones
-  if(id === 'historial' && window.fbDB){
-    window.fbDB.ref('bfc/historial').once('value', function(snap){
-      var remotoRaw = snap.val();
-      var remoto = fbArrNorm(remotoRaw);
-      if(remoto){
-        // ✅ MERGE ADITIVO: partir de lo local y solo añadir/actualizar con Firebase
-        // Nunca reemplazar sesiones locales con menos datos de Firebase
-        var mergedMapH = {};
-        safeArr(HISTORIAL_DB).forEach(function(s){ if(s && s.id) mergedMapH[s.id] = s; });
-        remoto.forEach(function(sRemota){
-          if(!sRemota || !sRemota.id) return;
-          var sLocal = mergedMapH[sRemota.id];
-          if(!sLocal){
-            mergedMapH[sRemota.id] = sRemota;
-            return;
-          }
-          var tareasConImg = (sRemota.tareas||[]).map(function(tR, i){
-            var tL = sLocal.tareas && sLocal.tareas[i];
-            if(tL && tL.img && !tR.img) return Object.assign({}, tR, { img: tL.img, _imgReal: tL._imgReal||false });
-            return tR;
-          });
-          mergedMapH[sRemota.id] = Object.assign({}, sRemota, { tareas: tareasConImg });
-        });
-        HISTORIAL_DB = Object.values(mergedMapH).sort(function(a,b){ return (b.id||'').localeCompare(a.id||''); });
-        _histFirebaseConteo = Math.max(_histFirebaseConteo, HISTORIAL_DB.length);
-        _histGuardarLocalSinImgs();
-      }
-      if(typeof renderHistorial==='function') renderHistorial();
-    });
-  }
+  // v38: .once() bloqueante eliminado — fbEscucharHistorial() ya mantiene HISTORIAL_DB
+  // actualizado en tiempo real con merge aditivo desde el arranque. renderHistorial()
+  // se llama directamente abajo con los datos ya disponibles en memoria.
   var renders = {
     // ── Nuevos módulos ──
     plantilla:    renderPlantilla,
