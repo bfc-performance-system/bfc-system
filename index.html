@@ -2525,7 +2525,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.11';
+var BFC_APP_VERSION = '20261201.12';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -27538,6 +27538,10 @@ function ciHistEliminarReg(bId, pid, fecha){
   });
   guardar();
   fbGuardar();
+  // Propagar borrado a Firebase — sin esto el registro vuelve al recargar desde otro dispositivo
+  if(window.fbDB && bId){
+    window.fbDB.ref('bfc/bien/'+bId).remove().catch(function(e){ console.warn('[BFC] Error al eliminar bien/'+bId+':', e.message); });
+  }
   fbAuditLog('ci','Registro BIEN eliminado manualmente: id='+bId+', pid='+pid+', fecha='+fecha);
   renderCargaInterna();
 }
@@ -27546,8 +27550,15 @@ function ciEliminarSesion(fecha, tipo){
 }
 function _ciEliminarSesionOk(fecha, tipo){
   ciLoad();
+  // Capturar IDs antes de filtrar para borrar en Firebase
+  var _ciIdsElim = safeArr(CI_DB).filter(function(r){ return r.fecha===fecha&&r.tipo===tipo&&r.id; }).map(function(r){ return r.id; });
   CI_DB = CI_DB.filter(function(r){ return !(r.fecha===fecha&&r.tipo===tipo); });
-  ciSave(); renderCargaInterna();
+  ciSave();
+  // Propagar borrado a Firebase — cada registro CI eliminado explícitamente por ID
+  if(window.fbDB && _ciIdsElim.length>0){
+    _ciIdsElim.forEach(function(cid){ window.fbDB.ref('bfc/ci_db/'+cid).remove().catch(function(e){ console.warn('[BFC] Error al eliminar ci_db/'+cid+':', e.message); }); });
+  }
+  renderCargaInterna();
 }
 
 // Helper global para toggle de macro-grupos en Individual (evita conflicto de comillas en onclick)
