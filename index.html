@@ -1239,6 +1239,13 @@ function fbEscuchar() {
           JDB = JDB.map(function(j){ var f=_cacheF[j.id]; if(f && f!==j.foto){j.foto=f;_inj=true;} return j; });
           if(_inj){ try{ localStorage.setItem('bfc_jdb',_jdbLocalSinFotos(JDB)); }catch(e){} console.log('[BFC-FOTO] Fotos re-inyectadas desde cache tras carga de JDB'); }
         }
+        // ✅ Si sesData ya existe pero jugadoresActivos estaba vacío (race condition: sesión
+        // se inicializó antes de que JDB llegara de Firebase), recalcular con el JDB nuevo
+        if(window.sesData && (!sesData.jugadoresActivos || sesData.jugadoresActivos.length === 0)){
+          sesData.jugadoresActivos = safeArr(JDB).map(function(p){ return p.id; });
+          sesData.numJugadores = String(sesData.jugadoresActivos.length);
+          console.log('[BFC-SES] Plantel recalculado tras carga de JDB: '+sesData.jugadoresActivos.length+' jugadores');
+        }
       }
     }
     // fotos — nodo separado bfc/fotos para evitar conflicto de tamaño con jdb
@@ -2531,7 +2538,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.16';
+var BFC_APP_VERSION = '20261201.17';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
