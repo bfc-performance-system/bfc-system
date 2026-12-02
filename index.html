@@ -1146,7 +1146,10 @@ function fbAutoRepararHistorial(){
       var fotosData = snap.val();
       if(!fotosData) return;
       var idsConFotos = Object.keys(fotosData);
-      var huerfanas = idsConFotos.filter(function(id){ return !idsEnHistorial[id]; });
+      // Solo considerar huérfanas las sesiones con id tipo 'ses_XXXXX' (timestamp)
+      // Los ids 'hist_XXXXXXXX' fueron creados por el sistema y si no están en historial
+      // es porque el usuario los eliminó intencionalmente — no recrear
+      var huerfanas = idsConFotos.filter(function(id){ return !idsEnHistorial[id] && id.indexOf('hist_') !== 0; });
       if(huerfanas.length === 0){
         console.log('[BFC-REPAIR] Historial íntegro — sin sesiones huérfanas ('+totalEnHistorial+' sesiones)');
         return;
@@ -2367,7 +2370,7 @@ function fbForzarSync() {
       // Actualizar todas las variables y localStorage
       if (d.pl)    PL    = d.pl;
       if (d.carga) CARGA = d.carga;
-      if (d.bien)  BIEN  = d.bien;
+      if (d.bien)  BIEN  = safeArr(d.bien);
       if (d.neuro) NEURO = d.neuro;
       if (d.evs)   EVS   = d.evs;
       if (d.jdb) {
@@ -2565,7 +2568,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.30';
+var BFC_APP_VERSION = '20261202.32';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -7390,7 +7393,7 @@ function jornadaIniciarListener(){
     // Actualizar BIEN en memoria con los datos remotos
     var arr = Array.isArray(data) ? data : Object.values(data);
     if(arr && arr.length > 0){
-      BIEN = arr;
+      BIEN = safeArr(arr);
       // Refrescar panel monitor si jornada está activa
       var panelEl = document.getElementById('jornada-monitor-panel');
       if(panelEl){
@@ -16145,6 +16148,7 @@ function kioskoVolver(){
 }
 
 function kioskoGuardarWellness(){
+  BIEN = safeArr(BIEN); // Fix: garantizar que BIEN sea array antes de push
   var v = _kioskoVals;
   if(!Object.values(v).every(function(x){ return x>0; })){ return; }
   guardar();
@@ -16173,6 +16177,7 @@ function kioskoGuardarWellness(){
 }
 
 function kioskoGuardarRpe(){
+  BIEN = safeArr(BIEN); // Fix: garantizar que BIEN sea array antes de push
   if(!_kioskoRpe) return;
   guardar();
   // Usar fecha de sesión activa si existe, si no TODAY
