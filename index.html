@@ -2538,7 +2538,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.23';
+var BFC_APP_VERSION = '20261201.24';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -22313,9 +22313,13 @@ function _sesInitBlanco(){
   var plantelBase = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var idsActivos = plantelBase.map(function(p){return p.id;});
   sesData = {
-    // ID estable basado en la fecha — garantiza que el mismo día siempre actualiza
-    // el mismo registro en Firebase, nunca crea duplicados por recargas o reinicios
-    _sesId: 'hist_' + TODAY.replace(/-/g,''),
+    // ID: si ya existe una sesión con la misma fecha en HISTORIAL_DB, usar timestamp único
+    // para evitar que dos sesiones del mismo día se sobreescriban mutuamente
+    _sesId: (function(){
+      var fechaId = 'hist_' + TODAY.replace(/-/g,'');
+      var yaExiste = safeArr(HISTORIAL_DB).some(function(s){ return s.id === fechaId; });
+      return yaExiste ? ('ses_' + Date.now()) : fechaId;
+    })(),
     // Encabezado
     fecha: TODAY, // fecha local (no UTC) para evitar desfase en horas nocturnas
     sesionNum: "",
