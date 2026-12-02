@@ -2518,7 +2518,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.7';
+var BFC_APP_VERSION = '20261201.8';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -22279,9 +22279,9 @@ function _sesInitBlanco(){
   var plantelBase = JDB.length>0 ? JDB : PL;
   var idsActivos = plantelBase.map(function(p){return p.id;});
   sesData = {
-    // ID estable asignado al crear — garantiza que el mismo registro se actualice siempre
-    // y nunca se duplique aunque cambien fecha o número de sesión
-    _sesId: 'ses_' + Date.now(),
+    // ID estable basado en la fecha — garantiza que el mismo día siempre actualiza
+    // el mismo registro en Firebase, nunca crea duplicados por recargas o reinicios
+    _sesId: 'hist_' + TODAY.replace(/-/g,''),
     // Encabezado
     fecha: TODAY, // fecha local (no UTC) para evitar desfase en horas nocturnas
     sesionNum: "",
@@ -25030,8 +25030,9 @@ function guardarEnHistorial(){
     }
   }
   var _snapPrev = existe>=0 ? HISTORIAL_DB[existe] : {};
-  // Usar el ID del registro existente, o el _sesId estable, o generar uno nuevo
-  var _sesIdFinal = (_snapPrev.id) || (sesData._sesId) || 'ses_'+Date.now();
+  // Usar el ID del registro existente, o el _sesId basado en fecha — nunca un timestamp nuevo
+  // hist_YYYYMMDD garantiza que recargas y reinicios siempre actualicen el mismo nodo en Firebase
+  var _sesIdFinal = (_snapPrev.id) || (sesData._sesId) || ('hist_' + fechaISO.replace(/-/g,''));
   // Guardar el ID en sesData para que futuros guardados actualicen el mismo registro
   sesData._sesId = _sesIdFinal;
   var snapshot = {
