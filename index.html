@@ -2048,6 +2048,222 @@ function fbEscucharSubnodos(){
 
   // bfc/historial — fbEscucharHistorial() ya maneja este nodo correctamente.
   // Bug 3 fix: removido listener duplicado aquí para evitar doble disparo y condiciones de carrera.
+
+  // ── FASE 2: Listeners individuales para campos huérfanos (antes solo en listener raíz bfc) ──
+  // Cada campo tiene su propia lógica copiada exactamente del listener raíz.
+
+  // 1. bfc/neuro — simple asignación si cambió
+  window.fbDB.ref('bfc/neuro').on('value', function(snap){
+    var v = snap.val();
+    if(!v) return;
+    if(JSON.stringify(v) === JSON.stringify(NEURO)) return;
+    NEURO = v;
+    try{ localStorage.setItem('bfc_neuro', JSON.stringify(NEURO)); }catch(e){}
+    console.log('[BFC-SYNC] neuro actualizado desde Firebase');
+    _fbRenderPaginaActiva();
+  }, function(e){ console.warn('[BFC-SYNC] neuro err:', e.message); });
+
+  // 2. bfc/jdb — merge foto desde localStorage, inyección _bfcFotosCache, recálculo sesData, filtro _bfcEliminados
+  window.fbDB.ref('bfc/jdb').on('value', function(snap){
+    var v = snap.val();
+    if(!v) return;
+    var _localJDB=[]; try{ var _ljs=localStorage.getItem('bfc_jdb'); if(_ljs) _localJDB=JSON.parse(_ljs)||[]; }catch(e){}
+    if(_localJDB.length === 0 && safeArr(JDB).length > 0) _localJDB = safeArr(JDB);
+    var _localJDBMap={}; _localJDB.forEach(function(j){ if(j.id) _localJDBMap[j.id]=j; });
+    var _elim = window._bfcEliminados || {};
+    var dJdb = Array.isArray(v) ? v : safeArr(v);
+    var _newJDB = dJdb.filter(function(fJ){ return !_elim[fJ.id]; }).map(function(fJ){
+      var lc = _localJDBMap[fJ.id];
+      if(lc && lc.foto) fJ.foto = lc.foto;
+      return fJ;
+    });
+    var _jdbSinFoto = function(arr){ return JSON.stringify(safeArr(arr).map(function(j){ var c=Object.assign({},j); delete c.foto; return c; })); };
+    if(_jdbSinFoto(dJdb) === _jdbSinFoto(JDB)) return;
+    JDB = _newJDB;
+    try{ localStorage.setItem('bfc_jdb', _jdbLocalSinFotos(JDB)); }catch(e){}
+    // Re-inyectar fotos desde cache si ya llegaron antes que JDB
+    if(window._bfcFotosCache && typeof window._bfcFotosCache === 'object'){
+      var _cacheF = window._bfcFotosCache;
+      var _inj = false;
+      JDB = JDB.map(function(j){ var f=_cacheF[j.id]; if(f && f!==j.foto){j.foto=f;_inj=true;} return j; });
+      if(_inj){ try{ localStorage.setItem('bfc_jdb',_jdbLocalSinFotos(JDB)); }catch(e){} console.log('[BFC-FOTO] Fotos re-inyectadas desde cache tras carga de JDB (subnodo)'); }
+    }
+    // Recalcular jugadoresActivos si sesData ya existe pero estaba vacío (race condition)
+    if(window.sesData && (!sesData.jugadoresActivos || sesData.jugadoresActivos.length === 0)){
+      sesData.jugadoresActivos = safeArr(JDB).map(function(p){ return p.id; });
+      sesData.numJugadores = String(sesData.jugadoresActivos.length);
+      console.log('[BFC-SES] Plantel recalculado tras carga de JDB (subnodo): '+sesData.jugadoresActivos.length+' jugadores');
+    }
+    console.log('[BFC-SYNC] jdb actualizado desde Firebase (subnodo)');
+    _fbRenderPaginaActiva();
+  }, function(e){ console.warn('[BFC-SYNC] jdb err:', e.message); });
+
+  // 3. bfc/ejercicios — simple si cambió
+  window.fbDB.ref('bfc/ejercicios').on('value', function(snap){
+    var v = snap.val();
+    if(!v) return;
+    if(JSON.stringify(v) === JSON.stringify(EJERCICIOS_DB)) return;
+    EJERCICIOS_DB = v;
+    try{ localStorage.setItem('BFC_EJERCICIOS', JSON.stringify(EJERCICIOS_DB)); }catch(e){}
+    console.log('[BFC-SYNC] ejercicios actualizado desde Firebase');
+    _fbRenderPaginaActiva();
+  }, function(e){ console.warn('[BFC-SYNC] ejercicios err:', e.message); });
+
+  // 4. bfc/mc_hist + bfc/mc_deleted — merge tombstone por _hkey, savedAt más reciente gana
+  window.fbDB.ref('bfc/mc_hist').on('value', function(snap){
+    var v = snap.val();
+    var _mcHistRemoto = v ? safeArr(v) : [];
+    var _mcHistLocal = []; try{ var _lmh=localStorage.getItem('bfc_mc_hist'); if(_lmh) _mcHistLocal=JSON.parse(_lmh)||[]; }catch(e){}
+    var _mcTombstones = []; try{ var _lt=localStorage.getItem('bfc_mc_deleted'); if(_lt) _mcTombstones=JSON.parse(_lt)||[]; }catch(e){}
+    var _mcMapa = {};
+    _mcHistLocal.forEach(function(r){ if(r._hkey && _mcTombstones.indexOf(r._hkey)<0) _mcMapa[r._hkey] = r; });
+    _mcHistRemoto.forEach(function(r){
+      if(!r._hkey) return;
+      if(_mcTombstones.indexOf(r._hkey)>=0) return;
+      var local = _mcMapa[r._hkey];
+      if(!local || (r.savedAt||0) >= (local.savedAt||0)) _mcMapa[r._hkey] = r;
+    });
+    var _mcMerged = Object.keys(_mcMapa).map(function(k){ return _mcMapa[k]; });
+    _mcMerged.sort(function(a,b){ return (b.savedAt||0)-(a.savedAt||0); });
+    if(JSON.stringify(_mcMerged) !== JSON.stringify(_mcHistLocal)){
+      var _newTs = Date.now();
+      try{ localStorage.setItem('bfc_mc_hist', JSON.stringify(_mcMerged)); localStorage.setItem('bfc_mc_hist_ts', String(_newTs)); }catch(e){}
+      console.log('[BFC-SYNC] mc_hist actualizado desde Firebase (subnodo)');
+      _fbRenderPaginaActiva();
+    }
+  }, function(e){ console.warn('[BFC-SYNC] mc_hist err:', e.message); });
+
+  window.fbDB.ref('bfc/mc_deleted').on('value', function(snap){
+    var v = snap.val();
+    if(!v || !Array.isArray(v)) return;
+    var _mcTombstones = []; try{ var _lt=localStorage.getItem('bfc_mc_deleted'); if(_lt) _mcTombstones=JSON.parse(_lt)||[]; }catch(e){}
+    var _changed = false;
+    v.forEach(function(hk){ if(hk && _mcTombstones.indexOf(hk)<0){ _mcTombstones.push(hk); _changed=true; } });
+    if(_changed){
+      try{ localStorage.setItem('bfc_mc_deleted', JSON.stringify(_mcTombstones)); }catch(e){}
+      console.log('[BFC-SYNC] mc_deleted actualizado desde Firebase (subnodo)');
+    }
+  }, function(e){ console.warn('[BFC-SYNC] mc_deleted err:', e.message); });
+
+  // 5. bfc/mc_last — simple, solo localStorage
+  window.fbDB.ref('bfc/mc_last').on('value', function(snap){
+    var v = snap.val();
+    if(!v) return;
+    try{ localStorage.setItem('bfc_mc_last', JSON.stringify(v)); }catch(e){}
+    console.log('[BFC-SYNC] mc_last actualizado desde Firebase (subnodo)');
+  }, function(e){ console.warn('[BFC-SYNC] mc_last err:', e.message); });
+
+  // 6. bfc/ses_hist — merge aditivo + filtro fechas futuras
+  window.fbDB.ref('bfc/ses_hist').on('value', function(snap){
+    var v = snap.val();
+    if(!v || !Array.isArray(v) || v.length === 0) return;
+    try{
+      var _localSesHist = []; try{ var _lsh=localStorage.getItem('bfc_ses_hist'); if(_lsh) _localSesHist=JSON.parse(_lsh)||[]; }catch(e2){}
+      var _mergedSesHist = v.slice();
+      _localSesHist.forEach(function(ls){
+        var localFecha = ls.fecha||ls.fechaSes||'';
+        var exists = _mergedSesHist.some(function(rs){ return (rs.fecha||rs.fechaSes||'')===localFecha; });
+        if(!exists) _mergedSesHist.push(ls);
+      });
+      _mergedSesHist = _mergedSesHist.filter(function(s){ return (s.fecha||s.fechaSes||'') <= TODAY; });
+      localStorage.setItem('bfc_ses_hist', JSON.stringify(_mergedSesHist));
+      console.log('[BFC-SYNC] ses_hist actualizado desde Firebase (subnodo)');
+      _fbRenderPaginaActiva();
+    }catch(e){}
+  }, function(e){ console.warn('[BFC-SYNC] ses_hist err:', e.message); });
+
+  // 7. bfc/plantilla_disp — ts guard: solo aplica si remoto >= local
+  window.fbDB.ref('bfc/plantilla_disp').on('value', function(snap){
+    var v = snap.val();
+    if(!v) return;
+    var _localPdTs = 0; try{ var _lpdt=localStorage.getItem('BFC_PLANTILLA_DISP_TS'); if(_lpdt) _localPdTs=parseInt(_lpdt)||0; }catch(e){}
+    // El ts viene del nodo hermano plantilla_disp_ts — leerlo desde Firebase requeriría otro listener.
+    // Estrategia segura: leer ts del payload completo vía bfc/plantilla_disp_ts separado.
+    // Por ahora: aplicar si el objeto cambió respecto al local (mismo comportamiento conservador).
+    var _localPd = {}; try{ var _lpd=localStorage.getItem('BFC_PLANTILLA_DISP'); if(_lpd) _localPd=JSON.parse(_lpd)||{}; }catch(e){}
+    if(JSON.stringify(v) === JSON.stringify(_localPd)) return;
+    // Leer ts remoto desde Firebase para el guard correcto
+    window.fbDB.ref('bfc/plantilla_disp_ts').once('value', function(tsSnap){
+      var _remotePdTs = tsSnap.val() || 0;
+      if(_remotePdTs >= _localPdTs){
+        _plantillaDisp = v||{};
+        try{ localStorage.setItem('BFC_PLANTILLA_DISP', JSON.stringify(_plantillaDisp)); localStorage.setItem('BFC_PLANTILLA_DISP_TS', String(_remotePdTs)); }catch(e){}
+        console.log('[BFC-SYNC] plantilla_disp actualizado desde Firebase (subnodo)');
+        _fbRenderPaginaActiva();
+      }
+    });
+  }, function(e){ console.warn('[BFC-SYNC] plantilla_disp err:', e.message); });
+
+  // 8. bfc/cancha_pos — merge: local siempre gana sobre remoto (Object.assign remoto, local)
+  window.fbDB.ref('bfc/cancha_pos').on('value', function(snap){
+    var v = snap.val();
+    if(!v || typeof v !== 'object' || Object.keys(v).length === 0) return;
+    var _cpLocal = {}; try{ var _cpRaw=localStorage.getItem('BFC_CANCHA_POS'); if(_cpRaw) _cpLocal=JSON.parse(_cpRaw)||{}; }catch(e){}
+    var _cpMerged = Object.assign({}, v, _cpLocal);
+    var _cpMergedStr = JSON.stringify(_cpMerged);
+    var _localCpStr = ''; try{ _localCpStr = localStorage.getItem('BFC_CANCHA_POS')||''; }catch(e){}
+    if(_cpMergedStr === _localCpStr) return;
+    _canchaPos = _cpMerged;
+    try{ localStorage.setItem('BFC_CANCHA_POS', _cpMergedStr); }catch(e){}
+    console.log('[BFC-SYNC] cancha_pos actualizado desde Firebase (subnodo)');
+    _fbRenderPaginaActiva();
+  }, function(e){ console.warn('[BFC-SYNC] cancha_pos err:', e.message); });
+
+  // 9. bfc/campos_extra — simple si cambió
+  window.fbDB.ref('bfc/campos_extra').on('value', function(snap){
+    var v = snap.val();
+    if(!v) return;
+    var arr = safeArr(v);
+    if(JSON.stringify(arr) === JSON.stringify(_bdCamposExtra)) return;
+    _bdCamposExtra = arr;
+    try{ localStorage.setItem('BFC_BD_CAMPOS_EXTRA', JSON.stringify(_bdCamposExtra)); }catch(e){}
+    console.log('[BFC-SYNC] campos_extra actualizado desde Firebase (subnodo)');
+    _fbRenderPaginaActiva();
+  }, function(e){ console.warn('[BFC-SYNC] campos_extra err:', e.message); });
+
+  // 10. bfc/perf_vars_cfg — simple, solo localStorage (no rerenderiza)
+  window.fbDB.ref('bfc/perf_vars_cfg').on('value', function(snap){
+    var v = snap.val();
+    if(!v) return;
+    try{ localStorage.setItem('BFC_PERF_VARS_CFG', JSON.stringify(v)); }catch(e){}
+    console.log('[BFC-SYNC] perf_vars_cfg actualizado desde Firebase (subnodo)');
+  }, function(e){ console.warn('[BFC-SYNC] perf_vars_cfg err:', e.message); });
+
+  // 11. bfc/lesiones_db — simple si cambió
+  window.fbDB.ref('bfc/lesiones_db').on('value', function(snap){
+    var v = snap.val();
+    if(!v) return;
+    var arr = safeArr(v);
+    if(JSON.stringify(arr) === JSON.stringify(LESIONES_DB)) return;
+    LESIONES_DB = arr;
+    try{ localStorage.setItem('bfc_lesiones', JSON.stringify(LESIONES_DB)); }catch(e){}
+    console.log('[BFC-SYNC] lesiones_db actualizado desde Firebase (subnodo)');
+    _fbRenderPaginaActiva();
+  }, function(e){ console.warn('[BFC-SYNC] lesiones_db err:', e.message); });
+
+  // 12. bfc/manual_jug — ts guard: solo aplica si remoto >= local
+  window.fbDB.ref('bfc/manual_jug').on('value', function(snap){
+    var v = snap.val();
+    if(v === undefined || v === null) return;
+    var _newManual = safeArr(v);
+    var _localManualTs = 0; try{ var _lmt=localStorage.getItem('BFC_MANUAL_JUG_TS'); if(_lmt) _localManualTs=parseInt(_lmt)||0; }catch(e){}
+    // Para el ts guard, leer ts del payload raíz via bfc/ts
+    window.fbDB.ref('bfc/ts').once('value', function(tsSnap){
+      var _remoteTs = tsSnap.val() || 0;
+      if(_remoteTs >= _localManualTs){
+        if(JSON.stringify(_newManual) !== JSON.stringify(_plantillaManual)){
+          _plantillaManual = _newManual;
+          try{
+            localStorage.setItem('BFC_MANUAL_JUG', JSON.stringify(_plantillaManual));
+            localStorage.setItem('BFC_MANUAL_JUG_TS', String(_remoteTs));
+          }catch(e){}
+          console.log('[BFC-SYNC] manual_jug actualizado desde Firebase (subnodo)');
+          _fbRenderPaginaActiva();
+        }
+      }
+    });
+  }, function(e){ console.warn('[BFC-SYNC] manual_jug err:', e.message); });
+
 }
 
 // ── Listener bfc/fotos_sesion — inyecta fotos en HISTORIAL_DB cuando llegan de otro dispositivo ──
@@ -2584,7 +2800,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261202.36';
+var BFC_APP_VERSION = '20261202.37';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
