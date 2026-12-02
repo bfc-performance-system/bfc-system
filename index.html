@@ -2415,7 +2415,7 @@ function fbForzarSync() {
 // ================================================
 var PL=[], CARGA=[], BIEN=[], NEURO=[], EVS=[], JDB=[], SDB=[];
 // Helper: always returns an array, never null/undefined
-function safeArr(v){ if(Array.isArray(v)) return v; if(v && typeof v==='object') return Object.values(v); return []; }
+function safeArr(v){ if(Array.isArray(v)) return v.filter(function(x){return x!=null;}); if(v && typeof v==='object') return Object.values(v).filter(function(x){return x!=null;}); return []; }
 // Firebase a veces devuelve historial como objeto {0:{...},1:{...},...} en lugar de array.
 // Esta función lo normaliza siempre a array válido.
 function fbArrNorm(v){ if(!v) return null; if(Array.isArray(v)) return v; if(typeof v==='object') return Object.values(v); return null; }
@@ -2538,7 +2538,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.18';
+var BFC_APP_VERSION = '20261201.19';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -25080,7 +25080,7 @@ function guardarEnHistorial(){
     duracion: sesData.tiempo||'',
     numJugadores: sesData.numJugadores||0,
     tiempo: sesData.tiempo||'',
-    jugadores: (JDB.length>0?JDB:PL).filter(function(p){
+    jugadores: (safeArr(JDB).length>0?safeArr(JDB):safeArr(PL)).filter(function(p){
       return !sesData.jugadoresQuitados || sesData.jugadoresQuitados.indexOf(p.id)<0;
     }).map(function(p){ return (p.apellido||p.nombre||'').toUpperCase(); }),
     jugadoresActivos: sesData.jugadoresActivos||[],
