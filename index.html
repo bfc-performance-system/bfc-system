@@ -1204,329 +1204,28 @@ function fbEscuchar() {
   fbEscucharHistorial(); // listener dedicado para historial
   fbEscucharJornadaCerrada(); // propaga cierre de jornada a todos los dispositivos
   fbEscucharJornadaSesionActiva(); // sincroniza qué sesión está activa entre dispositivos
-  fbDB.ref('bfc').on('value', function(snap) {
-    var d = snap.val();
-    if (!d) return;
-    var rerender = false;
-    if (d.pl    && JSON.stringify(d.pl)    !== JSON.stringify(PL))    { PL    = d.pl;    rerender = true; }
-    if (d.carga && JSON.stringify(d.carga) !== JSON.stringify(CARGA)) { CARGA = d.carga; rerender = true; }
-    if (d.bien  && JSON.stringify(d.bien)  !== JSON.stringify(BIEN))  { BIEN  = d.bien;  rerender = true; }
-    if (d.neuro && JSON.stringify(d.neuro) !== JSON.stringify(NEURO)) { NEURO = d.neuro; rerender = true; }
-    if (d.evs   && JSON.stringify(d.evs)   !== JSON.stringify(EVS))   {
-      // Filtrar eventos fantasma "vs Rival" antes de aplicar al estado
-      var evsRemoto = safeArr(d.evs).filter(function(ev){
-        if(ev.tipo !== 'partido') return true;
-        var t = (ev.titulo||'').trim().toLowerCase();
-        if(t === 'bfc vs rival' || t.endsWith(' vs rival')) return false;
-        if((ev.rival||'').trim().toLowerCase() === 'rival') return false;
-        return true;
-      });
-      // Merge: conservar items locales que el remoto no tiene (ej: nota recién guardada aún no sincronizada)
-      var idsRemoto = {}; evsRemoto.forEach(function(e){ idsRemoto[e.id]=true; });
-      var soloLocal = EVS.filter(function(e){ return e.id && !idsRemoto[e.id]; });
-      EVS = evsRemoto.concat(soloLocal);
-      try{ localStorage.setItem('bfc_evs', JSON.stringify(EVS)); }catch(e){}
-      rerender = true;
-    }
-    if (d.jdb) {
-      var _localJDB=[]; try{ var _ljs=localStorage.getItem('bfc_jdb'); if(_ljs) _localJDB=JSON.parse(_ljs)||[]; }catch(e){}
-      // Si localStorage está vacío pero JDB en memoria ya tiene jugadores con fotos, usarlo como fuente local
-      if(_localJDB.length === 0 && safeArr(JDB).length > 0) _localJDB = safeArr(JDB);
-      var _localJDBMap={}; _localJDB.forEach(function(j){ if(j.id) _localJDBMap[j.id]=j; });
-      // ✅ Filtrar jugadores que han sido eliminados intencionalmente — no restaurar
-      var _elim = window._bfcEliminados || {};
-      // Merge: datos vienen de Firebase, fotos de localStorage (Firebase no las guarda en jdb)
-      // Los eliminados se excluyen aunque Firebase los devuelva (aún no llegó el .remove())
-      var _newJDB = safeArr(d.jdb).filter(function(fJ){ return !_elim[fJ.id]; }).map(function(fJ){
-        var lc = _localJDBMap[fJ.id];
-        if(lc && lc.foto) fJ.foto = lc.foto; // siempre preservar foto local
-        return fJ;
-      });
-      // Aplicar si cambió algo (datos O fotos)
-      var _jdbSinFoto = function(arr){ return JSON.stringify(safeArr(arr).map(function(j){ var c=Object.assign({},j); delete c.foto; return c; })); };
-      var datosRemotoCambiaron = _jdbSinFoto(d.jdb) !== _jdbSinFoto(JDB);
-      if (datosRemotoCambiaron) {
-        JDB = _newJDB;
-        try{ localStorage.setItem('bfc_jdb', _jdbLocalSinFotos(JDB)); }catch(e){}
-        rerender = true;
-        // Si ya tenemos fotos en Firebase pero JDB acaba de llegar (timing en iPad/iOS),
-        // re-inyectar fotos ahora que JDB ya tiene jugadores
-        if(window.fbDB && typeof window._bfcFotosCache === 'object' && window._bfcFotosCache){
-          var _cacheF = window._bfcFotosCache;
-          var _inj = false;
-          JDB = JDB.map(function(j){ var f=_cacheF[j.id]; if(f && f!==j.foto){j.foto=f;_inj=true;} return j; });
-          if(_inj){ try{ localStorage.setItem('bfc_jdb',_jdbLocalSinFotos(JDB)); }catch(e){} console.log('[BFC-FOTO] Fotos re-inyectadas desde cache tras carga de JDB'); }
-        }
-        // ✅ Si sesData ya existe pero jugadoresActivos estaba vacío (race condition: sesión
-        // se inicializó antes de que JDB llegara de Firebase), recalcular con el JDB nuevo
-        if(window.sesData && (!sesData.jugadoresActivos || sesData.jugadoresActivos.length === 0)){
-          sesData.jugadoresActivos = safeArr(JDB).map(function(p){ return p.id; });
-          sesData.numJugadores = String(sesData.jugadoresActivos.length);
-          console.log('[BFC-SES] Plantel recalculado tras carga de JDB: '+sesData.jugadoresActivos.length+' jugadores');
-        }
-      }
-    }
-    // fotos — nodo separado bfc/fotos para evitar conflicto de tamaño con jdb
-    if (d.fotos && typeof d.fotos === 'object') {
-      var _localJDB2=[]; try{ var _ljs2=localStorage.getItem('bfc_jdb'); if(_ljs2) _localJDB2=JSON.parse(_ljs2)||[]; }catch(e){}
-      // Si localStorage está vacío pero JDB en memoria ya tiene jugadores, usar JDB (iOS puede limpiar localStorage)
-      if(_localJDB2.length === 0 && safeArr(JDB).length > 0) _localJDB2 = safeArr(JDB);
-      var _fotosCambiaron = false;
-      _localJDB2 = _localJDB2.map(function(j){
-        var fotoRemota = d.fotos[j.id];
-        if(fotoRemota && fotoRemota !== j.foto){ j.foto = fotoRemota; _fotosCambiaron = true; }
-        return j;
-      });
-      if(_fotosCambiaron){
-        JDB = _localJDB2;
-        try{ localStorage.setItem('bfc_jdb', _jdbLocalSinFotos(JDB)); }catch(e){}
-        rerender = true;
-      }
-    }
-    if (d.sdb   && JSON.stringify(d.sdb)   !== JSON.stringify(SDB))   {
-      // ✅ Filtrar staff eliminado — no restaurar desde Firebase
-      var _elimSdb = window._bfcEliminados || {};
-      SDB = safeArr(d.sdb).filter(function(s){ return !_elimSdb[s.id]; });
-      rerender = true;
-    }
-    // disp_db — solo aplica si viene con ts más reciente que el guardado local
-    if (d.disp_db && JSON.stringify(d.disp_db) !== JSON.stringify(DISP_DB)) {
-      var _localDispTs = 0; try{ var _ldt=localStorage.getItem('BFC_DISP_TS'); if(_ldt) _localDispTs=parseInt(_ldt)||0; }catch(e){}
-      var _remoteDispTs = d.disp_ts || 0;
-      if (_remoteDispTs >= _localDispTs) {
-        DISP_DB = safeArr(d.disp_db);
-        try{ localStorage.setItem('BFC_DISP', JSON.stringify(DISP_DB)); localStorage.setItem('BFC_DISP_TS', String(_remoteDispTs)); }catch(e){}
-        rerender = true;
-      }
-    }
-    if (d.expedientes_db && JSON.stringify(d.expedientes_db) !== JSON.stringify(EXPEDIENTES_DB)) { EXPEDIENTES_DB = safeArr(d.expedientes_db); try{ localStorage.setItem('BFC_EXPEDIENTES', JSON.stringify(EXPEDIENTES_DB)); }catch(e){} rerender = true; }
-    if (d.novedades_db && JSON.stringify(d.novedades_db) !== JSON.stringify(NOVEDADES_DB)) { NOVEDADES_DB = safeArr(d.novedades_db); try{ localStorage.setItem('BFC_NOV', JSON.stringify(NOVEDADES_DB)); }catch(e){} rerender = true; }
-    if (d.bien_extra && JSON.stringify(d.bien_extra) !== JSON.stringify(BIEN_EXTRA)) { BIEN_EXTRA = d.bien_extra; rerender = true; }
-    if (d.bien_sesiones) {
-      // bien_sesiones puede llegar como array o como objeto {id: ses} según quién lo guardó
-      var _bsRaw = d.bien_sesiones;
-      var _bsArr = Array.isArray(_bsRaw) ? _bsRaw : ((_bsRaw && typeof _bsRaw==='object') ? Object.values(_bsRaw) : []);
-      _bsArr = _bsArr.filter(function(s){ return s && s.id && s.fecha; });
-      _bsArr.sort(function(a,b){ return (b.fecha||'').localeCompare(a.fecha||''); });
-      // Merge: preservar sesión activa local que Firebase aún no conoce (evita race condition)
-      var _bsActiva = window._jornadaSesionActiva;
-      if(_bsActiva && _bsActiva.id && !_bsArr.some(function(s){ return s.id===_bsActiva.id; })){
-        _bsArr.push(_bsActiva);
-        _bsArr.sort(function(a,b){ var df=(b.fecha||'').localeCompare(a.fecha||''); if(df!==0)return df; return (b.creadaEn||'').localeCompare(a.creadaEn||''); });
-      }
-      if(JSON.stringify(_bsArr) !== JSON.stringify(BIEN_SESIONES)){
-        BIEN_SESIONES = _bsArr;
-        try{ localStorage.setItem('bfc_bien_sesiones', JSON.stringify(BIEN_SESIONES)); }catch(e){}
-        // Fix sync: actualizar _jornadaSesionActiva al objeto nuevo del array
-        if(window._jornadaSesionActiva && window._jornadaSesionActiva.id){
-          var _saf = BIEN_SESIONES.find(function(s){ return s.id===window._jornadaSesionActiva.id; });
-          if(_saf) window._jornadaSesionActiva = _saf;
-        }
-        rerender = true;
-      }
-    }
-    if (d.pruebas && JSON.stringify(d.pruebas) !== JSON.stringify(PRUEBAS))     { PRUEBAS   = d.pruebas;   rerender = true; }
-    if (d.ci_db   && JSON.stringify(d.ci_db)   !== JSON.stringify(CI_DB))       { CI_DB     = d.ci_db;     try{ localStorage.setItem('BFC_CI', JSON.stringify(CI_DB)); }catch(e){} rerender = true; }
-    var _dHistArr = fbArrNorm(d.historial);
-    if (_dHistArr) {
-      // Ignorar si acabamos de guardar el historial en los últimos 5s
-      // (el listener de bfc/historial ya lo manejó correctamente)
-      var _ahoraHist = Date.now();
-      var _ignorarHist = _histSaveTs > 0 && (_ahoraHist - _histSaveTs) < 5000;
-      if (!_ignorarHist) {
-        // Merge preservando imágenes locales (Firebase no almacena img base64)
-        var _lmH = {};
-        safeArr(HISTORIAL_DB).forEach(function(s){ if(s.id) _lmH[s.id] = s; });
-        HISTORIAL_DB = _dHistArr.map(function(sR){
-          var sL = _lmH[sR.id];
-          if(!sL || !sL.tareas) return sR;
-          var tCI = (sR.tareas||[]).map(function(tR, i){
-            var tL = sL.tareas && sL.tareas[i];
-            if(tL && tL.img && !tR.img){
-              // Preservar imagen local si el remoto no tiene (img base64 no se sube a Firebase)
-              return Object.assign({}, tR, { img: tL.img, _imgReal: tL._imgReal||false });
-            }
-            return tR;
-          });
-          return Object.assign({}, sR, { tareas: tCI });
-        });
-        _histGuardarLocalSinImgs(); // sin base64 para no saturar localStorage
-        rerender = true;
-      }
-    }
-    if (d.ejercicios && JSON.stringify(d.ejercicios) !== JSON.stringify(EJERCICIOS_DB)) { EJERCICIOS_DB = d.ejercicios; try{ localStorage.setItem('BFC_EJERCICIOS', JSON.stringify(EJERCICIOS_DB)); }catch(e){} rerender = true; }
-    if (d.notif && JSON.stringify(d.notif) !== JSON.stringify(NOTIF_DB))        { NOTIF_DB  = safeArr(d.notif);     try{ localStorage.setItem('BFC_NOTIF', JSON.stringify(NOTIF_DB)); }catch(e){} rerender = true; notifActualizarBadge(); }
-    // Claves adicionales — escribir directamente a localStorage
-    // mc_hist: merge por _hkey — el registro con savedAt más reciente gana por clave, nunca se pierde uno del otro dispositivo
-    if ('mc_hist' in d) {
-      var _mcHistRemoto = safeArr(d.mc_hist); // null → []
-      var _mcHistLocal = []; try{ var _lmh=localStorage.getItem('bfc_mc_hist'); if(_lmh) _mcHistLocal=JSON.parse(_lmh)||[]; }catch(e){}
-      // Leer tombstones: hkeys eliminados localmente + los que vienen del remoto (mc_deleted de Firebase)
-      var _mcTombstones = []; try{ var _lt=localStorage.getItem('bfc_mc_deleted'); if(_lt) _mcTombstones=JSON.parse(_lt)||[]; }catch(e){}
-      // Merge tombstones remotos: si otro dispositivo eliminó un MC, respetar esa eliminación aquí también
-      if (d.mc_deleted && Array.isArray(d.mc_deleted)) {
-        d.mc_deleted.forEach(function(hk){ if(hk && _mcTombstones.indexOf(hk)<0) _mcTombstones.push(hk); });
-        try{ localStorage.setItem('bfc_mc_deleted', JSON.stringify(_mcTombstones)); }catch(e){}
-      }
-      // Merge: combinar por _hkey, el más reciente (savedAt) gana; respetar tombstones
-      var _mcMapa = {};
-      _mcHistLocal.forEach(function(r){ if(r._hkey && _mcTombstones.indexOf(r._hkey)<0) _mcMapa[r._hkey] = r; });
-      _mcHistRemoto.forEach(function(r){
-        if(!r._hkey) return;
-        // Si fue eliminado localmente, NO restaurar desde remoto
-        if(_mcTombstones.indexOf(r._hkey)>=0) return;
-        var local = _mcMapa[r._hkey];
-        // El remoto gana si no existe local, o si tiene savedAt más reciente
-        if(!local || (r.savedAt||0) >= (local.savedAt||0)) _mcMapa[r._hkey] = r;
-      });
-      // También incluir registros locales que no están en remoto (recién guardados, aún no subidos)
-      var _mcMerged = Object.keys(_mcMapa).map(function(k){ return _mcMapa[k]; });
-      // Ordenar por savedAt desc
-      _mcMerged.sort(function(a,b){ return (b.savedAt||0)-(a.savedAt||0); });
-      if (JSON.stringify(_mcMerged) !== JSON.stringify(_mcHistLocal)) {
-        var _newTs = Date.now();
-        try{ localStorage.setItem('bfc_mc_hist', JSON.stringify(_mcMerged)); localStorage.setItem('bfc_mc_hist_ts', String(_newTs)); }catch(e){}
-        rerender = true;
-      }
-    }
-    if (d.mc_last)   { try{ localStorage.setItem('bfc_mc_last', JSON.stringify(d.mc_last)); }catch(e){} }
-    // ses_hist — historial de sesiones con cdefSel/fecha ISO para el calendario de Programación
-    if (d.ses_hist && Array.isArray(d.ses_hist) && d.ses_hist.length > 0) {
-      try {
-        var _localSesHist = []; try{ var _lsh=localStorage.getItem('bfc_ses_hist'); if(_lsh) _localSesHist=JSON.parse(_lsh)||[]; }catch(e2){}
-        // Merge: mantener registros locales no presentes en remoto, priorizar remoto por fecha
-        var _mergedSesHist = d.ses_hist.slice();
-        _localSesHist.forEach(function(ls){
-          var localFecha = ls.fecha||ls.fechaSes||'';
-          var exists = _mergedSesHist.some(function(rs){ return (rs.fecha||rs.fechaSes||'')===localFecha; });
-          if(!exists) _mergedSesHist.push(ls);
-        });
-        // Filtrar entradas con fecha futura — nunca deben aparecer como "registradas"
-        _mergedSesHist = _mergedSesHist.filter(function(s){ return (s.fecha||s.fechaSes||'') <= TODAY; });
-        localStorage.setItem('bfc_ses_hist', JSON.stringify(_mergedSesHist));
-        rerender = true;
-      } catch(e) {}
-    }
-    if (d.ip_db)     { IP_DB = safeArr(d.ip_db); try{ localStorage.setItem('BFC_IP_DB', JSON.stringify(IP_DB)); }catch(e){} }
-    if (d.gps_cat)   { try{ localStorage.setItem('BFC_GPS_CAT', JSON.stringify(safeArr(d.gps_cat))); }catch(e){} rerender = true; }
-    // plantilla_disp — solo aplica si viene con ts más reciente que el guardado local
-    if (d.plantilla_disp) {
-      var _localPdTs = 0; try{ var _lpdt=localStorage.getItem('BFC_PLANTILLA_DISP_TS'); if(_lpdt) _localPdTs=parseInt(_lpdt)||0; }catch(e){}
-      var _remotePdTs = d.plantilla_disp_ts || 0;
-      if (_remotePdTs >= _localPdTs) {
-        _plantillaDisp = d.plantilla_disp||{};
-        try{ localStorage.setItem('BFC_PLANTILLA_DISP', JSON.stringify(_plantillaDisp)); localStorage.setItem('BFC_PLANTILLA_DISP_TS', String(_remotePdTs)); }catch(e){}
-        rerender = true;
-      }
-    }
-    // cancha_pos — posiciones manuales de fichas en vista de cancha
-    // Merge: preservar posiciones locales, solo actualizar si el remoto tiene más o más reciente
-    if (d.cancha_pos && Object.keys(d.cancha_pos).length > 0) {
-      var _cpLocal = {}; try{ var _cpRaw2=localStorage.getItem('BFC_CANCHA_POS'); if(_cpRaw2) _cpLocal=JSON.parse(_cpRaw2)||{}; }catch(e){}
-      // Merge: empezar con local, sobrescribir solo las posiciones que el remoto tiene y local no tiene
-      var _cpMerged = Object.assign({}, d.cancha_pos, _cpLocal);
-      var _cpMergedStr = JSON.stringify(_cpMerged);
-      var _localCpStr = ''; try{ _localCpStr = localStorage.getItem('BFC_CANCHA_POS')||''; }catch(e){}
-      if (_cpMergedStr !== _localCpStr) {
-        _canchaPos = _cpMerged;
-        try{ localStorage.setItem('BFC_CANCHA_POS', _cpMergedStr); }catch(e){}
-        rerender = true;
-      }
-    }
-    if (d.campos_extra)   { _bdCamposExtra = safeArr(d.campos_extra); try{ localStorage.setItem('BFC_BD_CAMPOS_EXTRA', JSON.stringify(_bdCamposExtra)); }catch(e){} rerender = true; }
-    if (d.perf_vars_cfg)  { try{ localStorage.setItem('BFC_PERF_VARS_CFG', JSON.stringify(d.perf_vars_cfg)); }catch(e){} }
-    if (d.pp_db) { PP_DB = safeArr(d.pp_db); try{ localStorage.setItem('BFC_POSTPARTIDO_DB', JSON.stringify(PP_DB)); }catch(e){} rerender = true; }
-    if (d.lesiones_db) { LESIONES_DB = safeArr(d.lesiones_db); try{ localStorage.setItem('bfc_lesiones', JSON.stringify(LESIONES_DB)); }catch(e){} rerender = true; }
-    if (d.manual_jug !== undefined) {
-      // Usar ts del payload para decidir quién gana (el más reciente)
-      var _remoteTs = d.ts || 0;
-      var _localManualTs = 0; try{ var _lmt=localStorage.getItem('BFC_MANUAL_JUG_TS'); if(_lmt) _localManualTs=parseInt(_lmt)||0; }catch(e){}
-      // Aplicar si el remoto es más reciente o si tenemos el mismo ts (otro dispositivo guardó)
-      if (_remoteTs >= _localManualTs) {
-        var _newManual = safeArr(d.manual_jug);
-        if (JSON.stringify(_newManual) !== JSON.stringify(_plantillaManual)) {
-          _plantillaManual = _newManual;
-          try{
-            localStorage.setItem('BFC_MANUAL_JUG', JSON.stringify(_plantillaManual));
-            localStorage.setItem('BFC_MANUAL_JUG_TS', String(_remoteTs));
-          }catch(e){}
-          rerender = true;
-        }
-      }
-    }
-    // sesion_activa — no reenderizar automáticamente para no pisar ediciones locales
-    // El listener separado (sesEscucharFb) maneja esto con lógica de ts
-    // Sincronizar también a localStorage como caché local
-    fbVolcarALocalStorage();
-    if (rerender) {
-      var badge = document.getElementById('fb-sync-badge');
-      if (badge) { badge.textContent = '🟢 Sync'; badge.style.color='#34d399'; }
-      // Re-renderizar la página activa para que todos los usuarios vean los cambios al instante
-      try {
-        var _pgOn = document.querySelector('.page.on');
-        var _pgId = _pgOn && _pgOn.id ? _pgOn.id.replace('page-','') : null;
-        var _fbRenders = {
-          plantilla: typeof renderPlantilla==='function'&&renderPlantilla,
-          programacion: typeof renderProgramacion==='function'&&renderProgramacion,
-          dashboard: typeof renderDashboard==='function'&&renderDashboard,
-          microciclo: typeof renderMicro==='function'&&renderMicro,
-          'historial-mc': typeof renderHistorialMc==='function'&&renderHistorialMc,
-          sesion: typeof renderSesion==='function'&&renderSesion,
-          jornada: typeof renderJornada==='function'&&renderJornada,
-          basedatos: typeof renderBD==='function'&&renderBD,
-          biblioteca: typeof renderHistorial==='function'&&renderHistorial,
-          calendario: typeof renderCalendario==='function'&&renderCalendario,
-          plantel: typeof renderPlantel==='function'&&renderPlantel,
-          carga: typeof renderCarga==='function'&&renderCarga,
-          bienestar: typeof renderBienestar==='function'&&renderBienestar,
-          neuro: typeof renderNeuro==='function'&&renderNeuro,
-          reportes: typeof renderReportes==='function'&&renderReportes,
-          informes: typeof renderInformes==='function'&&renderInformes,
-          informepartido: typeof renderInformePartido==='function'&&renderInformePartido,
-          historial: typeof renderHistorial==='function'&&renderHistorial,
-          notificaciones: typeof renderNotificaciones==='function'&&renderNotificaciones,
-          cargainterna: typeof renderCargaInterna==='function'&&renderCargaInterna,
-          controlcargas: typeof renderControlCargas==='function'&&renderControlCargas,
-          disponibilidad: typeof renderDisponibilidad==='function'&&renderDisponibilidad
-        };
-        if (_pgId && _fbRenders[_pgId]) {
-          // Debounce: cancelar render anterior si aún no ejecutó — evita múltiples redraws
-          // cuando Firebase actualiza varios nodos en rápida sucesión (jdb, fotos, disp_db…)
-          clearTimeout(window._fbRenderTimer);
-          window._fbRenderTimer = setTimeout(function(){
-            try{
-              // Leer la página activa EN EL MOMENTO de ejecutar, no cuando se programó
-              var _pgNow = document.querySelector('.page.on');
-              var _pgIdNow = _pgNow && _pgNow.id ? _pgNow.id.replace('page-','') : null;
-              // ⚠️ Protección formulario de novedad: no re-renderizar disponibilidad si el usuario está escribiendo
-              if(_pgIdNow === 'disponibilidad' && typeof _novFormEnProgreso === 'function' && _novFormEnProgreso()){
-                console.log('[BFC] Re-render disponibilidad bloqueado — formulario de novedad en progreso');
-                return;
-              }
-              if(_pgIdNow && _fbRenders[_pgIdNow]) _fbRenders[_pgIdNow]();
-            }catch(e){}
-          }, 300);
-        }
-      } catch(e) {}
-    }
-    // Al recibir datos de Firebase: si tenemos fotos locales que Firebase no tiene, subirlas
-    // Esto asegura que el dispositivo con fotos las comparte a los demás al abrir el sistema
-    if (!window._fbFotosSyncIniciado) {
-      window._fbFotosSyncIniciado = true;
-      setTimeout(function(){
-        var _jdbLocal = []; try{ var _r=localStorage.getItem('bfc_jdb'); if(_r) _jdbLocal=JSON.parse(_r)||[]; }catch(e){}
-        var _fotosLocales = _jdbLocal.filter(function(j){ return j.foto && j.foto.length > 0 && j.foto.length <= 55000; });
-        if (_fotosLocales.length > 0) {
-          // Tenemos fotos comprimidas localmente — subirlas a Firebase para que todos las vean
-          if(typeof fbGuardarFotos === 'function') fbGuardarFotos();
-        }
-      }, 3000); // Esperar 3s para que todo esté cargado antes de subir
-    }
-  }, function(err) {
-    console.warn("[BFC Firebase] Error escuchando:", err.message);
+  // v39: Listener raíz bfc eliminado — todos los campos migrados a listeners individuales
+  // en fbEscucharSubnodos() (Fase 1 original + Fase 2 v37).
+  // El badge de sync y la subida de fotos locales se manejan abajo directamente.
+
+  // Badge inicial: conectando
+  setTimeout(function(){
     var badge = document.getElementById('fb-sync-badge');
-    if (badge) { badge.textContent = '🔴 Sin sync'; badge.style.color='#f87171'; }
-  });
+    if(badge){ badge.textContent = '🟢 Sync'; badge.style.color='#34d399'; }
+  }, 2000);
+
+  // Subir fotos locales comprimidas a Firebase para que todos los dispositivos las vean
+  // (antes lo hacía el listener raíz al recibir su primera respuesta)
+  if(!window._fbFotosSyncIniciado){
+    window._fbFotosSyncIniciado = true;
+    setTimeout(function(){
+      var _jdbLocal = []; try{ var _r=localStorage.getItem('bfc_jdb'); if(_r) _jdbLocal=JSON.parse(_r)||[]; }catch(e){}
+      var _fotosLocales = _jdbLocal.filter(function(j){ return j.foto && j.foto.length > 0 && j.foto.length <= 55000; });
+      if(_fotosLocales.length > 0){
+        if(typeof fbGuardarFotos === 'function') fbGuardarFotos();
+      }
+    }, 3000);
+  }
 }
 
 // ── Listener dedicado bfc/fotos — reacciona en tiempo real cuando cualquier dispositivo sube fotos ──
@@ -2800,7 +2499,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261202.38';
+var BFC_APP_VERSION = '20261202.39';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
