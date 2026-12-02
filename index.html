@@ -2547,6 +2547,12 @@ var HISTORIAL_DB = [];
 var _histSaveTs = 0; // timestamp del último guardado local del historial (para evitar sobreescritura por Firebase listener)
 var _histFirebaseLoaded = false; // true cuando Firebase entregó el historial completo al menos una vez
 var _histFirebaseConteo = 0;    // cantidad de sesiones que Firebase tiene (para evitar escribir con menos)
+// 🔇 PERÍODO DE SILENCIO AL ARRANQUE: histSave() no escribe a Firebase durante los primeros 15s
+// Esto evita que dispositivos que abren la app al mismo tiempo (ej: mañana en camerino)
+// se pisen entre sí antes de que cada uno haya leído el estado actual de Firebase.
+// NO afecta datos de jugadores, bienestar, carga — solo el historial de sesiones.
+var _histSilencioArranque = true;
+setTimeout(function(){ _histSilencioArranque = false; }, 15000);
 var NOTIF_DB = []; // Centro de notificaciones
 var CI_DB = [];    // Carga Interna (RPE × Tiempo)
 var PP_DB = [];    // Post Partido (informes de partido)
@@ -2556,7 +2562,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.25';
+var BFC_APP_VERSION = '20261201.26';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -24890,6 +24896,13 @@ function histSave(){
     // 🔒 BLOQUEO DE VERSIÓN: si versión desactualizada, NO escribir historial a Firebase
     if(window._bfcVersionDesactualizada){
       console.warn('[BFC-VERSION] ⛔ histSave Firebase bloqueado — versión desactualizada.');
+      return;
+    }
+    // 🔇 PERÍODO DE SILENCIO AL ARRANQUE: esperar 15s antes de escribir historial a Firebase
+    // Permite que todos los dispositivos terminen de leer el estado actual antes de escribir.
+    // Datos de jugadores y bienestar NO se ven afectados — solo el historial de sesiones.
+    if(_histSilencioArranque){
+      console.log('[BFC-HIST] Período de silencio activo — histSave diferido (primeros 15s)');
       return;
     }
     // ✅ PROTECCIÓN TRIPLE — HISTORIAL IRROMPIBLE:
