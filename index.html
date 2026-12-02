@@ -2531,7 +2531,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.15';
+var BFC_APP_VERSION = '20261201.16';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -9957,7 +9957,7 @@ function renderProgramacion() {
   // ── PANEL CARGA & RENDIMIENTO (mini-dashboard) ──────────────────────────
   (function(){
     ciLoad();
-    var plantelProg = JDB.length>0?JDB:PL;
+    var plantelProg = safeArr(JDB).length>0?safeArr(JDB):safeArr(PL);
     // ACWR equipo promedio
     var acwrList2 = plantelProg.map(function(p){
       var regsP = safeArr(CI_DB).filter(function(r){return r.pid===p.id||r.jugadorId===p.id;});
@@ -12697,7 +12697,7 @@ function renderControlCargas(){
   var el = document.getElementById('page-controlcargas');
   if(!el) return;
 
-  var plantel = JDB.length>0?JDB:PL;
+  var plantel = safeArr(JDB).length>0?safeArr(JDB):safeArr(PL);
   if(!window._ccTab) window._ccTab = 'registro';
 
   var tabs = [
@@ -12997,7 +12997,7 @@ function limpiarFiltrosGPS(){
 }
 // Helper: retorna CARGA filtrado por globals (multi-jugador y/o posición)
 function gpsCargoFiltrado(pidsRestr){
-  var plantel = JDB.length>0 ? JDB : PL;
+  var plantel = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var jugsF = window._gpsFilJugs && window._gpsFilJugs.length ? window._gpsFilJugs : null;
   var pF = window._gpsFilPos || '';
 
@@ -13091,7 +13091,7 @@ function gpsFiltroLabel(){
   var jugsF = window._gpsFilJugs && window._gpsFilJugs.length ? window._gpsFilJugs : null;
   var pF = window._gpsFilPos || '';
   if(!jugsF && !pF) return '';
-  var plantel = JDB.length>0 ? JDB : PL;
+  var plantel = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var parts = [];
   if(jugsF){
     if(jugsF.length === 1){
@@ -13201,7 +13201,7 @@ function renderGPSActividad(){
   }catch(e){}
 
   var sesion = gpsCargoFiltrado().filter(function(c){ return c.fecha===fechaSel; });
-  var plantel = JDB.length>0 ? JDB : PL;
+  var plantel = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
 
   var sesionFiltrada = sesion.filter(function(c){
     var jug = plantel.find(function(p){ return p.id===c.pid; });
@@ -13550,7 +13550,7 @@ function renderGPSActividad(){
   // ── PERFIL COMPETITIVO % ─────────────────────────────────────────────────
   try {
     var _todosCarga = safeArr(CARGA);
-    var _plantelPC = JDB.length>0 ? JDB : PL;
+    var _plantelPC = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
     // Sesiones tipo partido históricas (excluir fecha actual)
     var _partHist = _todosCarga.filter(function(c){
       var t=(c.tipo||c.tipoEvt||'').toLowerCase();
@@ -13710,7 +13710,7 @@ function cambiarVarGraficaAct(varKey){
     if(k===varKey){ btn.style.background=c; btn.style.color='#fff'; btn.style.borderColor=c; }
     else{ btn.style.background='transparent'; btn.style.color=DS.text2; btn.style.borderColor=DS.border; }
   });
-  var plantel = JDB.length>0 ? JDB : PL;
+  var plantel = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var fechaSel = (document.getElementById('gps-fecha-sel')||{value:''}).value || '';
   if(!fechaSel) return;
   var sesion = gpsCargoFiltrado().filter(function(c){ return c.fecha===fechaSel; });
@@ -13749,7 +13749,7 @@ function renderGPSSemanal(){
   var cargaFil = gpsCargoFiltrado();
   var jugsF = window._gpsFilJugs && window._gpsFilJugs.length ? window._gpsFilJugs : null;
   var pF = window._gpsFilPos || '';
-  var plantelSem = JDB.length>0 ? JDB : PL;
+  var plantelSem = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var DS = GPS_DS;
 
   var todasFechas = [...new Set(cargaFil.map(function(c){ return c.fecha; }))].sort();
@@ -14080,7 +14080,7 @@ function renderGPSLongitudinalVar(varKey){
   var varMeta = GPS_VARS.find(function(v){ return v.k===varSel; }) || GPS_VARS[0];
   var jugsF = window._gpsFilJugs && window._gpsFilJugs.length ? window._gpsFilJugs : null;
   var filLabel = gpsFiltroLabel();
-  var plantelL = JDB.length>0 ? JDB : PL;
+  var plantelL = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
 
   var todasFechasL = [...new Set(cargaFil.map(function(c){ return c.fecha; }))].sort();
   var fechaMinL = window._gpsLongFechaMin || todasFechasL[0];
@@ -14295,7 +14295,7 @@ function renderGPSComparativa(){
 
   var jugsF = window._gpsFilJugs && window._gpsFilJugs.length ? window._gpsFilJugs : null;
   var filLabel = gpsFiltroLabel();
-  var plantelC = JDB.length>0 ? JDB : PL;
+  var plantelC = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
 
   var fechas = [...new Set(cargaFil.map(function(c){ return c.fecha; }))].sort().reverse();
   if(fechas.length < 2) return "<div style='text-align:center;padding:40px;color:"+DS.text3+";'>Necesitas al menos 2 sesiones para comparar.</div>";
@@ -14473,7 +14473,7 @@ function renderGPSPartido(){
       });
 
   var filLabel = gpsFiltroLabel();
-  var plantelP = JDB.length>0 ? JDB : PL;
+  var plantelP = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
 
   // ── VARIABLES: todas las del reporte Catapult Training Parameters ──
   // Pueden activarse/desactivarse por el usuario
@@ -14754,7 +14754,7 @@ function renderGPSPartido(){
   // ── PERFIL COMPETITIVO % — PARTIDO ──────────────────────────────────────
   try {
     var _todosCargaP = safeArr(CARGA);
-    var _plantelPCP = JDB.length>0 ? JDB : PL;
+    var _plantelPCP = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
     // Usar ses1 como fecha de referencia (partido principal seleccionado)
     var _fechaRefP = (typeof ses1 !== 'undefined') ? ses1 : '';
     // Sesiones tipo partido históricas de FECHAS ANTERIORES a la seleccionada
@@ -17282,7 +17282,7 @@ function guardarPrueba(prueba){
 
   if(prueba === "pcv"){
     var subtipoPCV = window._pcvSubtipo || "squat";
-    var plantelPCV2 = JDB.length>0 ? JDB : PL;
+    var plantelPCV2 = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
     plantelPCV2.forEach(function(p){
       var pid = p.id;
       var series = [];
@@ -17305,7 +17305,7 @@ function guardarPrueba(prueba){
   } else if (prueba === "cmj" || prueba === "rsi") {
     // ── GUARDAR MULTI-MÉTRICA VALD ──
     var varsG = getVarsActivas(prueba);
-    var plantelG = JDB.length > 0 ? JDB : PL;
+    var plantelG = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
     plantelG.forEach(function(p){
       var pid = p.id;
       var metricas = {};
@@ -17328,7 +17328,7 @@ function guardarPrueba(prueba){
       guardados++;
     });
   } else {
-    var plantelG2 = JDB.length > 0 ? JDB : PL;
+    var plantelG2 = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
     plantelG2.forEach(function(p){
       var pid = p.id;
       var inp = document.getElementById("pf-val-"+pid);
@@ -17396,7 +17396,7 @@ function buildEquipo(prueba){
   if(prueba==="cmj" || prueba==="rsi"){
     // ── VISTA EQUIPO MULTI-MÉTRICA VALD ──────────────────────────────
     var varsEq = getVarsActivas(prueba);
-    var plantelEq = JDB.length>0 ? JDB : PL;
+    var plantelEq = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
     var pConDatos = [];
     plantelEq.forEach(function(p){
       var d = datos.find(function(x){return x.pid===p.id;});
@@ -17484,7 +17484,7 @@ function buildEquipo(prueba){
   function viftNivelLabel(v){ return v>=19.5?"Élite":v>=18.5?"Sub-élite":v>=17.0?"Amateur":v>=15.5?"Desarrollo":"Bajo"; }
 
   var pConDatos2 = [];
-  var plantelEq2 = JDB.length>0 ? JDB : PL;
+  var plantelEq2 = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   plantelEq2.forEach(function(p){
     var d = datos.find(function(x){return x.pid===p.id;});
     pConDatos2.push({p:p,d:d});
@@ -17642,7 +17642,7 @@ function buildEquipoPCV(datos){
   });
 
   datosFilt.forEach(function(d, idx){
-    var plantelAll2 = JDB.length>0?JDB:PL;
+    var plantelAll2 = safeArr(JDB).length>0?safeArr(JDB):safeArr(PL);
     var p = plantelAll2.find(function(x){return x.id===d.pid;});
     if(!p) return;
     var nombre = p.nombre+(p.apellido?" "+p.apellido:"");
@@ -17686,7 +17686,7 @@ function buildEquipoPCV(datos){
   h += "<div style='font-size:11px;font-weight:700;color:#94a3b8;margin-bottom:10px;text-transform:uppercase;letter-spacing:.05em;'>Curvas L-V individuales</div>";
   h += "<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;'>";
   datosFilt.forEach(function(d){
-    var plantelAll3 = JDB.length>0?JDB:PL;
+    var plantelAll3 = safeArr(JDB).length>0?safeArr(JDB):safeArr(PL);
     var p = plantelAll3.find(function(x){return x.id===d.pid;});
     if(!p||!d.series||d.series.length<2) return;
     var nombre = p.nombre+(p.apellido?" "+p.apellido:"");
@@ -17708,7 +17708,7 @@ function buildEquipoPCV(datos){
 
 // ── EVOLUCION INDIVIDUAL ───────────────────────────────────────────
 function buildIndividual(prueba){
-  var plantelI2 = JDB.length>0 ? JDB : PL;
+  var plantelI2 = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var pidSel = window._indPid || (plantelI2[0]?plantelI2[0].id:"");
   var h = "<div style='display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;'>";
   h += "<label style='font-size:12px;color:var(--text-2);font-weight:600;'>Jugador:</label>";
@@ -22303,7 +22303,7 @@ function _sesInitBlanco(){
   try{ localStorage.removeItem('BFC_SES_FINALIZADA'); }catch(e){} // limpiar marcador local
   // Limpiar marcador Firebase para que no bloquee carga de sesión nueva
   if(window.fbDB){ window.fbDB.ref('bfc/sesion_finalizada_fecha').remove().catch(function(){}); }
-  var plantelBase = JDB.length>0 ? JDB : PL;
+  var plantelBase = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var idsActivos = plantelBase.map(function(p){return p.id;});
   sesData = {
     // ID estable basado en la fecha — garantiza que el mismo día siempre actualiza
@@ -22471,7 +22471,7 @@ function posColor(pos){
 
 function sesGetPlantelActivo(){
   if(!sesData){ sesInit(); }
-  var plantelBase = JDB.length>0 ? JDB : PL;
+  var plantelBase = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var activos = plantelBase.filter(function(p){
     return sesData && sesData.jugadoresActivos && sesData.jugadoresActivos.indexOf(p.id)>=0;
   });
@@ -22481,7 +22481,7 @@ function sesGetPlantelActivo(){
 
 function sesGetQuitados(){
   if(!sesData){ sesInit(); }
-  var plantelBase = JDB.length>0 ? JDB : PL;
+  var plantelBase = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   return plantelBase.filter(function(p){
     return sesData && sesData.jugadoresActivos && sesData.jugadoresActivos.indexOf(p.id)<0;
   });
@@ -22509,7 +22509,7 @@ function sesQuitarJugador(pid){
 
 function sesRestaurarTodos(){
   sesSave();
-  var plantelBase = JDB.length>0 ? JDB : PL;
+  var plantelBase = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   sesData.jugadoresActivos = plantelBase.map(function(p){return p.id;});
   sesData.numJugadores = (sesData.jugadoresActivos.length + sesData.jugadoresExtra.length).toString();
   sesSyncFb();
@@ -22751,7 +22751,7 @@ function sesUsarComoPlantilla(idx){
   // IMPORTANTE: limpiar flag de edición histórica — esta es una sesión nueva
   sesData._editandoHistId = null;
   // Reiniciar jugadores con el plantel actual (no copiar de la sesión anterior)
-  var plantelBase = JDB.length>0 ? JDB : PL;
+  var plantelBase = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   sesData.jugadoresActivos = plantelBase.map(function(p){return p.id;});
   sesData.jugadoresExtra   = [];
   renderSesion();
@@ -22969,7 +22969,7 @@ function renderSesion(){
   // → El ÚNICO que NO aparece es el que el entrenador marcó "No disponible" en Plantilla (override táctico)
   //   o el que se quitó manualmente con el botón ✕
   var hoyStr = TODAY;
-  var plantelBase = JDB.length>0 ? JDB : PL;
+  var plantelBase = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var dispArr = []; var noDispArr = [];
   plantelBase.forEach(function(p){
     var estaActivo = sesData.jugadoresActivos.indexOf(p.id) >= 0;
@@ -24488,7 +24488,7 @@ function sesGuardarNota(inp){
   var pid = inp.getAttribute("data-pid");
   var val = inp.value;
   // Guardar en el jugador de JDB o Extra
-  var plantelBase = JDB.length>0 ? JDB : PL;
+  var plantelBase = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var j = plantelBase.find(function(p){ return p.id===pid; });
   if(j){ j.notaSesion = val; return; }
   // Buscar en extras
@@ -26925,7 +26925,7 @@ function renderNotificaciones(){
   notifLoad();
   var el = document.getElementById('page-notificaciones');
   if(!el) return;
-  var plantel = JDB.length>0?JDB:PL;
+  var plantel = safeArr(JDB).length>0?safeArr(JDB):safeArr(PL);
   var noLeidas = safeArr(NOTIF_DB).filter(function(n){ return !n.leida; }).length;
 
   var h = "<div style='display:flex;height:calc(100vh - 60px);flex-direction:column;background:var(--bg-deep);'>";
@@ -27185,7 +27185,7 @@ function chatEnviar(){
 }
 
 function buildContextoBFC(){
-  var plantel = JDB.length>0?JDB:PL;
+  var plantel = safeArr(JDB).length>0?safeArr(JDB):safeArr(PL);
   var hoy = new Date().toLocaleDateString('es-CO');
 
   // Resumen de datos del sistema
@@ -27264,7 +27264,7 @@ function buildContextoBFC(){
 
 // Respuesta local cuando no hay conexión
 function respuestaLocal(pregunta){
-  var plantel = JDB.length>0?JDB:PL;
+  var plantel = safeArr(JDB).length>0?safeArr(JDB):safeArr(PL);
   var p = pregunta.toLowerCase();
 
   if(p.includes('jugador') || p.includes('plantel')){
@@ -27375,7 +27375,7 @@ function ciColorMono(v){
 function ciRecalcularUA(fecha, silencioso){
   ciLoad();
   if(!fecha) fecha = TODAY;
-  var plantel = JDB.length>0?JDB:PL;
+  var plantel = safeArr(JDB).length>0?safeArr(JDB):safeArr(PL);
 
   // GPS importados de Catapult
   var gpsDB = [];
@@ -27486,7 +27486,7 @@ function ciGuardarSesion(){
   var rival     = (document.getElementById('ci-rival')||{value:''}).value || '';
   var resultado = (document.getElementById('ci-resultado')||{value:''}).value || '';
   var notas     = (document.getElementById('ci-notas')||{value:''}).value;
-  var plantel   = JDB.length>0?JDB:PL;
+  var plantel   = safeArr(JDB).length>0?safeArr(JDB):safeArr(PL);
 
   // Cargar GPS importados de Catapult (fuente de duración por jugador)
   var gpsDB = [];
@@ -27582,7 +27582,7 @@ function renderCargaInterna(){
   ciLoad();
   var el = document.getElementById('page-cargainterna');
   if(!el) return;
-  var plantel = JDB.length>0?JDB:PL;
+  var plantel = safeArr(JDB).length>0?safeArr(JDB):safeArr(PL);
 
   // Migrar tab keys antiguos a los nuevos
   if(window._ciTab==='resumen')    window._ciTab='hoy';
@@ -28033,7 +28033,7 @@ function ciTabTendencia(plantel){
           if(_sesIdH){
             var _tObjH = JSON.parse(localStorage.getItem('BFC_TIEMPOS_'+_sesIdH)||'{}') || {};
             var _gObjH = JSON.parse(localStorage.getItem('BFC_GRUPOS_'+_sesIdH)||'{}') || {};
-            var _planH = JDB.length>0?JDB:PL;
+            var _planH = safeArr(JDB).length>0?safeArr(JDB):safeArr(PL);
             _planH.forEach(function(j){
               var grp = _gObjH[j.id] || 'campo';
               _salaHoy[j.id] = (grp==='no_entrena') ? 0 : (parseInt(_tObjH['gym_'+grp])||0);
