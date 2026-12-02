@@ -1479,14 +1479,17 @@ function fbEscuchar() {
           disponibilidad: typeof renderDisponibilidad==='function'&&renderDisponibilidad
         };
         if (_pgId && _fbRenders[_pgId]) {
-          setTimeout(function(){
+          // Debounce: cancelar render anterior si aún no ejecutó — evita múltiples redraws
+          // cuando Firebase actualiza varios nodos en rápida sucesión (jdb, fotos, disp_db…)
+          clearTimeout(window._fbRenderTimer);
+          window._fbRenderTimer = setTimeout(function(){
             try{
               // Leer la página activa EN EL MOMENTO de ejecutar, no cuando se programó
               var _pgNow = document.querySelector('.page.on');
               var _pgIdNow = _pgNow && _pgNow.id ? _pgNow.id.replace('page-','') : null;
               if(_pgIdNow && _fbRenders[_pgIdNow]) _fbRenders[_pgIdNow]();
             }catch(e){}
-          }, 150);
+          }, 300);
         }
       } catch(e) {}
     }
@@ -2562,7 +2565,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261201.29';
+var BFC_APP_VERSION = '20261201.30';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
