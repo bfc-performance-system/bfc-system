@@ -1546,17 +1546,41 @@ function fbEscucharSubnodos(){
     _fbRenderPaginaActiva();
   }, function(e){ console.warn('[BFC-SYNC] ci_db err:', e.message); });
 
-  // bfc/disp_db — disponibilidad médica (Bug 6 fix: guard de ts para no pisar cambios locales)
+  // bfc/disp_ts — timestamp de disponibilidad médica
+  // Escucha el timestamp en tiempo real. Si Firebase tiene un ts más nuevo que el local,
+  // limpia el guard y acepta la actualización (fix: iPad ignoraba cambios del computador).
+  window.fbDB.ref('bfc/disp_ts').on('value', function(snapTs){
+    var fbTs = parseInt(snapTs.val()||0)||0;
+    if(!fbTs) return;
+    var _localTs = 0; try{ var _lt=localStorage.getItem('BFC_DISP_TS'); if(_lt) _localTs=parseInt(_lt)||0; }catch(e){}
+    if(fbTs > _localTs){
+      // Firebase tiene datos más recientes — limpiar guard local y aplicar
+      try{ localStorage.removeItem('BFC_DISP_TS'); }catch(e){}
+      window.fbDB.ref('bfc/disp_db').once('value', function(snapD){
+        var v = snapD.val();
+        if(!v) return;
+        var arr = Array.isArray(v) ? v : safeArr(v);
+        if(JSON.stringify(arr)===JSON.stringify(DISP_DB)) return;
+        DISP_DB = arr;
+        try{ localStorage.setItem('BFC_DISP', JSON.stringify(DISP_DB)); }catch(e){}
+        try{ localStorage.setItem('BFC_DISP_TS', String(fbTs)); }catch(e){}
+        console.log('[BFC-SYNC] disp_db actualizado en tiempo real (fbTs='+fbTs+' > localTs='+_localTs+')');
+        _fbRenderPaginaActiva();
+      });
+    }
+  }, function(e){ console.warn('[BFC-SYNC] disp_ts err:', e.message); });
+
+  // bfc/disp_db — disponibilidad médica (carga inicial cuando no hay ts local)
   window.fbDB.ref('bfc/disp_db').on('value', function(snap){
     var v = snap.val();
     if(!v) return;
     var arr = Array.isArray(v) ? v : safeArr(v);
     if(JSON.stringify(arr)===JSON.stringify(DISP_DB)) return;
     var _localDispTs = 0; try{ var _ldt2=localStorage.getItem('BFC_DISP_TS'); if(_ldt2) _localDispTs=parseInt(_ldt2)||0; }catch(e2){}
-    if(_localDispTs > 0) return; // ya existe ts local — el payload raíz con ts maneja esto
+    if(_localDispTs > 0) return; // ts listener maneja actualizaciones en tiempo real
     DISP_DB = arr;
     try{ localStorage.setItem('BFC_DISP', JSON.stringify(DISP_DB)); }catch(e){}
-    console.log('[BFC-SYNC] disp_db actualizado (carga inicial)');
+    console.log('[BFC-SYNC] disp_db actualizado (carga inicial sin ts)');
     _fbRenderPaginaActiva();
   }, function(e){ console.warn('[BFC-SYNC] disp_db err:', e.message); });
 
@@ -2499,7 +2523,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261202.43';
+var BFC_APP_VERSION = '20261202.44';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -25006,6 +25030,15 @@ function guardarEnHistorial(){
   var _numDOM = document.getElementById('ses-num');
   if(_numDOM && _numDOM.value && _numDOM.value.trim() !== ''){
     sesData.sesionNum = _numDOM.value.trim();
+  }
+
+  // v43: No guardar sesiones en blanco (sin número de sesión Y sin tareas)
+  // Evita que guardados automáticos creen entradas huérfanas "S.—" en el historial
+  var _tieneTareas = safeArr(sesData.tareas).length > 0;
+  var _tieneNum = !!(sesData.sesionNum && String(sesData.sesionNum).trim() !== '');
+  if(!_tieneNum && !_tieneTareas && !sesData._editandoHistId){
+    console.log('[BFC-HIST] guardarEnHistorial: sesión sin número ni tareas — omitida para evitar entrada huérfana');
+    return;
   }
 
   // Notificación automática
