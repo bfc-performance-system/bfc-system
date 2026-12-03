@@ -1208,10 +1208,10 @@ function fbEscuchar() {
   // en fbEscucharSubnodos() (Fase 1 original + Fase 2 v37).
   // El badge de sync y la subida de fotos locales se manejan abajo directamente.
 
-  // Badge inicial: conectando
+  // Badge inicial: conectando (v39 fix: guard FB_ONLINE para no pisar 🔴 Sin conexión cuando offline)
   setTimeout(function(){
     var badge = document.getElementById('fb-sync-badge');
-    if(badge){ badge.textContent = '🟢 Sync'; badge.style.color='#34d399'; }
+    if(badge && FB_ONLINE !== false){ badge.textContent = '🟢 Sync'; badge.style.color='#34d399'; }
   }, 2000);
 
   // Subir fotos locales comprimidas a Firebase para que todos los dispositivos las vean
@@ -2499,7 +2499,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261202.39';
+var BFC_APP_VERSION = '20261202.40';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -2619,6 +2619,7 @@ function cargar() {
   if (JDB.length > 0 && JDB.length < 1) { JDB = []; try{ localStorage.removeItem("bfc_jdb"); }catch(e){} }
   try { SDB = JSON.parse(localStorage.getItem("bfc_sdb") || "[]"); if(!Array.isArray(SDB)) SDB=[]; } catch(e) { SDB = []; }
   try { LESIONES_DB = safeArr(JSON.parse(localStorage.getItem("bfc_lesiones") || "[]")); } catch(e) { LESIONES_DB=[]; }
+  try { BIEN_EXTRA = safeArr(JSON.parse(localStorage.getItem("bfc_bien_extra") || "[]")); } catch(e) { BIEN_EXTRA=[]; } // v39 fix: restore en arranque frío sin Firebase
 
   if (!PL) PL = [
     {id:"p1",nombre:"Carlos Amaya",pos:"Delantero",num:9,foto:null,cmjBase:42,perfil:{distancia:9800,hsr:950}},
