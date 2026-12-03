@@ -2574,7 +2574,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261203.47';
+var BFC_APP_VERSION = '20261203.48';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -14746,7 +14746,7 @@ function renderGPSPartido(){
       var pos = jug ? (jug.pos||jug.posicion||'—') : '—';
       var rowbg = ri%2===0 ? '#fff' : '#fafafa';
       h += "<tr style='background:"+rowbg+";border-bottom:1px solid #f3f4f6;'>";
-      h += "<td style='padding:7px 10px;font-size:11px;font-weight:700;color:#1a1a1a;'>"+nombre+"</td>";
+      h += "<td style='padding:7px 10px;font-size:11px;font-weight:700;color:var(--text-1);'>"+nombre+"</td>";
       h += "<td style='padding:7px 6px;text-align:center;font-size:9px;color:var(--text-2);font-weight:600;'>"+abrevPos(pos)+"</td>";
       PERF_VARS.forEach(function(v){
         var val = parseFloat(c[v.k])||0;
@@ -30063,7 +30063,7 @@ function dispModalEdicion(){
 
   return "<div id='disp-modal' style='display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.6);z-index:9999;align-items:center;justify-content:center;'>"
     + "<div style='background:var(--bg-card);border-radius:var(--r-lg);padding:24px;width:480px;max-width:95vw;max-height:92vh;overflow-y:auto;'>"
-    + "<div style='font-size:14px;font-weight:800;color:#1a1a1a;margin-bottom:4px;' id='disp-modal-nombre'>Estado del jugador</div>"
+    + "<div style='font-size:14px;font-weight:800;color:var(--text-1);margin-bottom:4px;' id='disp-modal-nombre'>Estado del jugador</div>"
     + "<div style='font-size:10px;color:#94a3b8;margin-bottom:16px;'>Estados operativos — Rehabilitación y Baja se gestionan desde Novedades / Lesiones</div>"
     + "<input type='hidden' id='disp-modal-jid'><input type='hidden' id='disp-modal-fecha'>"
     + novRef
@@ -32761,7 +32761,7 @@ function ipTabEditor(plantelAll){
       var r = ri; // capture
       out += "<tr style='background:"+rowbg+";border-bottom:1px solid #f3f4f6;'>";
       out += "<td style='padding:6px 8px;font-size:12px;font-weight:800;color:"+color+";'>"+dorsal+"</td>";
-      out += "<td style='padding:6px 8px;font-size:11px;font-weight:700;color:#1a1a1a;min-width:110px;'>"+nombre+"</td>";
+      out += "<td style='padding:6px 8px;font-size:11px;font-weight:700;color:var(--text-1);min-width:110px;'>"+nombre+"</td>";
       if(tipo==='titular'){
         out += "<td style='padding:4px 6px;'><input type='number' min='0' max='120' value='"+(jug.minutos!==undefined?jug.minutos:'')+"' oninput='window._ipActual.titulares["+r+"].minutos=+this.value' style='width:55px;padding:4px;border:1px solid #d1d5db;border-radius:5px;font-size:12px;font-weight:700;text-align:center;'></td>";
         out += "<td style='padding:4px 6px;text-align:center;'><input type='checkbox' "+(jug.jug1T!==false?'checked':'')+" onchange='window._ipActual.titulares["+r+"].jug1T=this.checked' style='width:14px;height:14px;'></td>";
