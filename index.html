@@ -2574,7 +2574,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261203.48';
+var BFC_APP_VERSION = '20261203.50';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -3426,7 +3426,7 @@ function plantillaEstado(j){
   var dispKey = (dispEst && dispEst.estado) ? dispEst.estado : 'disponible';
 
   // 2. Estados clínicos que bloquean completamente — el técnico no puede cambiar
-  if(dispKey==='rehabilitacion'||dispKey==='baja'||dispKey==='readaptacion'){
+  if(dispKey==='rehabilitacion'||dispKey==='baja'||dispKey==='readaptacion'||dispKey==='lesionado'){
     return 'lesion';   // 🏥 morado — gestionado por área médica
   }
   if(dispKey==='recuperacion'){
@@ -29674,7 +29674,8 @@ function dispGetInfo(key){
     recuperacion:  {color:'#f97316',bg:'rgba(249,115,22,.12)',icon:'🟠'},
     rehabilitacion:{color:'#7c3aed',bg:'rgba(124,58,237,.12)',icon:'🏥'},
     readaptacion:  {color:'#0891b2',bg:'rgba(8,145,178,.12)', icon:'🔁'},
-    baja:          {color:'#ef4444',bg:'rgba(239,68,68,.12)', icon:'🔴'}
+    baja:          {color:'#ef4444',bg:'rgba(239,68,68,.12)', icon:'🔴'},
+    lesionado:     {color:'#ef4444',bg:'rgba(239,68,68,.12)', icon:'🔴'}
   };
   return map[key] || {color:'#6b7280',bg:'rgba(107,114,128,.1)',icon:'⬜'};
 }
@@ -31664,37 +31665,37 @@ function dispTabAreaMedica(plantel, hoy){
   h += "</div>"; // grid 1fr 1fr
 
   // Tabla historial completo del período
-  h += "<div style='background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:14px;'>";
-  h += "<div style='font-size:10px;font-weight:800;color:#374151;text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px;'>Historial de expedientes — período seleccionado</div>";
+  h += "<div style='background:var(--bg-card);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:14px;'>";
+  h += "<div style='font-size:10px;font-weight:800;color:var(--text-2);text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px;'>Historial de expedientes — período seleccionado</div>";
   if(!expPeriodo.length){
-    h += "<div style='text-align:center;color:#9ca3af;font-size:11px;padding:12px;'>Sin expedientes en este período</div>";
+    h += "<div style='text-align:center;color:var(--text-2);font-size:11px;padding:12px;'>Sin expedientes en este período</div>";
   } else {
     var expOrden = expPeriodo.slice().sort(function(a,b){ return (b.fechaApertura||'')>(a.fechaApertura||'')?1:-1; });
     h += "<div style='overflow-x:auto;'><table style='width:100%;border-collapse:collapse;min-width:600px;font-size:11px;'>";
-    h += "<tr style='background:#f9fafb;'>"
-      +"<th style='padding:7px 10px;text-align:left;font-size:9px;color:#6b7280;text-transform:uppercase;font-weight:700;'>Jugador</th>"
-      +"<th style='padding:7px 10px;text-align:left;font-size:9px;color:#6b7280;text-transform:uppercase;font-weight:700;'>Estado inicial</th>"
-      +"<th style='padding:7px 10px;text-align:center;font-size:9px;color:#6b7280;text-transform:uppercase;font-weight:700;'>Apertura</th>"
-      +"<th style='padding:7px 10px;text-align:center;font-size:9px;color:#6b7280;text-transform:uppercase;font-weight:700;'>Alta / Días</th>"
-      +"<th style='padding:7px 10px;text-align:center;font-size:9px;color:#6b7280;text-transform:uppercase;font-weight:700;'>Estado</th>"
+    h += "<tr style='background:rgba(255,255,255,.04);'>"
+      +"<th style='padding:7px 10px;text-align:left;font-size:9px;color:var(--text-2);text-transform:uppercase;font-weight:700;'>Jugador</th>"
+      +"<th style='padding:7px 10px;text-align:left;font-size:9px;color:var(--text-2);text-transform:uppercase;font-weight:700;'>Estado inicial</th>"
+      +"<th style='padding:7px 10px;text-align:center;font-size:9px;color:var(--text-2);text-transform:uppercase;font-weight:700;'>Apertura</th>"
+      +"<th style='padding:7px 10px;text-align:center;font-size:9px;color:var(--text-2);text-transform:uppercase;font-weight:700;'>Alta / Días</th>"
+      +"<th style='padding:7px 10px;text-align:center;font-size:9px;color:var(--text-2);text-transform:uppercase;font-weight:700;'>Estado</th>"
       +"<th style='padding:7px 6px;text-align:center;'></th>"
       +"</tr>";
     expOrden.forEach(function(e, i){
-      var col2 = _EXP_COLORES[e.faseActual]||{bg:'#f3f4f6',border:'#d1d5db',text:'#374151',icon:'📋'};
+      var col2 = _EXP_COLORES[e.faseActual]||{bg:'rgba(255,255,255,.06)',border:'rgba(255,255,255,.12)',text:'var(--text-2)',icon:'📋'};
       var diasE = e.activo
         ? Math.floor((new Date(hoy)-new Date(e.fechaApertura))/86400000)
         : Math.floor((new Date(e.fechaCierre)-new Date(e.fechaApertura))/86400000);
       var estadoLbl = e.activo
-        ? "<span style='background:#fee2e2;color:#991b1b;font-size:9px;font-weight:700;padding:2px 7px;border-radius:10px;'>En curso</span>"
-        : "<span style='background:#d1fae5;color:#065f46;font-size:9px;font-weight:700;padding:2px 7px;border-radius:10px;'>Alta</span>";
-      var altaLbl = e.activo ? ("<span style='color:#dc2626;font-weight:700;'>"+diasE+"d</span>") : ((e.fechaCierre||'')+"<br><span style='color:#6b7280;'>"+diasE+"d</span>");
-      h += "<tr style='border-bottom:1px solid #f1f5f9;background:"+(i%2?'#fafafa':'#fff')+"'>";
-      h += "<td style='padding:7px 10px;font-weight:700;color:#1a1a1a;'>"+col2.icon+" "+escHtml(e.nombreJugador)+"</td>";
+        ? "<span style='background:rgba(220,38,38,.18);color:#fca5a5;font-size:9px;font-weight:700;padding:2px 7px;border-radius:10px;'>En curso</span>"
+        : "<span style='background:rgba(16,185,129,.15);color:#6ee7b7;font-size:9px;font-weight:700;padding:2px 7px;border-radius:10px;'>Alta</span>";
+      var altaLbl = e.activo ? ("<span style='color:#fca5a5;font-weight:700;'>"+diasE+"d</span>") : ((e.fechaCierre||'')+"<br><span style='color:var(--text-2);'>"+diasE+"d</span>");
+      h += "<tr style='border-bottom:1px solid rgba(255,255,255,.06);background:"+(i%2?'rgba(255,255,255,.03)':'transparent')+"'>";
+      h += "<td style='padding:7px 10px;font-weight:700;color:var(--text-1);'>"+col2.icon+" "+escHtml(e.nombreJugador)+"</td>";
       h += "<td style='padding:7px 10px;color:"+col2.text+";font-weight:600;'>"+escHtml(e.estadoInicial||'—')+"</td>";
-      h += "<td style='padding:7px 10px;text-align:center;color:#374151;'>"+e.fechaApertura+"</td>";
+      h += "<td style='padding:7px 10px;text-align:center;color:var(--text-1);'>"+e.fechaApertura+"</td>";
       h += "<td style='padding:7px 10px;text-align:center;'>"+altaLbl+"</td>";
       h += "<td style='padding:7px 10px;text-align:center;'>"+estadoLbl+"</td>";
-      h += "<td style='padding:7px 6px;text-align:center;'><button onclick='expVerExpediente(\""+e.id+"\")' style='background:#f3f4f6;border:none;border-radius:6px;padding:3px 8px;font-size:10px;cursor:pointer;color:#374151;'>📋</button></td>";
+      h += "<td style='padding:7px 6px;text-align:center;'><button onclick='expVerExpediente(\"'+e.id+'\")\' style=\'background:rgba(255,255,255,.08);border:none;border-radius:6px;padding:3px 8px;font-size:10px;cursor:pointer;color:var(--text-1);'>📋</button></td>";
       h += "</tr>";
     });
     h += "</table></div>";
