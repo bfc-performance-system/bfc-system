@@ -894,12 +894,16 @@ function fbEscucharHistorial() {
     });
     // ✅ MERGE ADITIVO: partir de lo que ya tenemos localmente y solo AÑADIR/ACTUALIZAR
     // las sesiones remotas. Nunca eliminamos una sesión local porque Firebase no la tenga.
+    // La lista negra (_histEliminados) impide que sesiones eliminadas vuelvan a aparecer.
+    var _eliminados = window._histEliminados || {};
     var mergedMap = {};
     // 1. Cargar primero las sesiones locales (tienen prioridad en imágenes)
-    safeArr(HISTORIAL_DB).forEach(function(s){ if(s && s.id) mergedMap[s.id] = s; });
+    safeArr(HISTORIAL_DB).forEach(function(s){ if(s && s.id && !_eliminados[s.id]) mergedMap[s.id] = s; });
     // 2. Añadir/actualizar con las remotas (preservando imágenes locales)
     remoto.forEach(function(sRemota){
       if(!sRemota || !sRemota.id) return;
+      // Nunca restaurar sesiones que fueron eliminadas intencionalmente
+      if(_eliminados[sRemota.id]) return;
       var sLocal = mergedMap[sRemota.id];
       if(!sLocal){
         // Sesión nueva de Firebase — añadir directamente
@@ -1509,6 +1513,22 @@ function fbEscucharSubnodos(){
     console.log('[BFC-SYNC] evs actualizado:', EVS.length);
     _fbRenderPaginaActiva();
   }, function(e){ console.warn('[BFC-SYNC] evs err:', e.message); });
+
+  // bfc/historial_eliminados — lista negra de sesiones eliminadas permanentemente
+  // Todos los dispositivos la cargan al arrancar para que el merge nunca restaure sesiones eliminadas
+  window.fbDB.ref('bfc/historial_eliminados').on('value', function(snap){
+    var v = snap.val();
+    if(!v || typeof v !== 'object') return;
+    if(!window._histEliminados) window._histEliminados = {};
+    Object.keys(v).forEach(function(id){ window._histEliminados[id] = true; });
+    // Aplicar lista negra sobre HISTORIAL_DB actual — eliminar sesiones que ya no deben existir
+    var antes = HISTORIAL_DB.length;
+    HISTORIAL_DB = safeArr(HISTORIAL_DB).filter(function(s){ return !window._histEliminados[s.id]; });
+    if(HISTORIAL_DB.length < antes){
+      console.log('[BFC-SYNC] Lista negra aplicada: '+(antes-HISTORIAL_DB.length)+' sesión(es) eliminada(s) de memoria');
+      _fbRenderPaginaActiva();
+    }
+  }, function(e){ console.warn('[BFC-SYNC] historial_eliminados err:', e.message); });
 
   // bfc/expedientes_db — expedientes médicos
   window.fbDB.ref('bfc/expedientes_db').on('value', function(snap){
@@ -2523,7 +2543,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261202.44';
+var BFC_APP_VERSION = '20261202.45';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -25323,20 +25343,26 @@ function histEliminar(id){
 function _histEliminarOk(id){
   HISTORIAL_DB = HISTORIAL_DB.filter(function(s){ return s.id!==id; });
   _histFirebaseConteo = HISTORIAL_DB.length; // eliminación intencional — ajustar conteo para que histSave() no bloquee
+  // Registrar en lista negra local para que el merge no la restaure en esta sesión
+  if(!window._histEliminados) window._histEliminados = {};
+  window._histEliminados[id] = true;
   renderHistorial();
-  // ⚠️ ORDEN CRÍTICO: primero eliminar de Firebase, luego histSave()
-  // Si histSave() corre primero, su .update() reactiva el listener que restaura la sesión
+  // ⚠️ ORDEN CRÍTICO: primero marcar en lista negra de Firebase, luego eliminar, luego histSave()
   if(window.fbDB && _histFirebaseLoaded){
-    Promise.all([
-      window.fbDB.ref('bfc/historial/'+id).remove(),
-      window.fbDB.ref('bfc/fotos_sesion/'+id).remove(),
-      window.fbDB.ref('bfc/ses_hist/'+id).remove()
-    ]).then(function(){
-      console.log('[BFC] Sesión eliminada de Firebase definitivamente:', id);
-      histSave(); // guardar DESPUÉS de que Firebase confirmó la eliminación
+    // 1. Marcar en lista negra permanente — todos los dispositivos la respetan
+    window.fbDB.ref('bfc/historial_eliminados/'+id).set(Date.now()).then(function(){
+      // 2. Eliminar los datos de la sesión
+      return Promise.all([
+        window.fbDB.ref('bfc/historial/'+id).remove(),
+        window.fbDB.ref('bfc/fotos_sesion/'+id).remove(),
+        window.fbDB.ref('bfc/ses_hist/'+id).remove()
+      ]);
+    }).then(function(){
+      console.log('[BFC] Sesión eliminada de Firebase definitivamente (lista negra + datos):', id);
+      histSave();
     }).catch(function(e){
       console.warn('[BFC] Error al eliminar sesión de Firebase:', e.message);
-      histSave(); // guardar de todas formas aunque falle algún remove
+      histSave();
     });
   } else {
     histSave();
