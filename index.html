@@ -910,21 +910,32 @@ function fbEscucharHistorial() {
         mergedMap[sRemota.id] = sRemota;
         return;
       }
-      // Sesión existente — merge preservando imágenes locales
-      var tareasConImg = (sRemota.tareas||[]).map(function(tR, i){
-        var tL = sLocal.tareas && sLocal.tareas[i];
-        // Si el remoto no tiene img, preservar la local (img base64 no se sube a Firebase)
-        if(tL && tL.img && !tR.img){
-          var imgLocal = typeof tL.img === 'string' ? tL.img : (tL.img && tL.img.img ? tL.img.img : null);
-          if(imgLocal) return Object.assign({}, tR, { img: imgLocal, _imgReal: tL._imgReal || false });
+      // Sesión existente — comparar timestamps para determinar cuál versión es más reciente
+      var tsLocal  = parseInt(sLocal._ts  || sLocal._localTs  || 0) || 0;
+      var tsRemoto = parseInt(sRemota._ts || sRemota._localTs || 0) || 0;
+      // Si la versión local es más nueva que Firebase, conservar local pero añadir imágenes de Firebase
+      var base = (tsLocal > tsRemoto) ? sLocal : sRemota;
+      var otro = (tsLocal > tsRemoto) ? sRemota : sLocal;
+      // Merge de tareas: conservar imágenes del caché local y texto de la versión más reciente
+      var tareasBase = safeArr(base.tareas);
+      var tareasOtro = safeArr(otro.tareas);
+      var tareasConImg = tareasBase.map(function(tB, i){
+        var tO = tareasOtro[i];
+        // Preservar imagen local si la base no la tiene (base64 no siempre llega de Firebase)
+        if(tO && tO.img && !tB.img){
+          var imgOtro = typeof tO.img === 'string' ? tO.img : (tO.img && tO.img.img ? tO.img.img : null);
+          if(imgOtro) return Object.assign({}, tB, { img: imgOtro, _imgReal: tO._imgReal || false });
         }
-        if(tR.img && typeof tR.img !== 'string'){
-          var imgRemStr = tR.img && tR.img.img ? tR.img.img : null;
-          return Object.assign({}, tR, { img: imgRemStr });
+        if(tB.img && typeof tB.img !== 'string'){
+          var imgBaseStr = tB.img && tB.img.img ? tB.img.img : null;
+          return Object.assign({}, tB, { img: imgBaseStr });
         }
-        return tR;
+        return tB;
       });
-      mergedMap[sRemota.id] = Object.assign({}, sRemota, { tareas: tareasConImg });
+      if(tsLocal > tsRemoto){
+        console.log('[BFC-HIST] Merge: local más reciente ('+tsLocal+' > '+tsRemoto+') para', sRemota.id, '— conservando contenido local');
+      }
+      mergedMap[sRemota.id] = Object.assign({}, base, { tareas: tareasConImg });
     });
     HISTORIAL_DB = Object.values(mergedMap).sort(function(a,b){ return (b.id||'').localeCompare(a.id||''); });
     // Actualizar conteo — ahora el total consolidado es el nuevo mínimo que histSave() debe respetar
@@ -2543,7 +2554,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261202.45';
+var BFC_APP_VERSION = '20261203.46';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -25165,7 +25176,8 @@ function guardarEnHistorial(){
       notas: ''
     },
     guardadoEn: new Date().toLocaleString('es-CO'),
-    ultimaEdicion: new Date().toLocaleString('es-CO')
+    ultimaEdicion: new Date().toLocaleString('es-CO'),
+    _ts: Date.now()
   };
   if(existe >= 0){
     snapshot.id = HISTORIAL_DB[existe].id;
