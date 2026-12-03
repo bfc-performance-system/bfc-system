@@ -2499,7 +2499,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261202.42';
+var BFC_APP_VERSION = '20261202.43';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -30358,12 +30358,26 @@ function dispTabNovedades(plantel, hoy){
         h += "<div style='height:3px;background:rgba(255,255,255,.07);border-radius:99px;overflow:hidden;'>";
         h += "<div style='height:100%;width:"+_fasePct+"%;background:"+faseCurCol+";border-radius:99px;transition:width .4s;'></div>";
         h += "</div>";
-        h += "<div style='display:flex;justify-content:space-between;margin-top:5px;'>";
+        h += "<div style='display:flex;justify-content:space-between;margin-top:6px;'>";
         ['baja','rehabilitacion','readaptacion'].forEach(function(f){
           var _fIdx = _FASES_ORD.indexOf(f);
           var _curIdx = _FASES_ORD.indexOf(faseCur);
-          var _done = _fIdx <= _curIdx;
-          h += "<span style='font-size:8px;font-weight:700;color:"+(_done?_FASES_COL[f]:'var(--text-2)')+";opacity:"+(_done?1:.5)+";'>"+_FASES_ICO[f]+" "+_FASES_LBL[f]+"</span>";
+          var _esActual = _fIdx === _curIdx;
+          var _completada = _fIdx < _curIdx;
+          var _pendiente = _fIdx > _curIdx;
+          var _fCol = _FASES_COL[f];
+          h += "<div style='display:flex;align-items:center;gap:3px;'>";
+          if(_completada){
+            h += "<span style='width:6px;height:6px;border-radius:50%;background:"+_fCol+";opacity:.5;display:inline-block;'></span>";
+            h += "<span style='font-size:8px;font-weight:600;color:"+_fCol+";opacity:.5;'>"+_FASES_LBL[f]+"</span>";
+          } else if(_esActual){
+            h += "<span style='width:8px;height:8px;border-radius:50%;background:"+_fCol+";display:inline-block;box-shadow:0 0 6px "+_fCol+"99;'></span>";
+            h += "<span style='font-size:8px;font-weight:800;color:"+_fCol+";'>"+_FASES_LBL[f]+"</span>";
+          } else {
+            h += "<span style='width:6px;height:6px;border-radius:50%;border:1px solid var(--text-3);display:inline-block;'></span>";
+            h += "<span style='font-size:8px;font-weight:600;color:var(--text-3);'>"+_FASES_LBL[f]+"</span>";
+          }
+          h += "</div>";
         });
         h += "</div></div>";
       }
@@ -30373,11 +30387,13 @@ function dispTabNovedades(plantel, hoy){
         h += "<span style='font-size:9px;color:var(--text-2);text-transform:uppercase;letter-spacing:.05em;font-weight:700;flex-shrink:0;'>Avanzar fase:</span>";
         if(faseNext){
           var nextLbl = _FASES_LBL[faseNext]||faseNext;
-          var nextIco = _FASES_ICO[faseNext]||'→';
           var nextCol = _FASES_COL[faseNext]||'#6366f1';
-          h += "<button onclick='novAvanzarFase(\""+nid+"\",\""+faseNext+"\")' style='display:inline-flex;align-items:center;gap:5px;background:"+nextCol+"18;color:"+nextCol+";border:1px solid "+nextCol+"44;border-radius:7px;padding:5px 14px;cursor:pointer;font-size:10px;font-weight:800;letter-spacing:.02em;'>"+nextIco+" "+nextLbl+"</button>";
+          h += "<button onclick='novAvanzarFase(\""+nid+"\",\""+faseNext+"\")' style='display:inline-flex;align-items:center;gap:5px;background:"+nextCol+"18;color:"+nextCol+";border:1px solid "+nextCol+"44;border-radius:7px;padding:5px 14px;cursor:pointer;font-size:10px;font-weight:800;letter-spacing:.02em;'>→ "+nextLbl+"</button>";
         }
-        h += "<button onclick='novAltaMedica(\""+nid+"\")' style='display:inline-flex;align-items:center;gap:5px;background:rgba(16,185,129,.1);color:#10b981;border:1px solid rgba(16,185,129,.3);border-radius:7px;padding:5px 14px;cursor:pointer;font-size:10px;font-weight:800;letter-spacing:.02em;'>✅ Alta médica</button>";
+        // Alta médica solo cuando ya está en Readaptación (última fase del proceso)
+        if(faseCur==='readaptacion'){
+          h += "<button onclick='novAltaMedica(\""+nid+"\")' style='display:inline-flex;align-items:center;gap:5px;background:rgba(16,185,129,.1);color:#10b981;border:1px solid rgba(16,185,129,.3);border-radius:7px;padding:5px 14px;cursor:pointer;font-size:10px;font-weight:800;letter-spacing:.02em;'>✅ Alta médica</button>";
+        }
         h += "</div>";
       }
       // ── Escalar a lesión (sobrecarga/duda) ──────────────────────
@@ -31095,9 +31111,9 @@ function dispExportarResumen(){
 // ══════════════════════════════════════════════════════════════════
 
 var _EXP_COLORES = {
-  baja:          {bg:'#fee2e2', border:'#fca5a5', text:'#991b1b', icon:'🔴'},
-  rehabilitacion:{bg:'#ede9fe', border:'#c4b5fd', text:'#5b21b6', icon:'🏥'},
-  readaptacion:  {bg:'#cffafe', border:'#67e8f9', text:'#0e7490', icon:'🔁'}
+  baja:          {bg:'var(--bg-card)', border:'#ef4444', text:'var(--text-1)', icon:''},
+  rehabilitacion:{bg:'var(--bg-card)', border:'#6366f1', text:'var(--text-1)', icon:''},
+  readaptacion:  {bg:'var(--bg-card)', border:'#06b6d4', text:'var(--text-1)', icon:''}
 };
 var _EXP_TIPO_SESION = [
   {k:'evaluacion',    l:'Evaluación'},
@@ -31242,10 +31258,10 @@ function dispTabAreaMedica(plantel, hoy){
     {v:cerrados.length,           l:'Cerrados',         c:'#374151', i:'✅'},
   ];
   stats.forEach(function(s){
-    h += "<div style='background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:12px;text-align:center;'>"
+    h += "<div style='background:var(--bg-elevated);border:1px solid var(--border);border-radius:10px;padding:12px;text-align:center;'>"
       +"<div style='font-size:20px;'>"+s.i+"</div>"
       +"<div style='font-size:22px;font-weight:800;color:"+s.c+";'>"+s.v+"</div>"
-      +"<div style='font-size:9px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:.05em;'>"+s.l+"</div>"
+      +"<div style='font-size:9px;font-weight:600;color:var(--text-2);text-transform:uppercase;letter-spacing:.05em;'>"+s.l+"</div>"
       +"</div>";
   });
   h += "</div>";
@@ -31286,53 +31302,100 @@ function dispTabAreaMedica(plantel, hoy){
       var dorsalExp = exp.dorsal||(jugExp?(jugExp.dorsal||jugExp.number||''):'');
       var nomExp = exp.nombreJugador||(jugExp?((jugExp.nombre||jugExp.name||'')+' '+(jugExp.apellido||jugExp.lastname||'')).trim():exp.jugadorId);
       var faseLabel = {baja:'Baja médica',rehabilitacion:'Rehabilitación',readaptacion:'Readaptación'}[exp.faseActual]||exp.faseActual;
-      h += "<div style='background:"+col.bg+";border:2px solid "+col.border+";border-radius:14px;padding:16px 18px;margin-bottom:12px;'>";
-      h += "<div style='display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;'>";
-      h += "<div style='flex:1;min-width:0;'>";
-      // Fila 1: nombre + dorsal + posición
-      h += "<div style='display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;'>";
-      h += "<span style='font-weight:900;font-size:15px;color:"+col.text+";'>"+col.icon+" "+escHtml(nomExp)+"</span>";
-      if(dorsalExp) h += "<span style='background:"+col.text+";color:"+col.bg+";font-size:11px;font-weight:800;border-radius:6px;padding:1px 7px;'>#"+escHtml(String(dorsalExp))+"</span>";
-      if(posExp) h += "<span style='font-size:10px;color:"+col.text+";opacity:.75;font-weight:600;text-transform:uppercase;letter-spacing:.04em;'>"+escHtml(posExp)+"</span>";
-      h += "<span style='margin-left:auto;font-size:10px;font-weight:800;background:"+col.border+";color:"+col.text+";border-radius:20px;padding:2px 10px;white-space:nowrap;'>"+faseLabel+"</span>";
-      h += "</div>";
-      // Fila 2: apertura + días
-      h += "<div style='font-size:11px;color:"+col.text+";opacity:.8;margin-bottom:4px;'>📅 Ingreso: <strong>"+exp.fechaApertura+"</strong> &nbsp;·&nbsp; <strong>"+diasAp+"</strong> día"+(diasAp===1?'':'s')+" en seguimiento</div>";
-      // Fila 3: diagnóstico / notas — siempre muestra algo (diagnóstico o estado como fallback)
-      var diagText = exp.diagnosticoInicial || '';
-      var diagMostrar = diagText ? diagText : (exp.estadoInicial ? ('Estado: '+({baja:'Baja médica',rehabilitacion:'Rehabilitación',readaptacion:'Readaptación'}[exp.estadoInicial]||exp.estadoInicial)) : '');
-      if(diagMostrar) h+="<div style='font-size:11px;color:"+col.text+";opacity:.9;margin-bottom:4px;background:rgba(0,0,0,.06);border-radius:8px;padding:5px 9px;'>📝 "+escHtml(diagMostrar.substring(0,120))+(diagMostrar.length>120?'…':'')+"</div>";
-      // Fila 4: retorno estimado
-      if(retLbl) h+="<div style='font-size:11px;font-weight:700;color:"+(retAlert?'#b45309':col.text)+";margin-bottom:4px;'>"+(retAlert?'⚠️':'📅')+' '+retLbl+"</div>";
-      // Fila 5: responsable + última sesión
-      h += "<div style='display:flex;gap:14px;flex-wrap:wrap;margin-top:2px;'>";
-      if(exp.responsableApertura) h+="<span style='font-size:10px;color:"+col.text+";opacity:.7;'>👤 "+escHtml(exp.responsableApertura)+"</span>";
-      if(ultEnt) h+="<span style='font-size:10px;color:"+col.text+";opacity:.7;'>🕐 Última sesión: "+ultEnt.fecha+" · "+escHtml(ultEnt.profesional)+"</span>";
-      else h+="<span style='font-size:10px;color:"+col.text+";opacity:.6;font-style:italic;'>Sin sesiones registradas en bitácora</span>";
-      h += "</div>";
-      h += "</div>";
-      // Botones fase — disponibles siempre (no requieren login médico para cambiar fase)
-      var _FASES_EXP = ['baja','rehabilitacion','readaptacion'];
-      var _FASES_LBL_EXP = {baja:'Baja',rehabilitacion:'Rehabilitación',readaptacion:'Readaptación'};
-      var faseIdxExp = _FASES_EXP.indexOf(exp.faseActual);
-      var faseNextExp = faseIdxExp >= 0 && faseIdxExp < _FASES_EXP.length-1 ? _FASES_EXP[faseIdxExp+1] : null;
-      var _FASES_COL_EXP = {baja:'#ef4444',rehabilitacion:'#7c3aed',readaptacion:'#0891b2'};
-      // Buscar la novedad vinculada a este expediente para poder avanzar su fase
+      // ── Tarjeta unificada con Novedades: fondo oscuro + borde izquierdo de fase ──
+      var _fasesOrdExp = ['baja','rehabilitacion','readaptacion'];
+      var _fasesLblExp = {baja:'Baja médica',rehabilitacion:'Rehabilitación',readaptacion:'Readaptación'};
+      var _fasesColExp = {baja:'#ef4444',rehabilitacion:'#6366f1',readaptacion:'#06b6d4'};
+      var faseColExp   = _fasesColExp[exp.faseActual]||'#6366f1';
+      var faseIdxExp   = _fasesOrdExp.indexOf(exp.faseActual);
+      var faseNextExp  = faseIdxExp >= 0 && faseIdxExp < _fasesOrdExp.length-1 ? _fasesOrdExp[faseIdxExp+1] : null;
       var novVinculada = safeArr(NOVEDADES_DB).find(function(nv){ return nv.jugadorId===exp.jugadorId && nv.activa!==false && nv.estado!=='alta'; });
-      h += "<div style='display:flex;flex-direction:column;gap:6px;min-width:130px;align-items:stretch;'>";
-      h += "<button onclick='expVerExpediente(\""+exp.id+"\")' style='background:"+col.text+";color:#fff;border:none;border-radius:9px;padding:8px 12px;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;'>📋 Ver expediente</button>";
-      if(novVinculada && faseNextExp){
-        var nextColExp = _FASES_COL_EXP[faseNextExp]||'#64748b';
-        var nextLblExp = _FASES_LBL_EXP[faseNextExp]||faseNextExp;
-        h += "<button onclick='novAvanzarFase(\""+String(novVinculada.id)+"\",\""+faseNextExp+"\")' style='background:"+nextColExp+"18;color:"+nextColExp+";border:1px solid "+nextColExp+"44;border-radius:9px;padding:8px 12px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;'>→ "+nextLblExp+"</button>"; // v41 fix
+
+      h += "<div style='background:var(--bg-card);border:1px solid var(--border-b);border-left:3px solid "+faseColExp+";border-radius:var(--r-md);overflow:hidden;margin-bottom:10px;'>";
+      // ── Cabecera ───────────────────────────────────────────────────
+      h += "<div style='display:flex;align-items:center;justify-content:space-between;padding:12px 16px 10px;'>";
+      h += "<div style='flex:1;min-width:0;'>";
+      h += "<div style='display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px;'>";
+      h += "<span style='font-size:13px;font-weight:800;color:var(--text-1);'>"+escHtml(nomExp)+"</span>";
+      if(dorsalExp) h += "<span style='background:var(--bg-elevated);color:var(--text-2);font-size:10px;font-weight:800;border-radius:5px;padding:1px 6px;border:1px solid var(--border);'>#"+escHtml(String(dorsalExp))+"</span>";
+      if(posExp)    h += "<span style='background:rgba(255,255,255,.04);color:var(--text-2);font-size:9px;font-weight:600;padding:2px 7px;border-radius:5px;border:1px solid var(--border);letter-spacing:.03em;'>"+escHtml(posExp)+"</span>";
+      // Indicador de fase: punto de color + texto (mismo patrón que Novedades)
+      h += "<span style='display:inline-flex;align-items:center;gap:4px;color:var(--text-2);font-size:9px;font-weight:700;letter-spacing:.03em;'><span style='width:7px;height:7px;border-radius:50%;background:"+faseColExp+";display:inline-block;flex-shrink:0;'></span>"+faseLabel+"</span>";
+      h += "</div>";
+      h += "<div style='font-size:11px;color:var(--text-2);margin-bottom:4px;'>📅 Ingreso: <strong style='color:var(--text-1);'>"+exp.fechaApertura+"</strong> · <strong style='color:var(--text-1);'>"+diasAp+"</strong> día"+(diasAp===1?'':'s')+" en seguimiento</div>";
+      var diagText = exp.diagnosticoInicial || '';
+      var diagMostrar = diagText ? diagText : (exp.estadoInicial ? ({baja:'Baja médica',rehabilitacion:'Rehabilitación',readaptacion:'Readaptación'}[exp.estadoInicial]||exp.estadoInicial) : '');
+      if(diagMostrar) h+="<div style='font-size:11px;color:var(--text-1);margin-bottom:4px;'>"+escHtml(diagMostrar.substring(0,120))+(diagMostrar.length>120?'…':'')+"</div>";
+      if(retLbl) h+="<div style='font-size:11px;font-weight:700;color:"+(retAlert?'#f59e0b':'var(--text-2)')+";margin-bottom:4px;'>"+(retAlert?'⚠️ ':' ')+retLbl+"</div>";
+      h += "<div style='font-size:10px;color:var(--text-2);'>";
+      if(exp.responsableApertura) h+="<span>👤 "+escHtml(exp.responsableApertura)+"</span>";
+      if(ultEnt) h+=" · <span>Última sesión: "+ultEnt.fecha+" · "+escHtml(ultEnt.profesional)+"</span>";
+      else h+=" · <span style='font-style:italic;'>Sin sesiones registradas en bitácora</span>";
+      h += "</div>";
+      h += "</div>";
+      // ── Panel derecho: días + botones ──────────────────────────────
+      h += "<div style='display:flex;flex-direction:column;align-items:flex-end;gap:6px;margin-left:12px;flex-shrink:0;'>";
+      if(retLbl){
+        var diasRestVal = retAlert ? 0 : Math.ceil((new Date(exp.retornoEstimado)-new Date(hoy))/86400000);
+        var diasRestCol = retAlert?'#ef4444':diasRestVal<=5?'#f59e0b':'#06b6d4';
+        h += "<div style='text-align:center;background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;padding:6px 12px;min-width:56px;'>";
+        h += "<div style='font-size:22px;font-weight:900;color:"+diasRestCol+";line-height:1;'>"+Math.max(0,diasRestVal)+"</div>";
+        h += "<div style='font-size:8px;color:var(--text-2);font-weight:700;text-transform:uppercase;letter-spacing:.05em;'>días</div>";
+        h += "</div>";
       }
-      if(novVinculada){
-        h += "<button onclick='novAltaMedica(\""+String(novVinculada.id)+"\")' style='background:rgba(16,185,129,.12);color:#10b981;border:1px solid rgba(16,185,129,.35);border-radius:9px;padding:7px 12px;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap;'>✅ Alta médica</button>"; // v41 fix
-      }
+      h += "<button onclick='expVerExpediente(\""+exp.id+"\")' style='background:var(--accent);color:#fff;border:none;border-radius:7px;padding:6px 12px;font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap;'>📋 Ver expediente</button>";
+      h += "<div style='display:flex;gap:5px;'>";
       if(esMedico){
-        h += "<button onclick='expAgregarEntrada(\""+exp.id+"\")' style='background:rgba(0,0,0,.09);color:"+col.text+";border:1px solid "+col.border+";border-radius:9px;padding:7px 12px;font-size:10px;font-weight:600;cursor:pointer;white-space:nowrap;'>➕ Sesión clínica</button>";
+        h += "<button onclick='expAgregarEntrada(\""+exp.id+"\")' style='background:rgba(255,255,255,.07);border:1px solid var(--border-b);color:var(--text-2);padding:5px 8px;border-radius:6px;cursor:pointer;font-size:10px;'>➕ Sesión</button>";
       }
-      h += "</div></div></div>";
+      h += "</div>";
+      h += "</div></div>";
+      // ── Barra de progreso de fase (mismo patrón que Novedades) ─────
+      var _fasePctExp = {baja:33,rehabilitacion:66,readaptacion:90}[exp.faseActual]||33;
+      h += "<div style='padding:0 16px 10px;'>";
+      h += "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;'>";
+      h += "<span style='font-size:9px;color:var(--text-2);font-weight:700;text-transform:uppercase;letter-spacing:.05em;'>Progreso del proceso</span>";
+      h += "<span style='font-size:9px;color:"+faseColExp+";font-weight:800;'>"+_fasePctExp+"%</span>";
+      h += "</div>";
+      h += "<div style='height:3px;background:rgba(255,255,255,.07);border-radius:99px;overflow:hidden;'>";
+      h += "<div style='height:100%;width:"+_fasePctExp+"%;background:"+faseColExp+";border-radius:99px;transition:width .4s;'></div>";
+      h += "</div>";
+      // Stepper: completadas brillantes, actual resaltada, pendientes apagadas
+      h += "<div style='display:flex;justify-content:space-between;margin-top:6px;'>";
+      _fasesOrdExp.forEach(function(f){
+        var fIdx = _fasesOrdExp.indexOf(f);
+        var curIdx = _fasesOrdExp.indexOf(exp.faseActual);
+        var esActual = fIdx === curIdx;
+        var completada = fIdx < curIdx;
+        var pendiente = fIdx > curIdx;
+        var fCol = _fasesColExp[f];
+        h += "<div style='display:flex;align-items:center;gap:3px;'>";
+        if(completada){
+          h += "<span style='width:6px;height:6px;border-radius:50%;background:"+fCol+";opacity:.5;display:inline-block;'></span>";
+          h += "<span style='font-size:8px;font-weight:600;color:"+fCol+";opacity:.5;'>"+_fasesLblExp[f]+"</span>";
+        } else if(esActual){
+          h += "<span style='width:8px;height:8px;border-radius:50%;background:"+fCol+";display:inline-block;box-shadow:0 0 6px "+fCol+"99;'></span>";
+          h += "<span style='font-size:8px;font-weight:800;color:"+fCol+";'>"+_fasesLblExp[f]+"</span>";
+        } else {
+          h += "<span style='width:6px;height:6px;border-radius:50%;border:1px solid var(--text-3);display:inline-block;'></span>";
+          h += "<span style='font-size:8px;font-weight:600;color:var(--text-3);'>"+_fasesLblExp[f]+"</span>";
+        }
+        h += "</div>";
+      });
+      h += "</div></div>";
+      // ── Botones de avance de fase ──────────────────────────────────
+      h += "<div style='display:flex;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid var(--border);flex-wrap:wrap;background:rgba(255,255,255,.02);'>";
+      h += "<span style='font-size:9px;color:var(--text-2);text-transform:uppercase;letter-spacing:.05em;font-weight:700;flex-shrink:0;'>Avanzar fase:</span>";
+      if(novVinculada && faseNextExp){
+        var nextColE = _fasesColExp[faseNextExp]||'#6366f1';
+        var nextLblE = _fasesLblExp[faseNextExp]||faseNextExp;
+        h += "<button onclick='novAvanzarFase(\""+String(novVinculada.id)+"\",\""+faseNextExp+"\")' style='display:inline-flex;align-items:center;gap:5px;background:"+nextColE+"18;color:"+nextColE+";border:1px solid "+nextColE+"44;border-radius:7px;padding:5px 14px;cursor:pointer;font-size:10px;font-weight:800;'>→ "+nextLblE+"</button>";
+      }
+      // Alta médica solo cuando está en Readaptación (última fase antes del alta)
+      if(novVinculada && exp.faseActual==='readaptacion'){
+        h += "<button onclick='novAltaMedica(\""+String(novVinculada.id)+"\")' style='display:inline-flex;align-items:center;gap:5px;background:rgba(16,185,129,.1);color:#10b981;border:1px solid rgba(16,185,129,.3);border-radius:7px;padding:5px 14px;cursor:pointer;font-size:10px;font-weight:800;'>✅ Alta médica</button>";
+      }
+      h += "</div>";
     });
   }
 
@@ -31454,10 +31517,10 @@ function dispTabAreaMedica(plantel, hoy){
     {v: novLesiones.length,     l:'Lesiones registradas',c:'#ea580c', i:'🩹'},
   ];
   kpis.forEach(function(k){
-    h += "<div style='background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:10px;text-align:center;'>"
+    h += "<div style='background:var(--bg-elevated);border:1px solid var(--border);border-radius:10px;padding:10px;text-align:center;'>"
       +"<div style='font-size:18px;'>"+k.i+"</div>"
       +"<div style='font-size:20px;font-weight:800;color:"+k.c+";margin-top:2px;'>"+k.v+"</div>"
-      +"<div style='font-size:9px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:.04em;line-height:1.3;margin-top:2px;'>"+k.l+"</div>"
+      +"<div style='font-size:9px;font-weight:600;color:var(--text-2);text-transform:uppercase;letter-spacing:.04em;line-height:1.3;margin-top:2px;'>"+k.l+"</div>"
       +"</div>";
   });
   h += "</div>";
