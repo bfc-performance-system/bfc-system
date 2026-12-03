@@ -1926,25 +1926,33 @@ function fbEscucharSubnodos(){
     }catch(e){}
   }, function(e){ console.warn('[BFC-SYNC] ses_hist err:', e.message); });
 
-  // 7. bfc/plantilla_disp — ts guard: solo aplica si remoto >= local
+  // 7. bfc/plantilla_disp — ts guard: solo aplica si remoto es ESTRICTAMENTE más nuevo que local
+  // Fix v51: cambio >= por > para evitar que el eco de nuestra propia escritura sobreescriba cambios.
+  // Además se ignora si el ts remoto coincide con la última subida de este dispositivo (eco propio).
   window.fbDB.ref('bfc/plantilla_disp').on('value', function(snap){
     var v = snap.val();
     if(!v) return;
     var _localPdTs = 0; try{ var _lpdt=localStorage.getItem('BFC_PLANTILLA_DISP_TS'); if(_lpdt) _localPdTs=parseInt(_lpdt)||0; }catch(e){}
-    // El ts viene del nodo hermano plantilla_disp_ts — leerlo desde Firebase requeriría otro listener.
-    // Estrategia segura: leer ts del payload completo vía bfc/plantilla_disp_ts separado.
-    // Por ahora: aplicar si el objeto cambió respecto al local (mismo comportamiento conservador).
     var _localPd = {}; try{ var _lpd=localStorage.getItem('BFC_PLANTILLA_DISP'); if(_lpd) _localPd=JSON.parse(_lpd)||{}; }catch(e){}
-    if(JSON.stringify(v) === JSON.stringify(_localPd)) return;
+    if(JSON.stringify(v) === JSON.stringify(_localPd)) return; // sin cambios
     // Leer ts remoto desde Firebase para el guard correcto
     window.fbDB.ref('bfc/plantilla_disp_ts').once('value', function(tsSnap){
-      var _remotePdTs = tsSnap.val() || 0;
-      if(_remotePdTs >= _localPdTs){
-        _plantillaDisp = v||{};
-        try{ localStorage.setItem('BFC_PLANTILLA_DISP', JSON.stringify(_plantillaDisp)); localStorage.setItem('BFC_PLANTILLA_DISP_TS', String(_remotePdTs)); }catch(e){}
-        console.log('[BFC-SYNC] plantilla_disp actualizado desde Firebase (subnodo)');
-        _fbRenderPaginaActiva();
+      var _remotePdTs = parseInt(tsSnap.val()||0)||0;
+      // Guard 1: solo aplicar si Firebase es ESTRICTAMENTE más reciente que local
+      if(_remotePdTs <= _localPdTs){
+        console.log('[BFC-SYNC] plantilla_disp ignorado — local igual o más reciente (remote='+_remotePdTs+' <= local='+_localPdTs+')');
+        return;
       }
+      // Guard 2: ignorar eco de nuestra propia escritura más reciente
+      if(window._BFC_PLANTDISP_LAST_UPLOAD_TS && _remotePdTs === window._BFC_PLANTDISP_LAST_UPLOAD_TS){
+        console.log('[BFC-SYNC] plantilla_disp ignorado — eco de escritura propia (ts='+_remotePdTs+')');
+        return;
+      }
+      // Firebase tiene datos más nuevos de OTRO dispositivo — aplicar
+      _plantillaDisp = v||{};
+      try{ localStorage.setItem('BFC_PLANTILLA_DISP', JSON.stringify(_plantillaDisp)); localStorage.setItem('BFC_PLANTILLA_DISP_TS', String(_remotePdTs)); }catch(e){}
+      console.log('[BFC-SYNC] plantilla_disp actualizado desde Firebase — OTRO dispositivo (remote='+_remotePdTs+' > local='+_localPdTs+')');
+      _fbRenderPaginaActiva();
     });
   }, function(e){ console.warn('[BFC-SYNC] plantilla_disp err:', e.message); });
 
@@ -2089,11 +2097,15 @@ function fbGuardarDisp() {
 function fbGuardarPlantillaDisp() {
   if (!fbDB) return;
   clearTimeout(window._FB_PLANTDISP_TIMEOUT);
+  // Capturar snapshot de _plantillaDisp AHORA (en memoria, no releer localStorage)
+  // para evitar que un delay entre escritura local y subida a Firebase cause pérdida de datos.
+  var _pdSnapshot = JSON.parse(JSON.stringify(_plantillaDisp||{}));
   window._FB_PLANTDISP_TIMEOUT = setTimeout(function() {
     var ts = Date.now();
-    var _pd = {}; try{ var _r=localStorage.getItem('BFC_PLANTILLA_DISP'); if(_r) _pd=JSON.parse(_r)||{}; }catch(e){}
-    var payload = { plantilla_disp: _pd, plantilla_disp_ts: ts };
+    var payload = { plantilla_disp: _pdSnapshot, plantilla_disp_ts: ts };
     try{ localStorage.setItem('BFC_PLANTILLA_DISP_TS', String(ts)); }catch(e){}
+    // Marcar el ts local ANTES de subir para que el listener sepa que este cambio es nuestro
+    window._BFC_PLANTDISP_LAST_UPLOAD_TS = ts;
     fbDB.ref('bfc').update(payload).catch(function(e){ console.warn('[BFC] Error sync plantilla_disp:', e.message); });
   }, 600);
 }
@@ -2416,7 +2428,18 @@ function fbForzarSync() {
       if (d.mc_hist) { try{ localStorage.setItem('bfc_mc_hist', JSON.stringify(d.mc_hist)); }catch(e){} }
       if (d.mc_last) { try{ localStorage.setItem('bfc_mc_last', JSON.stringify(d.mc_last)); }catch(e){} }
       if (d.gps_cat) { try{ localStorage.setItem('BFC_GPS_CAT', JSON.stringify(safeArr(d.gps_cat))); }catch(e){} }
-      if (d.plantilla_disp) { _plantillaDisp = d.plantilla_disp||{}; try{ localStorage.setItem('BFC_PLANTILLA_DISP', JSON.stringify(_plantillaDisp)); }catch(e){} }
+      if (d.plantilla_disp) {
+        // Fix v51: verificar timestamps antes de aplicar — no pisar datos locales más recientes
+        var _fbPdTsDesc = parseInt(d.plantilla_disp_ts||0)||0;
+        var _localPdTsDesc = 0; try{ var _lpdtD=localStorage.getItem('BFC_PLANTILLA_DISP_TS'); if(_lpdtD) _localPdTsDesc=parseInt(_lpdtD)||0; }catch(e){}
+        if(_fbPdTsDesc >= _localPdTsDesc){
+          _plantillaDisp = d.plantilla_disp||{};
+          try{ localStorage.setItem('BFC_PLANTILLA_DISP', JSON.stringify(_plantillaDisp)); if(_fbPdTsDesc) localStorage.setItem('BFC_PLANTILLA_DISP_TS', String(_fbPdTsDesc)); }catch(e){}
+          console.log('[BFC-SYNC] plantilla_disp aplicado desde descarga masiva (fb='+_fbPdTsDesc+' >= local='+_localPdTsDesc+')');
+        } else {
+          console.log('[BFC-SYNC] plantilla_disp descarga masiva IGNORADO — local más reciente (local='+_localPdTsDesc+' > fb='+_fbPdTsDesc+')');
+        }
+      }
       if (d.campos_extra) { _bdCamposExtra = safeArr(d.campos_extra); try{ localStorage.setItem('BFC_BD_CAMPOS_EXTRA', JSON.stringify(_bdCamposExtra)); }catch(e){} }
       if (d.perf_vars_cfg) { try{ localStorage.setItem('BFC_PERF_VARS_CFG', JSON.stringify(d.perf_vars_cfg)); }catch(e){} }
       if (d.pp_db) { PP_DB = safeArr(d.pp_db); try{ localStorage.setItem('BFC_POSTPARTIDO_DB', JSON.stringify(PP_DB)); }catch(e){} }
@@ -2574,7 +2597,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261203.50';
+var BFC_APP_VERSION = '20261203.51';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
