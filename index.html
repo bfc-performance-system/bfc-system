@@ -1908,20 +1908,40 @@ function fbEscucharSubnodos(){
   }, function(e){ console.warn('[BFC-SYNC] mc_last err:', e.message); });
 
   // 6. bfc/ses_hist — merge aditivo + filtro fechas futuras
+  // Fix v53: soportar tanto array como objeto (Firebase puede devolver cualquiera de los dos).
+  // Además filtrar entradas en lista negra historial_eliminados antes del merge.
   window.fbDB.ref('bfc/ses_hist').on('value', function(snap){
     var v = snap.val();
-    if(!v || !Array.isArray(v) || v.length === 0) return;
+    if(!v) return;
+    // Normalizar: Firebase devuelve objeto ({id:entry,...}) o array ([entry,...])
+    var _vArr = [];
+    if(Array.isArray(v)){
+      _vArr = v.filter(function(x){ return x && typeof x === 'object'; });
+    } else if(typeof v === 'object'){
+      _vArr = Object.values(v).filter(function(x){ return x && typeof x === 'object'; });
+    }
+    if(_vArr.length === 0) return;
     try{
+      // Obtener lista negra local para no restaurar sesiones eliminadas
+      var _eliminadosSH = window._histEliminados || {};
       var _localSesHist = []; try{ var _lsh=localStorage.getItem('bfc_ses_hist'); if(_lsh) _localSesHist=JSON.parse(_lsh)||[]; }catch(e2){}
-      var _mergedSesHist = v.slice();
+      // Filtrar entradas de Firebase que estén en lista negra (por id o por fecha coincidente con una entrada eliminada)
+      var _vFiltrado = _vArr.filter(function(s){
+        if(s.id && _eliminadosSH[s.id]) return false;
+        return true;
+      });
+      // Merge aditivo: partir de Firebase filtrado, añadir locales que no existan en Firebase
+      var _mergedSesHist = _vFiltrado.slice();
       _localSesHist.forEach(function(ls){
+        // Excluir entradas locales que estén en lista negra
+        if(ls.id && _eliminadosSH[ls.id]) return;
         var localFecha = ls.fecha||ls.fechaSes||'';
         var exists = _mergedSesHist.some(function(rs){ return (rs.fecha||rs.fechaSes||'')===localFecha; });
         if(!exists) _mergedSesHist.push(ls);
       });
       _mergedSesHist = _mergedSesHist.filter(function(s){ return (s.fecha||s.fechaSes||'') <= TODAY; });
       localStorage.setItem('bfc_ses_hist', JSON.stringify(_mergedSesHist));
-      console.log('[BFC-SYNC] ses_hist actualizado desde Firebase (subnodo)');
+      console.log('[BFC-SYNC] ses_hist actualizado desde Firebase (subnodo) — '+_mergedSesHist.length+' entradas');
       _fbRenderPaginaActiva();
     }catch(e){}
   }, function(e){ console.warn('[BFC-SYNC] ses_hist err:', e.message); });
@@ -2597,7 +2617,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261203.52';
+var BFC_APP_VERSION = '20261203.53';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -25248,6 +25268,7 @@ function guardarEnHistorial(){
     var sesHist = JSON.parse(localStorage.getItem('bfc_ses_hist')||'[]')||[];
     var idxSesHist = sesHist.findIndex(function(s){ return (s.fecha||s.fechaSes||'')===fechaISO; });
     var sesHistEntry = {
+      id: _sesIdFinal,       // Fix v53: incluir id para que _histEliminarOk pueda filtrarlo
       fecha: fechaISO,
       fechaSes: fechaISO,
       sesionNum: snapshot.sesionNum,
@@ -25401,17 +25422,57 @@ function _histEliminarOk(id){
   // Registrar en lista negra local para que el merge no la restaure en esta sesión
   if(!window._histEliminados) window._histEliminados = {};
   window._histEliminados[id] = true;
+  // Fix v53: limpiar bfc_ses_hist local también — eliminar tanto por id como por coincidencia de id en HISTORIAL_DB
+  // (entradas antiguas sin id se identifican porque coinciden con el snapshot eliminado)
+  try{
+    var _shRaw = localStorage.getItem('bfc_ses_hist');
+    if(_shRaw){
+      var _shArr = JSON.parse(_shRaw)||[];
+      // Buscar la fecha de la sesión eliminada en HISTORIAL_DB (antes de filtrar) para limpiar por fecha si no tiene id
+      var _fechaEliminada = null;
+      // Intentar obtener la fecha del snapshot que acabamos de eliminar de HISTORIAL_DB
+      // (ya fue filtrado, así que buscar en Firebase o en la sesión que guardamos como clave)
+      // Como alternativa segura: eliminar entradas cuyo id coincide, o que no tienen id y coinciden con la sesión
+      var _shClean = _shArr.filter(function(s){
+        // Eliminar si el id coincide explícitamente
+        if(s.id && s.id === id) return false;
+        return true;
+      });
+      if(_shClean.length !== _shArr.length){
+        localStorage.setItem('bfc_ses_hist', JSON.stringify(_shClean));
+        console.log('[BFC] _histEliminarOk: entrada eliminada de bfc_ses_hist local (id='+id+')');
+      }
+    }
+  }catch(e2){ console.warn('[BFC] _histEliminarOk: error limpiando bfc_ses_hist local:', e2.message); }
   renderHistorial();
   // ⚠️ ORDEN CRÍTICO: primero marcar en lista negra de Firebase, luego eliminar, luego histSave()
   if(window.fbDB && _histFirebaseLoaded){
     // 1. Marcar en lista negra permanente — todos los dispositivos la respetan
     window.fbDB.ref('bfc/historial_eliminados/'+id).set(Date.now()).then(function(){
       // 2. Eliminar los datos de la sesión
-      return Promise.all([
-        window.fbDB.ref('bfc/historial/'+id).remove(),
-        window.fbDB.ref('bfc/fotos_sesion/'+id).remove(),
-        window.fbDB.ref('bfc/ses_hist/'+id).remove()
-      ]);
+      // Fix v53: ses_hist puede estar en Firebase como objeto keyed-by-id O como array.
+      // Para el caso array, hacer un .once() y reescribir sin la entrada eliminada (robusto para ambos formatos).
+      var _promHistorial = window.fbDB.ref('bfc/historial/'+id).remove();
+      var _promFotos = window.fbDB.ref('bfc/fotos_sesion/'+id).remove();
+      var _promSesHist = window.fbDB.ref('bfc/ses_hist').once('value').then(function(shSnap){
+        var shVal = shSnap.val();
+        if(!shVal) return Promise.resolve();
+        if(Array.isArray(shVal)){
+          // ses_hist está como array — reconstruir sin la entrada eliminada y reescribir como objeto keyed-by-id
+          var _shFiltrado = shVal.filter(function(s){ return s && s.id !== id; });
+          var _shObj = {};
+          _shFiltrado.forEach(function(s){ if(s && s.id) _shObj[s.id] = s; });
+          // Si quedó vacío, limpiar el nodo; si no, reescribir como objeto para futuros removes
+          if(Object.keys(_shObj).length === 0){
+            return window.fbDB.ref('bfc/ses_hist').remove();
+          }
+          return window.fbDB.ref('bfc/ses_hist').set(_shObj);
+        } else {
+          // ses_hist está como objeto — remove() por id funciona directamente
+          return window.fbDB.ref('bfc/ses_hist/'+id).remove();
+        }
+      });
+      return Promise.all([_promHistorial, _promFotos, _promSesHist]);
     }).then(function(){
       console.log('[BFC] Sesión eliminada de Firebase definitivamente (lista negra + datos):', id);
       histSave();
