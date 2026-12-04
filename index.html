@@ -2597,7 +2597,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261203.51';
+var BFC_APP_VERSION = '20261203.52';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -30901,6 +30901,14 @@ function _novEjecutarFase(novId, nuevaFase){
     registradoPor: resp,
     hora: hora
   });
+  // Fix v52: sincronizar _plantillaDisp al cambiar de fase — antes no se actualizaba.
+  // Baja/rehabilitación/readaptación → 'lesionado' en Plantilla (🏥 morado médico).
+  if(typeof _plantillaDisp !== 'undefined'){
+    var _estadoFasePlant = (_FASES_DISP[nuevaFase]==='recuperacion') ? 'recuperacion' : 'lesionado';
+    _plantillaDisp[nv.jugadorId] = { estado: _estadoFasePlant, obs: 'Fase: '+faseNewNom };
+    try{ localStorage.setItem('BFC_PLANTILLA_DISP', JSON.stringify(_plantillaDisp)); }catch(e){}
+    if(typeof fbGuardarPlantillaDisp === 'function') fbGuardarPlantillaDisp();
+  }
   novSave(); dispSave(); expSave();
   closeModal();
   if(typeof toast==='function') toast('✅ '+faseNewNom+' — registrado por '+resp);
@@ -31083,8 +31091,11 @@ function novGuardar(){
   }
 
   // ── 3. Sincronizar Plantilla (_plantillaDisp) ────────────────────
+  // Fix v52: usar estado médico correcto en lugar de 'no_disponible' (táctica).
+  // Sobrecarga → 'recuperacion' (naranja); cualquier lesión real → 'lesionado' (morado médico).
   if(typeof _plantillaDisp !== 'undefined'){
-    _plantillaDisp[jid] = { estado: 'no_disponible', obs: tipoInf.label+': '+desc };
+    var _estadoPlantilla = (tipoKey==='sobrecarga') ? 'recuperacion' : 'lesionado';
+    _plantillaDisp[jid] = { estado: _estadoPlantilla, obs: tipoInf.label+': '+desc };
     try{ localStorage.setItem('BFC_PLANTILLA_DISP', JSON.stringify(_plantillaDisp)); }catch(e){}
     if(typeof fbGuardarPlantillaDisp === 'function') fbGuardarPlantillaDisp();
   }
