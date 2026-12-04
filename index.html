@@ -1643,8 +1643,20 @@ function fbEscucharSubnodos(){
   // bfc/pl — jugadores / plantilla
   window.fbDB.ref('bfc/pl').on('value', function(snap){
     var v = snap.val();
-    if(!v || JSON.stringify(v)===JSON.stringify(PL)) return;
-    PL = v;
+    if(!v) return;
+    // ✅ Filtrar eliminados: si el usuario borró un jugador, no restaurarlo desde pl
+    var _elim = window._bfcEliminados || {};
+    var vFiltrado = v;
+    if(Object.keys(_elim).length > 0){
+      if(Array.isArray(v)){
+        vFiltrado = v.filter(function(j){ return j && j.id && !_elim[j.id]; });
+      } else if(typeof v === 'object'){
+        vFiltrado = {};
+        Object.keys(v).forEach(function(k){ if(!_elim[k]) vFiltrado[k] = v[k]; });
+      }
+    }
+    if(JSON.stringify(vFiltrado)===JSON.stringify(PL)) return;
+    PL = vFiltrado;
     try{ localStorage.setItem('bfc_pl', JSON.stringify(PL)); }catch(e){}
     console.log('[BFC-SYNC] pl actualizado desde Firebase');
     _fbRenderPaginaActiva();
@@ -2812,7 +2824,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261203.54';
+var BFC_APP_VERSION = '20261203.55';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -20330,13 +20342,19 @@ function _delDBOk(id,t){
   renderBD();
   // ⚠️ ORDEN CRÍTICO: primero .remove() en Firebase, luego guardar()
   // guardar()/fbGuardar() usa .update() por ID que nunca elimina nodos de Firebase
+  // ✅ Limpiar PL en memoria y localStorage — evita que el listener de bfc/pl restaure el eliminado
+  if(t==="j"){
+    PL = safeArr(PL).filter(function(x){ return x.id!==id; });
+    try{ localStorage.setItem('bfc_pl', JSON.stringify(PL)); }catch(e){}
+  }
   if(window.fbDB){
     var removes = (t==="j")
       ? [ window.fbDB.ref('bfc/jdb/'+id).remove(),
-          window.fbDB.ref('bfc/fotos/'+id).remove() ]
+          window.fbDB.ref('bfc/fotos/'+id).remove(),
+          window.fbDB.ref('bfc/pl/'+id).remove() ]  // ← causa raíz: pl nunca se borraba
       : [ window.fbDB.ref('bfc/sdb/'+id).remove() ];
     Promise.all(removes).then(function(){
-      console.log('[BFC] Registro eliminado de Firebase definitivamente:', id, '('+t+')');
+      console.log('[BFC] Registro eliminado de Firebase definitivamente:', id, '('+t+') — jdb+fotos+pl');
       guardar();
     }).catch(function(e){
       console.warn('[BFC] Error al eliminar registro de Firebase:', e.message);
