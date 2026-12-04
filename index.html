@@ -2824,7 +2824,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261203.56';
+var BFC_APP_VERSION = '20261203.57';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -3600,8 +3600,8 @@ function plantillaModalDisp(pid){
     html += "<input id='pd-obs-inp' class='inp' placeholder='Ej: Carga controlada, viene de lesión, Selección Colombia...' value='"+escHtml(obsActual)+"' style='width:100%;padding:8px 12px;background:#1e293b;border:1px solid rgba(255,255,255,.1);border-radius:10px;color:#fff;font-size:13px;box-sizing:border-box;'>";
     html += "</div>";
     html += "<div style='display:flex;gap:8px;'>";
-    html += "<button onclick='(function(){ var v=window._pdSelVal||\""+valActual+"\"; var o=(document.getElementById(\"pd-obs-inp\")||{}).value||\"\"; plantillaGuardarDisp(\""+pid+"\",v,o); closeModal(); toast(\"Disponibilidad guardada\"); })()' class='btn-y' style='flex:1;border-radius:10px;padding:10px;font-size:13px;'>Guardar</button>";
-    html += "<button onclick='plantillaGuardarDisp(\""+pid+"\",\"auto\"); closeModal(); toast(\"Reseteado a automático\")' style='background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#94a3b8;border-radius:10px;padding:10px 12px;font-size:12px;cursor:pointer;'>⬜ Auto</button>";
+    html += "<button onclick='(function(){ var v=window._pdSelVal||\""+valActual+"\"; var o=(document.getElementById(\"pd-obs-inp\")||{}).value||\"\"; closeModal(); plantillaGuardarDisp(\""+pid+"\",v,o); toast(\"Disponibilidad guardada\"); })()' class='btn-y' style='flex:1;border-radius:10px;padding:10px;font-size:13px;'>Guardar</button>";
+    html += "<button onclick='closeModal(); plantillaGuardarDisp(\""+pid+"\",\"auto\"); toast(\"Reseteado a automático\")' style='background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#94a3b8;border-radius:10px;padding:10px 12px;font-size:12px;cursor:pointer;'>⬜ Auto</button>";
     html += "<button onclick='closeModal()' style='background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#94a3b8;border-radius:10px;padding:10px 12px;font-size:12px;cursor:pointer;'>Cancelar</button>";
     html += "</div>";
     // Inicializar la variable de selección en el estado actual
