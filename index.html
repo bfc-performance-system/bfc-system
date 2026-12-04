@@ -1409,13 +1409,80 @@ function _fbSubirFotosConReintento(sesId, fotosMap, intento){
 // ── Listeners dedicados por sub-nodo — garantizan sync aunque el nodo raíz bfc sea muy grande ──
 // Cada sub-nodo crítico tiene su propio canal, independiente del listener raíz.
 // ── Helper: re-renderiza la página activa (fix Bug 1: renderApp no existía) ──
+// ══════════════════════════════════════════════════════════════════
+// v54: ARQUITECTURA DE RE-RENDERS INTELIGENTES
+// 1) Debounce: agrupa múltiples señales Firebase en un solo render
+// 2) Detección de interacción: respeta modales, inputs y drag activo
+// 3) Renders selectivos: actualiza solo los fragmentos necesarios
+// Fallback automático al render completo si algo falla.
+// ══════════════════════════════════════════════════════════════════
+
+// ── 1. DEBOUNCE GLOBAL ──────────────────────────────────────────
+var _fbRenderTimer = null;
+var _fbRenderPendiente = false;
+var _fbRenderMaxTimer = null; // garantía: nunca espera más de 5s
+
 function _fbRenderPaginaActiva(){
+  // Acumula señales y ejecuta una sola vez 350ms después de la última
+  _fbRenderPendiente = true;
+  if(_fbRenderTimer) clearTimeout(_fbRenderTimer);
+  _fbRenderTimer = setTimeout(_fbEjecutarRender, 350);
+  // Garantía: si lleva más de 5s esperando, fuerza ejecución
+  if(!_fbRenderMaxTimer){
+    _fbRenderMaxTimer = setTimeout(function(){
+      _fbRenderMaxTimer = null;
+      if(_fbRenderPendiente) _fbEjecutarRender();
+    }, 5000);
+  }
+}
+
+// ── 2. DETECCIÓN DE INTERACCIÓN ACTIVA ──────────────────────────
+function _fbHayInteraccionActiva(){
+  try{
+    // Modal de overlay abierto (plantilla, sesión, etc.)
+    var ov = document.getElementById('overlay');
+    if(ov && ov.style.display !== 'none' && ov.style.display !== '') return true;
+    // Modal de disponibilidad abierto
+    var dm = document.getElementById('disp-modal');
+    if(dm && dm.style.display !== 'none' && dm.style.display !== '') return true;
+    // Cualquier input o textarea con foco activo
+    var ae = document.activeElement;
+    if(ae && (ae.tagName==='INPUT'||ae.tagName==='TEXTAREA'||ae.tagName==='SELECT')) return true;
+    // Drag activo en la cancha de plantilla
+    if(window._canchaDragActivo) return true;
+  }catch(e){}
+  return false;
+}
+
+// ── 3. EJECUTOR PRINCIPAL ────────────────────────────────────────
+function _fbEjecutarRender(){
+  if(_fbRenderTimer){ clearTimeout(_fbRenderTimer); _fbRenderTimer = null; }
+  if(_fbRenderMaxTimer){ clearTimeout(_fbRenderMaxTimer); _fbRenderMaxTimer = null; }
+  _fbRenderPendiente = false;
+
   try{
     var _pgNow = document.querySelector('.page.on');
     var _pgId = _pgNow && _pgNow.id ? _pgNow.id.replace('page-','') : null;
     if(!_pgId) return;
+
+    // Si hay interacción activa, posponer 2.5s y reintentar
+    if(_fbHayInteraccionActiva()){
+      _fbRenderTimer = setTimeout(_fbEjecutarRender, 2500);
+      return;
+    }
+
+    // Módulos con render selectivo (v54)
+    if(_pgId === 'plantilla'){
+      _plantillaActualizarEstados();
+      return;
+    }
+    if(_pgId === 'disponibilidad'){
+      _dispActualizarEstados();
+      return;
+    }
+
+    // Resto de módulos: render completo (comportamiento original)
     var _map = {
-      plantilla:     typeof renderPlantilla==='function'&&renderPlantilla,
       programacion:  typeof renderProgramacion==='function'&&renderProgramacion,
       dashboard:     typeof renderDashboard==='function'&&renderDashboard,
       microciclo:    typeof renderMicro==='function'&&renderMicro,
@@ -1435,11 +1502,139 @@ function _fbRenderPaginaActiva(){
       historial:     typeof renderHistorial==='function'&&renderHistorial,
       notificaciones:typeof renderNotificaciones==='function'&&renderNotificaciones,
       cargainterna:  typeof renderCargaInterna==='function'&&renderCargaInterna,
-      controlcargas: typeof renderControlCargas==='function'&&renderControlCargas,
-      disponibilidad:typeof renderDisponibilidad==='function'&&renderDisponibilidad
+      controlcargas: typeof renderControlCargas==='function'&&renderControlCargas
     };
-    if(_map[_pgId]) setTimeout(function(){ try{ _map[_pgId](); }catch(e){} }, 80);
+    if(_map[_pgId]) try{ _map[_pgId](); }catch(e){}
   }catch(e){}
+}
+
+// ── 4. RENDER SELECTIVO: PLANTILLA ──────────────────────────────
+// Actualiza solo los dots de color y badges de estado sin reconstruir el DOM.
+// Si el DOM no existe aún, cae al render completo como fallback.
+function _plantillaActualizarEstados(){
+  try{
+    var el = document.getElementById('page-plantilla');
+    if(!el || !el.querySelector('[data-jid]')){
+      // DOM no existe todavía — render completo
+      if(typeof renderPlantilla==='function') renderPlantilla();
+      return;
+    }
+    var hoy = TODAY;
+    var plantel = (Array.isArray(JDB)&&JDB.length>0) ? JDB : (Array.isArray(PL)?PL:[]);
+
+    // Actualizar cada jugador en la cancha (data-jid)
+    el.querySelectorAll('[data-jid]').forEach(function(nodo){
+      try{
+        var jid = nodo.getAttribute('data-jid');
+        var j = plantel.find(function(x){ return x.id===jid; });
+        if(!j) return;
+        var est = typeof plantillaEstado==='function' ? plantillaEstado(j) : 'ok';
+        var bHoy = Array.isArray(BIEN) && BIEN.some(function(b){ return (b.pid===j.id||b.jugadorId===j.id)&&b.fecha===hoy; });
+        var dispEst = typeof dispGetEstado==='function' ? dispGetEstado(j.id, hoy) : null;
+        var dispKey = (dispEst&&dispEst.estado) ? dispEst.estado : 'disponible';
+        var tieneDisp = dispKey !== 'disponible';
+        var ov = (_plantillaDisp&&_plantillaDisp[j.id]) || null;
+        // Calcular color del dot (misma lógica que renderPlantilla)
+        var dot;
+        if(j._esManual && est==='danger')    dot='#ef4444';
+        else if(j._esManual)                 dot='#a5b4fc';
+        else if(est==='lesion')              dot='#7c3aed';
+        else if(est==='danger')              dot='#ef4444';
+        else if(est==='warn')                dot='#f59e0b';
+        else if(!bHoy && !(ov&&(ov.estado==='disponible'||ov.estado==='no_disponible')) && !tieneDisp) dot='#475569';
+        else if(est==='ok')                  dot='#22c55e';
+        else                                 dot='#ef4444';
+        // Actualizar border del avatar y box-shadow sin tocar el innerHTML
+        var avatar = nodo.querySelector('div[style*="border-radius:50%"]');
+        if(avatar){
+          avatar.style.borderColor = dot;
+          avatar.style.boxShadow = '0 0 9px '+dot+'88';
+        }
+        // Actualizar punto de estado (botón pequeño en esquina)
+        var dotBtn = nodo.querySelector('button[style*="border-radius:50%"]');
+        if(dotBtn){
+          dotBtn.style.background = dot;
+          dotBtn.style.boxShadow = '0 0 4px '+dot;
+        }
+      }catch(e2){}
+    });
+    console.log('[BFC-v54] plantilla actualizada selectivamente');
+  }catch(e){
+    // Fallback al render completo
+    console.warn('[BFC-v54] plantilla selectiva falló, usando render completo:', e.message);
+    try{ if(typeof renderPlantilla==='function') renderPlantilla(); }catch(e2){}
+  }
+}
+
+// ── 5. RENDER SELECTIVO: DISPONIBILIDAD ─────────────────────────
+// Actualiza solo los chips de estado por jugador sin reconstruir el DOM.
+// Si el DOM no existe, o el tab activo no es 'diaria', cae al render completo.
+function _dispActualizarEstados(){
+  try{
+    var el = document.getElementById('page-disponibilidad');
+    if(!el){
+      if(typeof renderDisponibilidad==='function') renderDisponibilidad();
+      return;
+    }
+    // Si el modal de edición está visible, no hacer nada
+    var dm = document.getElementById('disp-modal');
+    if(dm && dm.style.display !== 'none' && dm.style.display !== '') return;
+
+    var tabAct = window._dispTab || 'diaria';
+    // Solo actualizamos selectivamente en el tab diaria
+    // En otros tabs hacemos render completo solo si no hay interacción
+    if(tabAct !== 'diaria'){
+      if(typeof renderDisponibilidad==='function') renderDisponibilidad();
+      return;
+    }
+
+    var fecha = window._dispFecha || TODAY;
+    var plantel = (Array.isArray(JDB)&&JDB.length>0) ? JDB : (Array.isArray(PL)?PL:[]);
+
+    // Buscar todas las filas de jugadores (identificadas por los botones ✏️)
+    // Cada fila tiene el jid en el onclick del botón de editar
+    var filas = el.querySelectorAll('button[onclick*="dispEditarEstado"]');
+    if(!filas.length){
+      // DOM del tab no construido aún — render completo
+      if(typeof renderDisponibilidad==='function') renderDisponibilidad();
+      return;
+    }
+
+    filas.forEach(function(btn){
+      try{
+        // Extraer jid del onclick: dispEditarEstado("jid","fecha","nombre")
+        var match = btn.getAttribute('onclick').match(/dispEditarEstado\("([^"]+)"/);
+        if(!match) return;
+        var jid = match[1];
+        var j = plantel.find(function(x){ return String(x.id)===jid; });
+        if(!j) return;
+        var est = typeof dispGetEstado==='function' ? dispGetEstado(j.id, fecha) : {estado:'disponible'};
+        var info = typeof dispGetInfo==='function' ? dispGetInfo(est.estado) : {color:'#22c55e',bg:'rgba(34,197,94,.12)',icon:'✅'};
+        var lbl = est.estado==='disponible'?'Disponible':est.estado==='restriccion'?'Restricción':est.estado==='recuperacion'?'Recuperación':est.estado==='rehabilitacion'?'Rehabilitación':est.estado==='readaptacion'?'Readaptación':'Baja';
+        // El chip de estado está justo antes del botón ✏️ en el mismo contenedor
+        var contenedor = btn.parentNode;
+        if(!contenedor) return;
+        var chip = contenedor.querySelector('span[style*="border-radius"]');
+        if(chip){
+          chip.style.background = info.bg;
+          chip.style.color = info.color;
+          chip.style.borderColor = info.color+'30';
+          chip.textContent = info.icon+' '+lbl;
+        }
+        // Actualizar borde del avatar en la misma fila
+        var fila = contenedor.closest('[style*="grid-template-columns"]') || contenedor.parentNode;
+        if(fila){
+          var avatar = fila.querySelector('[style*="border-radius:50%"]');
+          if(avatar) avatar.style.borderColor = info.color;
+        }
+      }catch(e2){}
+    });
+    console.log('[BFC-v54] disponibilidad actualizada selectivamente');
+  }catch(e){
+    // Fallback al render completo
+    console.warn('[BFC-v54] disponibilidad selectiva falló, usando render completo:', e.message);
+    try{ if(typeof renderDisponibilidad==='function') renderDisponibilidad(); }catch(e2){}
+  }
 }
 
 function fbEscucharSubnodos(){
@@ -2617,7 +2812,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261203.53';
+var BFC_APP_VERSION = '20261203.54';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -3252,6 +3447,7 @@ var _dd = {el:null, offX:0, offY:0, moved:false};
 function _canchaDragStart(e, el){
   if(e.button !== 0) return;
   _dd.el = el; _dd.moved = false;
+  window._canchaDragActivo = true; // v54: señal para _fbHayInteraccionActiva
   el.style.cursor = 'grabbing'; el.style.zIndex = 99;
   var field = document.getElementById('_canchaField');
   if(!field) return;
@@ -3275,6 +3471,7 @@ document.addEventListener('mousemove', function(e){
 });
 document.addEventListener('mouseup', function(e){
   if(!_dd.el) return;
+  window._canchaDragActivo = false; // v54: liberar señal de drag
   if(_dd.moved){
     var jid = _dd.el.getAttribute('data-jid');
     var nx = parseFloat(_dd.el.style.left);
