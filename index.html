@@ -2824,7 +2824,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261204.60';
+var BFC_APP_VERSION = '20261204.61';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -29671,44 +29671,62 @@ function catapultProcesarCSV(){
       if(/^(total|promedio|average|summary|TOTAL|PROMEDIO)$/i.test(nameRaw)) continue;
 
       // ── Fuzzy match contra plantel ──
+      // Estrategia: exigir que coincida AL MENOS UN token de nombre Y AL MENOS UN token de apellido.
+      // Esto evita asignar datos al jugador equivocado cuando dos jugadores comparten nombre o apellido.
       var nameNorm = normStr(nameRaw);
-      var matched = null, bestScore = 0;
+      var matched = null, bestScore = 0, secondScore = 0;
       var csvTokens = nameNorm.split(/\s+/);
-      var csvFirst  = csvTokens[0] || '';                          // primer token del CSV
-      var csvLast   = csvTokens[csvTokens.length-1] || '';        // último token del CSV
+      var csvFirst  = csvTokens[0] || '';
+      var csvLast   = csvTokens[csvTokens.length-1] || '';
+
       plantelAll.forEach(function(j){
-        var jFull    = normStr((j.apellido||j.lastname||'')+' '+(j.nombre||j.name||''));
-        var jFullInv = normStr((j.nombre||j.name||'')+' '+(j.apellido||j.lastname||'')); // invertido
-        var jApell   = normStr(j.apellido||j.lastname||'');
-        var jNom     = normStr(j.nombre||j.name||'');
+        var jApellTokens = normStr(j.apellido||j.lastname||'').split(/\s+/).filter(function(t){return t.length>1;});
+        var jNomTokens   = normStr(j.nombre||j.name||'').split(/\s+/).filter(function(t){return t.length>1;});
+        var jApell       = normStr(j.apellido||j.lastname||'');
+        var jNom         = normStr(j.nombre||j.name||'');
+        var jFull        = jApell + ' ' + jNom;
+        var jFullInv     = jNom + ' ' + jApell;
+
+        // ¿Algún token del CSV coincide con algún token del apellido del jugador?
+        var hitApell = csvTokens.some(function(t){
+          return t.length>2 && jApellTokens.some(function(a){ return a===t; });
+        });
+        // ¿Algún token del CSV coincide con algún token del nombre del jugador?
+        var hitNom = csvTokens.some(function(t){
+          return t.length>2 && jNomTokens.some(function(n){ return n===t; });
+        });
+
         var score = 0;
-        // Score 12: apellido + nombre coinciden → desempata dos jugadores con mismo apellido
-        if(csvTokens.length >= 2 && csvLast === jApell && csvFirst === jNom && jApell.length>2 && jNom.length>2) score = 12;
-        else if(csvTokens.length >= 2 && csvFirst === jApell && csvLast === jNom && jApell.length>2 && jNom.length>2) score = 12; // formato APELLIDO NOMBRE
-        // Score 10: coincidencia exacta de nombre completo o solo apellido
-        else if(jFull === nameNorm || jFullInv === nameNorm || jApell === nameNorm) score = 10;
-        // Score 10: último token del CSV es el apellido (formato "NOMBRE APELLIDO", ej: "ALEXANDER RIASCOS")
-        else if(csvTokens.length >= 2 && csvLast === jApell && jApell.length>2) score = 10;
-        // Score 9: apellido repetido en CSV (ej: "LICONA LICONA") — primer token = apellido
-        else if(csvTokens.length >= 2 && csvFirst === csvLast && csvFirst === jApell && jApell.length>2) score = 9;
-        // Score 8: primer token del CSV es el apellido (formato "APELLIDO NOMBRE")
-        else if(csvFirst === jApell && jApell.length>2) score = 8;
-        // Score 7: primer token es nombre (solo si CSV tiene una sola palabra, evita ambigüedad)
-        else if(csvTokens.length === 1 && csvFirst === jNom && jNom.length>2) score = 7;
-        else if(nameNorm.indexOf(jApell)>-1 && jApell.length>3) score = 6;
-        else if(nameNorm.indexOf(jNom)>-1 && jNom.length>3) score = 6;
-        else if(jApell.indexOf(csvFirst)>-1 && csvFirst.length>3) score = 5;
-        else {
-          var words = csvTokens;
-          words.forEach(function(w){ if(w.length>3 && (jFull.indexOf(w)>-1||jApell.indexOf(w)>-1||jNom.indexOf(w)>-1)) score+=2; });
-          words.forEach(function(w){ if(w.length>2 && (jNom.indexOf(w)>-1||jApell.indexOf(w)>-1)) score+=1; });
-        }
-        if(score > bestScore){ bestScore = score; matched = j; }
+
+        // Score 20: nombre completo exacto (CSV tiene ≥3 tokens que cubren apellido y nombre)
+        if(jFull === nameNorm || jFullInv === nameNorm) score = 20;
+
+        // Score 18: apellido repetido en CSV ("LICONA LICONA") — apellido repetido en 2 tokens iguales
+        else if(csvTokens.length >= 2 && csvFirst === csvLast && csvFirst === jApell && jApell.length>2) score = 18;
+
+        // Score 15: coinciden AMBOS — al menos un token de nombre Y al menos uno de apellido
+        else if(hitApell && hitNom) score = 15;
+
+        // Score 10: coincide apellido completo exacto con algún token del CSV
+        else if(hitApell && jApell.length>2) score = 10;
+
+        // Score 8: coincide nombre completo exacto con algún token del CSV
+        else if(hitNom && jNom.length>2) score = 8;
+
+        // Sin coincidencia válida: score 0
+
+        if(score > bestScore){ secondScore = bestScore; bestScore = score; matched = j; }
+        else if(score > secondScore) secondScore = score;
       });
 
-      if(!matched || bestScore<2){
+      // Threshold mínimo: 15 (exige nombre + apellido). Score <15 = solo un lado → no match seguro
+      if(!matched || bestScore < 15){
         console.log('[BFC-GPS-CSV] No match para:', nameRaw, '(bestScore='+bestScore+')');
         noEncontrados.push(nameRaw); continue;
+      }
+      // Ambigüedad: si dos jugadores empataron en score alto → preferir el primero pero avisar
+      if(secondScore >= 15){
+        console.warn('[BFC-GPS-CSV] Ambigüedad en match para:', nameRaw, '(score='+bestScore+'/'+secondScore+') → asignado a', matched.apellido, matched.nombre);
       }
       console.log('[BFC-GPS-CSV] Match:', nameRaw, '→', matched.apellido, matched.nombre, '(score='+bestScore+')');
 
