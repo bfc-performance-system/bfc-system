@@ -2824,7 +2824,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261204.59';
+var BFC_APP_VERSION = '20261204.60';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -10037,24 +10037,29 @@ function renderProgramacion() {
 
     // ── MODO CERRADO: solo mostrar promedios ────────────────────────────
     if(_jornadaCerradaHoy){
-      // Calcular promedio wellness
+      // Calcular promedio wellness: scoreW por jugador → promedio del equipo en /10
       var _wDims=['sueno','fatiga','dolor','estres','disposicion'];
-      var _wSumTotal=0, _wCountTotal=0;
+      var _wScores=[];
       _bHoy.forEach(function(b){
-        _wDims.forEach(function(k){ if(b[k]&&b[k]>0){ _wSumTotal+=b[k]; _wCountTotal++; } });
+        var vals=_wDims.map(function(k){return b[k];}).filter(function(v){return v&&v>0;});
+        if(vals.length){
+          var raw=vals.reduce(function(a,v){return a+v;},0)/vals.length;
+          _wScores.push(Math.round((raw-1)/4*10*10)/10); // scoreW: 1-5 → 0-10
+        }
       });
-      var _wAvgTotal = _wCountTotal>0 ? Math.round(_wSumTotal/_wCountTotal*10)/10 : null;
-      var _wAvgCol = _wAvgTotal===null?'#475569':(_wAvgTotal<=2.4?'#ef4444':_wAvgTotal<4.0?'#fbbf24':'#4ade80');
+      var _wAvgTotal = _wScores.length>0 ? Math.round(_wScores.reduce(function(a,v){return a+v;},0)/_wScores.length*10)/10 : null;
+      var _wAvgCol = _wAvgTotal===null?'#475569':(_wAvgTotal<5?'#ef4444':_wAvgTotal<7?'#fbbf24':'#4ade80');
       var _wAvgLabel = _wAvgTotal===null?'—':_wAvgTotal.toFixed(1);
-      var _wAvgEmoji = _wAvgTotal===null?'':(_wAvgTotal<=2.4?'🔴':_wAvgTotal<4.0?'🟡':'🟢');
+      var _wAvgEmoji = _wAvgTotal===null?'':(_wAvgTotal<5?'🔴':_wAvgTotal<7?'🟡':'🟢');
       // Conteo semáforo
       var _nRojo=0,_nAmar=0,_nVerde=0;
       _bHoy.forEach(function(b){
         var dims=['sueno','fatiga','dolor','estres','disposicion'];
         var vals=dims.map(function(k){return b[k];}).filter(function(v){return v&&v>0;});
-        var avg=vals.length?(vals.reduce(function(a,v){return a+v;},0)/vals.length):0;
-        var hayUno=dims.some(function(k){return b[k]===1;});
-        var sem=hayUno||avg<=2.4?'rojo':avg<4.0?'amarillo':'verde';
+        if(!vals.length) return;
+        var raw=vals.reduce(function(a,v){return a+v;},0)/vals.length;
+        var sc=Math.round((raw-1)/4*10*10)/10; // scoreW → /10
+        var sem=sc<5?'rojo':sc<7?'amarillo':'verde';
         if(sem==='rojo') _nRojo++; else if(sem==='amarillo') _nAmar++; else _nVerde++;
       });
       // RPE promedio — solo jugadores en campo
@@ -10085,7 +10090,7 @@ function renderProgramacion() {
       h += "<div style='display:flex;align-items:stretch;gap:12px;flex-wrap:wrap;'>";
       // Bloque: Wellness promedio
       h += "<div style='flex:1;min-width:110px;background:"+_wAvgCol+"15;border:1px solid "+_wAvgCol+"40;border-radius:12px;padding:12px 14px;text-align:center;'>";
-      h += "<div style='font-size:28px;font-weight:900;color:"+_wAvgCol+";line-height:1;'>"+_wAvgEmoji+" "+_wAvgLabel+"</div>";
+      h += "<div style='font-size:28px;font-weight:900;color:"+_wAvgCol+";line-height:1;'>"+_wAvgEmoji+" "+_wAvgLabel+"<span style='font-size:14px;font-weight:600;opacity:.55'>/10</span></div>";
       h += "<div style='font-size:8px;font-weight:800;color:"+_wAvgCol+";text-transform:uppercase;letter-spacing:.07em;margin-top:4px;'>Wellness prom.</div>";
       h += "<div style='font-size:9px;color:#64748b;font-weight:600;margin-top:2px;'>"+_bHoy.length+" registros</div>";
       h += "</div>";
