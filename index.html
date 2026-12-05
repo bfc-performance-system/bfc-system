@@ -2824,7 +2824,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261203.57';
+var BFC_APP_VERSION = '20261204.59';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -7843,7 +7843,9 @@ function jornadaWellnessDetalle(jid, nombre){
   var vals = dims.map(function(d){ return reg[d.key]; }).filter(function(v){ return v && v > 0; });
   var prom = vals.length ? (vals.reduce(function(a,b){return a+b;},0) / vals.length) : 0;
   var promCol = _col(Math.round(prom));
-  var semLabel = prom <= 2.4 ? '🔴 Alerta' : (prom < 4.0 ? '🟡 Precaución' : '🟢 Bien');
+  // Convertir a /10 para mostrar (mismo criterio que scoreW: [1,5]→[0,10])
+  var promDisplay = prom ? Math.round((prom-1)/4*10*10)/10 : 0;
+  var semLabel = promDisplay >= 7 ? '🟢 Bien' : (promDisplay >= 5 ? '🟡 Precaución' : '🔴 Alerta');
 
   var h = "<div style='min-width:300px;max-width:380px;'>";
   h += "<div style='font-size:16px;font-weight:900;color:#f1f5f9;margin-bottom:2px;'>"+escHtml(nombre)+"</div>";
@@ -7852,7 +7854,7 @@ function jornadaWellnessDetalle(jid, nombre){
   // Score general
   h += "<div style='background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;'>";
   h += "<div><div style='font-size:9px;color:#64748b;font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:3px;'>Puntuación general</div>";
-  h += "<div style='font-size:28px;font-weight:900;color:"+promCol+";line-height:1;'>"+prom.toFixed(1)+"<span style='font-size:12px;color:#475569;font-weight:600;'>/5</span></div></div>";
+  h += "<div style='font-size:28px;font-weight:900;color:"+promCol+";line-height:1;'>"+promDisplay.toFixed(1)+"<span style='font-size:12px;color:#475569;font-weight:600;'>/10</span></div></div>";
   h += "<div style='font-size:16px;font-weight:800;color:"+promCol+";'>"+semLabel+"</div>";
   h += "</div>";
 
@@ -11471,7 +11473,7 @@ function _renderPanelCargaSemanal(plantelAll) {
         if(ua>0) h += "<span style='font-size:8px;font-weight:700;color:#a78bfa;background:rgba(167,139,250,.12);border-radius:3px;padding:0 3px;'>"+Math.round(ua)+"UA</span>";
         if(bs!==null){
           var bsColor = bs>=4?'#22c55e':bs>=3?'#f59e0b':'#ef4444';
-          h += "<span style='width:7px;height:7px;border-radius:50%;background:"+bsColor+";display:inline-block;' title='Wellness: "+bs+"/5'></span>";
+          h += "<span style='width:7px;height:7px;border-radius:50%;background:"+bsColor+";display:inline-block;' title='Wellness: "+bs+"/10'></span>";
         }
         h += "</div>";
 
@@ -15807,7 +15809,7 @@ function renderBienHoy() {
     var p=safeArr(PL).find(function(x){return x.id===b.pid;}); var sc=scoreW(b); var s=semW(sc);
     var nombre=p?p.nombre:(b.nombreExt||"—");
     var avH=p?avEl(p,30):"<div class=\"av\" style=\"width:30px;height:30px;font-size:10px;\">"+ini(nombre)+"</div>";
-    return "<div style=\"display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #f3f4f6;\">"+avH+"<div style=\"flex:1;\"><div style=\"font-size:13px;font-weight:600;\">"+nombre+" <span style=\"font-size:9px;background:var(--bg-elevated);color:var(--text-2);padding:1px 5px;border-radius:4px;\">"+(b.fuente==="sheets"?"Tally":"Manual")+"</span></div><div style=\"font-size:11px;color:#9ca3af;\">S:"+b.sueno+" D:"+b.dolor+" F:"+b.fatiga+" E:"+b.estres+"</div></div><span class=\"pill "+s+"\">"+sc+"/5</span></div>";
+    return "<div style=\"display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #f3f4f6;\">"+avH+"<div style=\"flex:1;\"><div style=\"font-size:13px;font-weight:600;\">"+nombre+" <span style=\"font-size:9px;background:var(--bg-elevated);color:var(--text-2);padding:1px 5px;border-radius:4px;\">"+(b.fuente==="sheets"?"Tally":"Manual")+"</span></div><div style=\"font-size:11px;color:#9ca3af;\">S:"+b.sueno+" D:"+b.dolor+" F:"+b.fatiga+" E:"+b.estres+"</div></div><span class=\"pill "+s+"\">"+sc+"/10</span></div>";
   }).join("");
 }
 
@@ -20611,7 +20613,7 @@ function genRI(){
   var n=safeArr(NEURO).filter(function(x){return x.pid===pid;}).slice(-1)[0];
   var prox=safeArr(EVS).filter(function(e){return e.fecha>=TODAY;}).sort(function(a,b){return a.fecha.localeCompare(b.fecha);}).slice(0,2);
   var ctx="Eres el preparador fisico de Barranquilla FC (Colombia, Liga BetPlay). Jugador: "+p.nombre+", "+p.pos+" #"+p.num+
-    ". Bienestar: "+(w?"score "+scoreW(w)+"/5 (sueno "+w.sueno+", fatiga "+w.fatiga+", estres "+w.estres+", disposicion "+w.disposicion+")":" sin datos")+
+    ". Bienestar: "+(w?"score "+scoreW(w)+"/10 (sueno "+w.sueno+", fatiga "+w.fatiga+", estres "+w.estres+", disposicion "+w.disposicion+")":" sin datos")+
     ". Carga ultima sesion: "+(c?c.fecha+" "+c.tipo+" "+c.distancia+"m HSR "+c.hsr+"m PLoad "+c.playerLoad:"sin datos")+
     ". CMJ: "+(n?n.cmj+"cm ("+pct(n.cmj,p.cmjBase||40)+"% baseline)":"sin datos")+
     ". Proximos eventos: "+(prox.map(function(e){return e.fecha+" "+e.titulo;}).join(", ")||"ninguno")+
@@ -20627,7 +20629,7 @@ function genRI(){
 }
 
 function genREq(){
-  var resumen=safeArr(PL).map(function(p){var w=safeArr(BIEN).filter(function(x){return x.pid===p.id;}).slice(-1)[0];return p.nombre+"("+p.pos+"):"+( scoreW(w)||"sin dato")+"/5";}).join(". ");
+  var resumen=safeArr(PL).map(function(p){var w=safeArr(BIEN).filter(function(x){return x.pid===p.id;}).slice(-1)[0];return p.nombre+"("+p.pos+"):"+( scoreW(w)||"sin dato")+"/10";}).join(". ");
   var prox=safeArr(EVS).filter(function(e){return e.fecha>=TODAY;}).sort(function(a,b){return a.fecha.localeCompare(b.fecha);}).slice(0,3);
   var ctx="Club: Barranquilla FC. Estado plantel: "+resumen+". Proximos eventos: "+(prox.map(function(e){return e.fecha+" "+e.titulo;}).join(", ")||"ninguno")+". Reporte ejecutivo colectivo con alertas y recomendacion de carga. Max 180 palabras.";
   var el=document.getElementById("r-eq");if(el)el.innerHTML="<div style='color:#9ca3af;'>Analizando equipo...</div>";
@@ -30000,7 +30002,7 @@ function cruzarBienestarCarga(jugId, fecha){
 // ─── CRUCE 2: CMJ × Carga Interna → Índice Neuromuscular ───────
 function indexNeuromuscular(jugId){
   var pruebasArr = [];
-  try{ var d=localStorage.getItem('BFC_PRUEBAS'); if(d) pruebasArr=JSON.parse(d)||[]; }catch(e){}
+  try{ var d=localStorage.getItem('BFC_PRUEBAS'); if(d){ var _p=JSON.parse(d); pruebasArr=Array.isArray(_p)?_p:Object.values(_p||{}); } }catch(e){}
 
   var cmjsJug = pruebasArr.filter(function(p){
     return p.jugadorId===jugId && p.tipo==='CMJ';
@@ -30080,11 +30082,16 @@ function renderDisponibilidad(){
   });
   h += "</div>";
 
-  if(tabAct==='diaria')       h += dispTabDiaria(plantel, hoy);
-  if(tabAct==='semaforo')     h += dispTabSemaforo(plantel, hoy);
-  if(tabAct==='novedades')    h += dispTabNovedades(plantel, hoy);
-  if(tabAct==='trazabilidad') h += dispTabTrazabilidad(plantel);
-  if(tabAct==='areaMedica')   h += dispTabAreaMedica(plantel, hoy);
+  try{
+    if(tabAct==='diaria')       h += dispTabDiaria(plantel, hoy);
+    if(tabAct==='semaforo')     h += dispTabSemaforo(plantel, hoy);
+    if(tabAct==='novedades')    h += dispTabNovedades(plantel, hoy);
+    if(tabAct==='trazabilidad') h += dispTabTrazabilidad(plantel);
+    if(tabAct==='areaMedica')   h += dispTabAreaMedica(plantel, hoy);
+  }catch(e){
+    console.error('[BFC-DISP] Error en tab '+tabAct+':',e.message, e.stack);
+    h += "<div style='padding:20px;color:#ef4444;font-size:12px;'>⚠️ Error al cargar esta sección. Revisa la consola para más detalles.<br><small>"+e.message+"</small></div>";
+  }
 
   h += "</div>";
   el.innerHTML = h;
@@ -31383,6 +31390,8 @@ function _novEliminarOk(id){
   var nv = safeArr(NOVEDADES_DB).find(function(n){ return String(n.id)===sid; });
   NOVEDADES_DB = safeArr(NOVEDADES_DB).filter(function(n){ return String(n.id)!==sid; });
   novSave();
+  // Eliminar el nodo de Firebase (novSave usa .update que no borra nodos)
+  if(typeof fbDB !== 'undefined' && fbDB){ fbDB.ref('bfc/novedades_db/'+sid).remove().catch(function(e){ console.warn('[BFC] Error eliminando novedad Firebase:',e.message); }); }
   // Si era una lesión activa, limpiar EXPEDIENTES_DB relacionado
   if(nv && nv.jugadorId){
     var expRel = safeArr(EXPEDIENTES_DB).find(function(e){ return e.novId===nv.id && e.activo; });
