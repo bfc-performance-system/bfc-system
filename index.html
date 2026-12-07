@@ -2824,7 +2824,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261206.63';
+var BFC_APP_VERSION = '20261206.66';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -3397,7 +3397,7 @@ function irA(id) {
     sesion:       renderSesion,
     jornada:      renderJornada,
     basedatos:    renderBD,
-    biblioteca:   function(){ window._histTab='biblioteca'; renderHistorial(); },
+    biblioteca:   renderBiblioteca,
     // ── Legacy (mantener funcionalidad existente) ──
     calendario:   renderCalendario,
     plantel:      renderPlantel,
@@ -12935,7 +12935,15 @@ var GPS_VARS_DEFAULT = ['duracion','distancia','playerLoad','acc','dcc','hsr','v
 // Variables para gráfica de barras por posición
 var GPS_VARS_GRAFICA = GPS_VARS.map(function(v){ return v.k; }); // todas las variables GPS
 
-var POSICIONES_GPS = ['Portero','Defensa Central','Lateral','Volante','Extremo','Delantero'];
+// Grupos de posición GPS: label visible + valores exactos usados en j.pos del plantel
+var POSICIONES_GPS = [
+  { label: 'Portero',   valores: ['Portero'] },
+  { label: 'Defensa',   valores: ['Central Derecho','Central Izquierdo'] },
+  { label: 'Lateral',   valores: ['Lateral Derecho','Lateral Izquierdo'] },
+  { label: 'Volante',   valores: ['Medio Centro','Volante Interior Derecho','Volante Interior Izquierdo','Media Punta'] },
+  { label: 'Extremo',   valores: ['Extremo Derecho','Extremo Izquierdo'] },
+  { label: 'Delantero', valores: ['Delantero Centro'] }
+];
 // ════════════════════════════════════════════════════════════════════════════
 // CONTROL DE CARGAS — módulo unificado
 // Tab A: 📡 GPS (Carga Externa) → usa renderCarga internamente
@@ -13087,7 +13095,9 @@ function renderCarga() {
   var posFG = window._gpsFilPos || '';
   var hayFiltro = jugsSelG.length > 0 || posFG;
 
-  h += "<div id='gps-filtros-bar' style='margin-bottom:12px;padding:12px 14px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--r-md);'>";
+  // En Semanal la vista es de equipo completo — el filtro por jugador/posición no aplica
+  var _filtrosDisplay = (GPS_TAB === 'semanal') ? 'none' : 'block';
+  h += "<div id='gps-filtros-bar' style='margin-bottom:12px;padding:12px 14px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--r-md);display:"+_filtrosDisplay+";'>";
   h += "<div style='display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;'>";
   h += "<div style='font-size:9px;font-weight:800;color:#888;letter-spacing:.06em;text-transform:uppercase;padding-bottom:2px;white-space:nowrap;'>🔍 FILTRAR:</div>";
 
@@ -13127,7 +13137,8 @@ function renderCarga() {
   h += "<select id='gps-fil-pos-global' onchange='aplicarFiltrosGPS()' style='width:100%;padding:7px 10px;border:1px solid var(--border-b);border-radius:var(--r-sm);font-size:12px;background:var(--bg-card);'>";
   h += "<option value=''>Todas las posiciones</option>";
   (typeof POSICIONES_GPS !== 'undefined' ? POSICIONES_GPS : []).forEach(function(pos){
-    h += "<option value='"+pos+"'"+(posFG===pos?' selected':'')+">"+pos+"</option>";
+    var lbl = pos.label || pos;
+    h += "<option value='"+lbl+"'"+(posFG===lbl?' selected':'')+">"+lbl+"</option>";
   });
   h += "</select></div>";
 
@@ -13171,6 +13182,9 @@ function cambiarTabGPS(tab){
   GPS_TAB = tab;
   var el = document.getElementById('gps-tab-content');
   if(el) el.innerHTML = renderGPSTab(tab);
+  // Mostrar/ocultar barra de filtros según tab (no aplica en Semanal)
+  var bar = document.getElementById('gps-filtros-bar');
+  if(bar) bar.style.display = (tab === 'semanal') ? 'none' : 'block';
   // Actualizar estilos de tabs
   document.querySelectorAll('[onclick^="cambiarTabGPS"]').forEach(function(btn){
     var isActive = btn.getAttribute('onclick').includes('"'+tab+'"');
@@ -13321,7 +13335,10 @@ function gpsCargoFiltrado(pidsRestr){
     if(pF){
       var jug = plantel.find(function(p){ return p.id===c.pid; });
       var pos2 = jug ? (jug.pos||jug.posicion||'') : '';
-      if(pos2 !== pF) return false;
+      // pF es el label del grupo (ej: 'Lateral'); buscar si pos2 está en los valores de ese grupo
+      var grpGPS = POSICIONES_GPS.find(function(g){ return (g.label||g)===pF; });
+      var valoresPF = grpGPS ? (grpGPS.valores||[grpGPS]) : [pF];
+      if(valoresPF.indexOf(pos2) === -1) return false;
     }
     if(pidsRestr && pidsRestr.length && !pidsRestr.includes(c.pid)) return false;
     return true;
@@ -13486,7 +13503,7 @@ function renderGPSActividad(){
   h += "<div style='flex:1;min-width:130px;'><label style='font-size:9px;font-weight:700;color:"+DS.text3+";letter-spacing:.08em;text-transform:uppercase;display:block;margin-bottom:4px;'>POSICIÓN</label>";
   h += "<select id='gps-pos-fil' onchange='window._gpsFilPos=this.value;renderTabActividad()' style='width:100%;padding:8px 12px;border:1px solid "+DS.borderB+";border-radius:8px;font-size:12px;background:"+DS.card+";color:"+DS.text1+";'>";
   h += "<option value=''>Todas</option>";
-  POSICIONES_GPS.forEach(function(p){ h += "<option value='"+p+"'"+(p===posFil?' selected':'')+">"+p+"</option>"; });
+  POSICIONES_GPS.forEach(function(p){ var lbl=p.label||p; h += "<option value='"+lbl+"'"+(lbl===posFil?' selected':'')+">"+lbl+"</option>"; });
   h += "</select></div>";
   h += "<div style='min-width:130px;'><label style='font-size:9px;font-weight:700;color:"+DS.text3+";letter-spacing:.08em;text-transform:uppercase;display:block;margin-bottom:4px;'>ESTADO</label>";
   h += "<select id='gps-estado-fil' onchange='renderTabActividad()' style='width:100%;padding:8px 12px;border:1px solid "+DS.borderB+";border-radius:8px;font-size:12px;background:"+DS.card+";color:"+DS.text1+";'>";
@@ -13679,13 +13696,15 @@ function renderGPSActividad(){
   var grupos = {};
   sesionFiltrada.forEach(function(c){
     var jug = plantel.find(function(p){ return p.id===c.pid; });
-    var pos = jug ? (jug.pos||jug.posicion||'') : '';
-    if(!pos) pos = 'Sin pos';
+    var posRaw = jug ? (jug.pos||jug.posicion||'') : '';
+    // Mapear posición exacta al label del grupo GPS
+    var grpMatch = POSICIONES_GPS.find(function(g){ return (g.valores||[g]).indexOf(posRaw) > -1; });
+    var pos = grpMatch ? (grpMatch.label||posRaw) : (posRaw || 'Sin pos');
     if(!grupos[pos]) grupos[pos] = [];
     grupos[pos].push(c);
   });
   // Ordenar posiciones: primero las conocidas en orden estándar, luego el resto
-  var posOrden = ['Portero','Defensa Central','Lateral','Volante','Extremo','Delantero'];
+  var posOrden = POSICIONES_GPS.map(function(g){ return g.label||g; });
   var posConDatos = posOrden.filter(function(pos){ return grupos[pos]&&grupos[pos].length>0; });
   Object.keys(grupos).forEach(function(pos){
     if(grupos[pos].length>0 && posConDatos.indexOf(pos)<0) posConDatos.push(pos);
@@ -14318,18 +14337,29 @@ function renderGPSSemanal(){
   todasFechas.sort();
   if(!todasFechas.length) return "<div style='text-align:center;padding:40px;color:"+DS.text3+";'>Sin datos para el filtro seleccionado.</div>";
 
-  // Semanas: bloques de 7 días
-  var semanas = [];
-  for(var _si=0; _si<todasFechas.length; _si+=7){
-    var _bloque = todasFechas.slice(_si, _si+7);
-    semanas.push({
-      num: 'S'+(Math.floor(_si/7)+1),
-      label: 'Sem. '+(Math.floor(_si/7)+1),
-      inicio: _bloque[0],
-      fin: _bloque[_bloque.length-1],
-      fechas: _bloque
-    });
-  }
+  // Semanas: agrupamiento por semana calendario (lunes → domingo)
+  var _semMap = {};
+  todasFechas.forEach(function(f){
+    var d = new Date(f+'T00:00:00');
+    var dow = d.getDay(); // 0=dom, 1=lun…6=sab
+    var diffLun = (dow === 0) ? -6 : 1 - dow; // días hacia el lunes
+    var lunes = new Date(d); lunes.setDate(d.getDate() + diffLun);
+    var lunKey = lunes.toISOString().slice(0,10);
+    if(!_semMap[lunKey]) _semMap[lunKey] = [];
+    _semMap[lunKey].push(f);
+  });
+  var semanas = Object.keys(_semMap).sort().map(function(lunKey, si){
+    var fechas = _semMap[lunKey].sort();
+    var dom = new Date(lunKey+'T00:00:00'); dom.setDate(dom.getDate()+6);
+    var domKey = dom.toISOString().slice(0,10);
+    return {
+      num: 'S'+(si+1),
+      label: 'Sem. '+(si+1),
+      inicio: lunKey,
+      fin: domKey,
+      fechas: fechas
+    };
+  });
   if(window._gpsSemIdx === undefined || window._gpsSemIdx >= semanas.length) window._gpsSemIdx = semanas.length-1;
   var semIdx = window._gpsSemIdx;
   var semanaActual = semanas[semIdx].fechas;
@@ -14570,8 +14600,10 @@ function renderGPSSemanal(){
   // ── 6a. CARD POSICIONES — barras horizontales ──────────────────
   // Calcular totales por posición
   var posData = [];
-  POSICIONES_GPS.forEach(function(pos){
-    var jugPos = plantelSem.filter(function(j){ return (j.pos||j.posicion)===pos; });
+  POSICIONES_GPS.forEach(function(posGrp){
+    var posLabel  = posGrp.label  || posGrp;
+    var posValores= posGrp.valores|| [posGrp];
+    var jugPos = plantelSem.filter(function(j){ return posValores.indexOf(j.pos||j.posicion||'') > -1; });
     if(!jugPos.length) return;
     var pids = jugPos.map(function(j){return j.id;});
     var sumAct=0, sumAnt=0;
@@ -14579,7 +14611,7 @@ function renderGPSSemanal(){
       if(semanaActual.includes(c.fecha)&&pids.includes(c.pid||c.jugadorId)){ var n=parseFloat(c[window._semPosVar]); if(!isNaN(n)) sumAct+=n; }
       if(semanaAnterior.length&&semanaAnterior.includes(c.fecha)&&pids.includes(c.pid||c.jugadorId)){ var n2=parseFloat(c[window._semPosVar]); if(!isNaN(n2)) sumAnt+=n2; }
     });
-    if(sumAct>0) posData.push({pos:pos,sumAct:sumAct,sumAnt:sumAnt,njugs:jugPos.length});
+    if(sumAct>0) posData.push({pos:posLabel,sumAct:sumAct,sumAnt:sumAnt,njugs:jugPos.length});
   });
   posData.sort(function(a,b){return b.sumAct-a.sumAct;});
   var maxPos = posData.length ? posData[0].sumAct : 1;
@@ -26916,11 +26948,7 @@ function histRenderBiblioteca(){
 }
 window.histRenderBiblioteca = histRenderBiblioteca;
 
-// renderBiblioteca redirige al historial con tab ejercicios
-function renderBiblioteca(){
-  window._histTab = 'biblioteca';
-  renderHistorial();
-}
+// (renderBiblioteca está definida en la sección de ejercicios — línea ~25375)
 
 function abrirBibliotecaModal(){
   ejLoad();
