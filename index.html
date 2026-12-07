@@ -476,6 +476,7 @@ function fbInit() {
     fbBackupAutoInit();      // 💾 Backup automático periódico
     fbAutoRepararHistorial(); // 🔧 Auto-reparación: detecta y reconstruye sesiones huérfanas al arranque
     fbVerificarVersionApp(); // 📱 Verificar que este dispositivo tiene la versión más reciente
+    fbAplicarLimpiezaDisp(); // 🧹 Aplicar disp_limpieza_ts de Firebase al arrancar — protección agresiva
     setTimeout(fbMigrarFotosAntiguas, 3000); // 📸 Migrar fotos antiguas (grandes) a Firebase comprimidas
     if(window._BFC_MIGRAR_HIST_IMGS) setTimeout(_fbMigrarHistImgsAFirebase, 5000); // 📸 Migrar BFC_HIST_IMGS → Firebase y liberar localStorage
     console.log("[BFC Firebase] Conectado a Realtime Database");
@@ -1145,6 +1146,55 @@ function fbVerificarVersionApp(){
   });
 }
 
+// ── Aplicar limpieza de disponibilidad al arrancar ───────────────────────────
+// Lee bfc/disp_limpieza_ts de Firebase y descarta del localStorage local
+// cualquier registro de DISP_DB anterior a esa fecha. Esto garantiza que
+// aunque un dispositivo lleve días sin abrir la app, al arrancar descarta
+// automáticamente los datos históricos invalidados por una limpieza previa.
+function fbAplicarLimpiezaDisp(){
+  if(!window.fbDB) return;
+  window.fbDB.ref('bfc/disp_limpieza_ts').once('value', function(snap){
+    var fbLimpTs = parseInt(snap.val()||0)||0;
+    if(!fbLimpTs) return; // nunca se ha hecho una limpieza — nada que hacer
+    var _localLimpTs = 0; try{ var _ll=localStorage.getItem('BFC_DISP_LIMPIEZA_TS'); if(_ll) _localLimpTs=parseInt(_ll)||0; }catch(e){}
+    var _limpEfectivo = Math.max(fbLimpTs, _localLimpTs);
+    // Guardar el ts de limpieza más reciente localmente
+    try{ localStorage.setItem('BFC_DISP_LIMPIEZA_TS', String(_limpEfectivo)); }catch(e){}
+    // Filtrar DISP_DB en memoria
+    var _antes = safeArr(DISP_DB).length;
+    DISP_DB = safeArr(DISP_DB).filter(function(r){
+      if(!r || !r.fecha) return false;
+      var rTs = new Date(r.fecha).getTime();
+      return rTs >= _limpEfectivo || (r._ts && parseInt(r._ts) >= _limpEfectivo);
+    });
+    // Filtrar también el localStorage (por si DISP_DB aún no había cargado en memoria)
+    try{
+      var _dispRaw = localStorage.getItem('BFC_DISP');
+      if(_dispRaw){
+        var _dispArr = JSON.parse(_dispRaw)||[];
+        var _dispFiltrado = safeArr(_dispArr).filter(function(r){
+          if(!r || !r.fecha) return false;
+          var rTs = new Date(r.fecha).getTime();
+          return rTs >= _limpEfectivo || (r._ts && parseInt(r._ts) >= _limpEfectivo);
+        });
+        if(_dispFiltrado.length < _dispArr.length){
+          localStorage.setItem('BFC_DISP', JSON.stringify(_dispFiltrado));
+          DISP_DB = _dispFiltrado; // sincronizar memoria con localStorage filtrado
+        }
+      }
+    }catch(e){}
+    var _eliminados = _antes - safeArr(DISP_DB).length;
+    if(_eliminados > 0){
+      console.log('[BFC-DISP] Al arrancar: descartados '+_eliminados+' registros anteriores a limpieza del '+new Date(_limpEfectivo).toLocaleString('es-CO'));
+      // Invalidar BFC_DISP_TS para que el listener de disp_ts descargue el estado limpio de Firebase
+      try{ localStorage.removeItem('BFC_DISP_TS'); }catch(e){}
+      _fbRenderPaginaActiva();
+    } else {
+      console.log('[BFC-DISP] Al arrancar: DISP_DB ya está limpio (limpieza: '+new Date(_limpEfectivo).toLocaleString('es-CO')+')');
+    }
+  }, function(e){ console.warn('[BFC-DISP] Error leyendo disp_limpieza_ts:', e.message); });
+}
+
 // Si encuentra sesiones huérfanas (con fotos pero sin registro en historial), las reconstruye
 // automáticamente y las sube a Firebase. Esto hace que el sistema sea auto-reparable:
 // aunque ocurra una pérdida por race condition, se recupera sola en el próximo arranque.
@@ -1785,6 +1835,34 @@ function fbEscucharSubnodos(){
   }, function(e){ console.warn('[BFC-SYNC] ci_db err:', e.message); });
 
   // bfc/disp_ts — timestamp de disponibilidad médica
+  // ── Listener disp_limpieza_ts — protección agresiva cross-device ─────────────
+  // Cuando alguien hace una limpieza desde cualquier dispositivo, este nodo se actualiza.
+  // Todos los dispositivos conectados descartan automáticamente sus datos anteriores a esa fecha.
+  window.fbDB.ref('bfc/disp_limpieza_ts').on('value', function(snapLimp){
+    var fbLimpTs = parseInt(snapLimp.val()||0)||0;
+    if(!fbLimpTs) return;
+    var _localLimpTs = 0; try{ var _ll=localStorage.getItem('BFC_DISP_LIMPIEZA_TS'); if(_ll) _localLimpTs=parseInt(_ll)||0; }catch(e){}
+    // Siempre guardar el ts de limpieza más reciente (nunca retroceder)
+    if(fbLimpTs > _localLimpTs){
+      try{ localStorage.setItem('BFC_DISP_LIMPIEZA_TS', String(fbLimpTs)); }catch(e){}
+      console.log('[BFC-DISP] Limpieza recibida de Firebase: '+new Date(fbLimpTs).toLocaleString('es-CO')+' — filtrando DISP_DB local...');
+      // Filtrar inmediatamente DISP_DB en memoria y localStorage
+      var antes = safeArr(DISP_DB).length;
+      DISP_DB = safeArr(DISP_DB).filter(function(r){
+        if(!r || !r.fecha) return false;
+        var rTs = new Date(r.fecha).getTime();
+        return rTs >= fbLimpTs || (r._ts && parseInt(r._ts) >= fbLimpTs);
+      });
+      if(DISP_DB.length < antes){
+        console.log('[BFC-DISP] Descartados '+(antes-DISP_DB.length)+' registros antiguos por limpieza cross-device');
+        try{ localStorage.setItem('BFC_DISP', JSON.stringify(DISP_DB)); }catch(e){}
+        // Invalidar timestamp local para aceptar los datos limpios de Firebase
+        try{ localStorage.removeItem('BFC_DISP_TS'); }catch(e){}
+        _fbRenderPaginaActiva();
+      }
+    }
+  }, function(e){ console.warn('[BFC-SYNC] disp_limpieza_ts err:', e.message); });
+
   // Escucha el timestamp en tiempo real. Si Firebase tiene un ts más nuevo que el local,
   // limpia el guard y acepta la actualización (fix: iPad ignoraba cambios del computador).
   window.fbDB.ref('bfc/disp_ts').on('value', function(snapTs){
@@ -1798,6 +1876,15 @@ function fbEscucharSubnodos(){
         var v = snapD.val();
         // Aceptar también array vacío explícito (null = nodo eliminado = vacío intencional)
         var arr = v ? (Array.isArray(v) ? v : safeArr(v)) : [];
+        // Aplicar filtro de limpieza también a datos recibidos de Firebase
+        var _limpTs2 = 0; try{ var _lt2=localStorage.getItem('BFC_DISP_LIMPIEZA_TS'); if(_lt2) _limpTs2=parseInt(_lt2)||0; }catch(e){}
+        if(_limpTs2 > 0){
+          arr = arr.filter(function(r){
+            if(!r || !r.fecha) return false;
+            var rTs = new Date(r.fecha).getTime();
+            return rTs >= _limpTs2 || (r._ts && parseInt(r._ts) >= _limpTs2);
+          });
+        }
         if(JSON.stringify(arr)===JSON.stringify(DISP_DB)) return;
         DISP_DB = arr;
         try{ localStorage.setItem('BFC_DISP', JSON.stringify(DISP_DB)); }catch(e){}
@@ -2319,12 +2406,39 @@ function fbGuardarDisp() {
   var ts = Date.now();
   try{ localStorage.setItem('BFC_DISP_TS', String(ts)); }catch(e){}
   window._FB_DISP_TIMEOUT = setTimeout(function() {
-    // Usar el array actual (puede ser [] si se limpió todo — eso es válido y debe subirse)
+    // Filtrar registros anteriores al disp_limpieza_ts local antes de subir
+    // Protección agresiva: ningún dato anterior a la última limpieza sale de este dispositivo
+    var _limpTs = 0; try{ var _lt=localStorage.getItem('BFC_DISP_LIMPIEZA_TS'); if(_lt) _limpTs=parseInt(_lt)||0; }catch(e){}
     var arr = safeArr(DISP_DB);
+    if(_limpTs > 0){
+      var antes = arr.length;
+      arr = arr.filter(function(r){
+        if(!r || !r.fecha) return false;
+        var rTs = new Date(r.fecha).getTime();
+        return rTs >= _limpTs || (r._ts && parseInt(r._ts) >= _limpTs);
+      });
+      if(arr.length < antes) console.log('[BFC-DISP] Filtrados '+(antes-arr.length)+' registros anteriores a limpieza ('+new Date(_limpTs).toLocaleDateString('es-CO')+')');
+      // Mantener DISP_DB en memoria sincronizado con el filtrado
+      DISP_DB = arr;
+      try{ localStorage.setItem('BFC_DISP', JSON.stringify(DISP_DB)); }catch(e){}
+    }
     var payload = { disp_db: arr, disp_ts: ts };
     fbDB.ref('bfc').update(payload).catch(function(e){ console.warn('[BFC] Error sync disp:', e.message); });
     console.log('[BFC-DISP] Guardado en Firebase: '+arr.length+' registros, ts='+ts);
   }, 600);
+}
+
+// ── Registrar limpieza de disponibilidad ─────────────────────────────────────
+// Llamar cuando se borra/limpia disponibilidad médica intencionalmente.
+// Escribe bfc/disp_limpieza_ts en Firebase para que TODOS los dispositivos
+// descarten registros anteriores a esta fecha automáticamente.
+function fbRegistrarLimpiezaDisp() {
+  var ts = Date.now();
+  try{ localStorage.setItem('BFC_DISP_LIMPIEZA_TS', String(ts)); }catch(e){}
+  if(!fbDB) return;
+  fbDB.ref('bfc/disp_limpieza_ts').set(ts).then(function(){
+    console.log('[BFC-DISP] Limpieza registrada en Firebase: ts='+ts+' ('+new Date(ts).toLocaleString('es-CO')+')');
+  }).catch(function(e){ console.warn('[BFC-DISP] Error registrando limpieza:', e.message); });
 }
 
 // ── Guardar disponibilidad táctica (plantilla) de forma aislada ──
@@ -2527,16 +2641,37 @@ function fbForzarSync() {
   var _forzarTs = Date.now();
   var _forzarDispTs = 0; try{ var _fdt=localStorage.getItem('BFC_DISP_TS'); if(_fdt) _forzarDispTs=parseInt(_fdt)||0; }catch(e){}
   var _forzarPdTs = 0; try{ var _fpdt=localStorage.getItem('BFC_PLANTILLA_DISP_TS'); if(_fpdt) _forzarPdTs=parseInt(_fpdt)||0; }catch(e){}
-  // v47: Consultar Firebase primero para disp_ts y plantilla_disp_ts
+  // v47+: Consultar Firebase primero para disp_ts, plantilla_disp_ts Y disp_limpieza_ts
   // Solo incluir disp_db / plantilla_disp en el payload si el local es más reciente que Firebase.
-  // Esto evita que un dispositivo con copia vieja pise los cambios hechos desde otro.
+  // Además filtrar registros anteriores al disp_limpieza_ts antes de subir.
   toast('⏫ Verificando versiones antes de sincronizar...');
   Promise.all([
     fbDB.ref('bfc/disp_ts').once('value'),
-    fbDB.ref('bfc/plantilla_disp_ts').once('value')
+    fbDB.ref('bfc/plantilla_disp_ts').once('value'),
+    fbDB.ref('bfc/disp_limpieza_ts').once('value')
   ]).then(function(snaps) {
     var _fbDispTs = parseInt(snaps[0].val()||0)||0;
     var _fbPdTs   = parseInt(snaps[1].val()||0)||0;
+    var _fbLimpTs = parseInt(snaps[2].val()||0)||0;
+    // Actualizar limpieza local si Firebase tiene una más reciente
+    var _localLimpTs = 0; try{ var _ll2=localStorage.getItem('BFC_DISP_LIMPIEZA_TS'); if(_ll2) _localLimpTs=parseInt(_ll2)||0; }catch(e){}
+    var _limpTsEfectivo = Math.max(_fbLimpTs, _localLimpTs);
+    if(_fbLimpTs > _localLimpTs){ try{ localStorage.setItem('BFC_DISP_LIMPIEZA_TS', String(_fbLimpTs)); }catch(e){} }
+    // Filtrar DISP_DB local por limpieza antes de cualquier comparación o subida
+    if(_limpTsEfectivo > 0){
+      var _antes = safeArr(DISP_DB).length;
+      DISP_DB = safeArr(DISP_DB).filter(function(r){
+        if(!r || !r.fecha) return false;
+        var rTs = new Date(r.fecha).getTime();
+        return rTs >= _limpTsEfectivo || (r._ts && parseInt(r._ts) >= _limpTsEfectivo);
+      });
+      if(DISP_DB.length < _antes){
+        console.log('[BFC-SYNC] fbForzarSync: filtrados '+(_antes-DISP_DB.length)+' registros anteriores a limpieza');
+        try{ localStorage.setItem('BFC_DISP', JSON.stringify(DISP_DB)); }catch(e){}
+        // Recalcular timestamp local tras filtrado
+        _forzarDispTs = 0; try{ var _fdt2=localStorage.getItem('BFC_DISP_TS'); if(_fdt2) _forzarDispTs=parseInt(_fdt2)||0; }catch(e){}
+      }
+    }
     var _incluirDisp = (_forzarDispTs >= _fbDispTs);
     var _incluirPd   = (_forzarPdTs   >= _fbPdTs);
     if(!_incluirDisp) console.log('[BFC-SYNC] fbForzarSync: omitiendo disp_db — Firebase más reciente (fb='+_fbDispTs+' > local='+_forzarDispTs+')');
@@ -2832,7 +2967,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261206.70';
+var BFC_APP_VERSION = '20261207.71';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -31833,6 +31968,8 @@ function _novAltaOk(novId){
     if(typeof fbGuardarPlantillaDisp==='function') fbGuardarPlantillaDisp();
   }
   novSave(); dispSave(); expSave();
+  // Registrar limpieza cruzada — el alta marca el punto a partir del cual los estados anteriores no deben restaurarse
+  if(typeof fbRegistrarLimpiezaDisp === 'function') fbRegistrarLimpiezaDisp();
   var plantel = (JDB&&JDB.length>0)?JDB:(PL||[]);
   var jug = plantel.find(function(j){ return j.id===nv.jugadorId; });
   var nom = jug ? ((jug.nombre||jug.name||'')+' '+(jug.apellido||jug.lastname||'')).trim() : nv.jugadorId;
@@ -31976,6 +32113,8 @@ function _novEliminarOk(id){
     var expRel = safeArr(EXPEDIENTES_DB).find(function(e){ return e.novId===nv.id && e.activo; });
     if(expRel){ expRel.activo=false; expRel.fechaCierre=TODAY; expSave(); }
   }
+  // Registrar limpieza cruzada — el timestamp bloquea que otros dispositivos restauren esta novedad
+  if(typeof fbRegistrarLimpiezaDisp === 'function') fbRegistrarLimpiezaDisp();
   if(typeof toast==='function') toast('🗑️ Novedad eliminada');
   renderDisponibilidad();
 }
