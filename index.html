@@ -2967,7 +2967,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261207.71';
+var BFC_APP_VERSION = '20261207.72';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -4486,9 +4486,9 @@ function plantillaAgregarManual(prefill){
   html += "<div class='fld' style='margin-bottom:10px;'><label style='font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;'>Posición</label><select id='pm-p' class='inp' style='"+_inpStyle+"'>";
   posOpts.forEach(function(p){ html += "<option"+(p===(prefill.pos||'')?' selected':'')+">"+p+"</option>"; });
   html += "</select></div>";
-  html += "<div class='fld' style='margin-bottom:16px;'><label style='font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;'>Etiqueta</label><select id='pm-tag' class='inp' style='"+_inpStyle+"'>";
-  ['Sub-20','A prueba','Invitado','Recuperación'].forEach(function(t){ html += "<option"+(t===(prefill.tag||'Sub-20')?' selected':'')+">"+t+"</option>"; });
-  html += "</select></div>";
+  html += "<div class='fld' style='margin-bottom:16px;'><label style='font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;'>Categoría / División</label>";
+  html += "<input id='pm-tag' list='pm-tag-opts' class='inp' placeholder='Sub-20, Sub-17, Invitado…' value='"+escHtml(prefill.tag||'Sub-20')+"' style='"+_inpStyle+"'>";
+  html += "<datalist id='pm-tag-opts'><option value='Sub-15'><option value='Sub-17'><option value='Sub-19'><option value='Sub-20'><option value='A prueba'><option value='Invitado'><option value='Recuperación'></datalist></div>";
   // Buttons
   html += "<div style='display:flex;flex-direction:column;gap:8px;'>";
   if(editId){
@@ -4566,13 +4566,14 @@ function plantillaLimpiarManual(){
 function plantillaAgregarADB(){
   // Leer datos actuales del formulario temporal (si está abierto)
   var n    = ((document.getElementById('pm-n')||{}).value||'').trim();
+  var ap   = ((document.getElementById('pm-ap')||{}).value||'').trim();
   var edad = parseInt((document.getElementById('pm-edad')||{}).value)||0;
   var fnac = ((document.getElementById('pm-fnac')||{}).value||'').trim();
   var pos  = (document.getElementById('pm-p')||{}).value||'';
-  var tag  = (document.getElementById('pm-tag')||{}).value||'Sub-20';
+  var tag  = ((document.getElementById('pm-tag')||{}).value||'Sub-20').trim();
 
   // Guardar los datos básicos en una variable global temporal para pre-rellenar el form
-  window._manualToDBPrefill = {nombre:n, edad:edad, fechaNac:fnac, pos:pos, tag:tag};
+  window._manualToDBPrefill = {nombre:n, apellido:ap, edad:edad, fechaNac:fnac, pos:pos, tag:tag};
 
   var posOpts = ['Portero','Lateral Derecho','Lateral Izquierdo','Central Derecho','Central Izquierdo','Medio Centro','Volante Interior Derecho','Volante Interior Izquierdo','Media Punta','Extremo Derecho','Extremo Izquierdo','Delantero Centro'];
   var _fs = "width:100%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:9px 12px;color:#fff;font-size:13px;outline:none;box-sizing:border-box;";
@@ -4591,7 +4592,7 @@ function plantillaAgregarADB(){
 
   html += "<div style='display:grid;grid-template-columns:1fr 1fr;gap:0 12px;'>";
   html += fldDB('Nombre *','nombre', n);
-  html += fldDB('Apellido','apellido', '');
+  html += fldDB('Apellido','apellido', ap);
   html += "</div>";
 
   html += "<div style='display:grid;grid-template-columns:1fr 1fr;gap:0 12px;'>";
@@ -4936,12 +4937,13 @@ function plantillaMostrarJugador(jid){
 
   // Store prefill in a global for the edit/ADB flow (safe: modal is about to close)
   window._manualEditPrefill = j._esManual ? {
-    _editId: jid,
-    nombre:  j.nombre||'',
-    edad:    j.edad||'',
-    fechaNac:j.fechaNac||j.fecha_nac||'',
-    pos:     j.pos||j.posicion||'',
-    tag:     j.tag||'Sub-20'
+    _editId:  jid,
+    nombre:   j.nombre||'',
+    apellido: j.apellido||'',
+    edad:     j.edad||'',
+    fechaNac: j.fechaNac||j.fecha_nac||'',
+    pos:      j.pos||j.posicion||'',
+    tag:      j.tag||'Sub-20'
   } : null;
 
   html += "</div>";
@@ -32113,8 +32115,6 @@ function _novEliminarOk(id){
     var expRel = safeArr(EXPEDIENTES_DB).find(function(e){ return e.novId===nv.id && e.activo; });
     if(expRel){ expRel.activo=false; expRel.fechaCierre=TODAY; expSave(); }
   }
-  // Registrar limpieza cruzada — el timestamp bloquea que otros dispositivos restauren esta novedad
-  if(typeof fbRegistrarLimpiezaDisp === 'function') fbRegistrarLimpiezaDisp();
   if(typeof toast==='function') toast('🗑️ Novedad eliminada');
   renderDisponibilidad();
 }
