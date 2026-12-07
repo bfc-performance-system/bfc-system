@@ -2502,7 +2502,7 @@ function fbVolcarALocalStorage() {
     if(safeArr(NOVEDADES_DB).length>0) localStorage.setItem("BFC_NOV", JSON.stringify(NOVEDADES_DB));
     if(safeArr(EXPEDIENTES_DB).length>0) localStorage.setItem("BFC_EXPEDIENTES", JSON.stringify(EXPEDIENTES_DB));
     if(safeArr(IP_DB).length>0) localStorage.setItem("BFC_IP_DB", JSON.stringify(IP_DB));
-    if(Object.keys(_plantillaDisp||{}).length>0) localStorage.setItem("BFC_PLANTILLA_DISP", JSON.stringify(_plantillaDisp));
+    localStorage.setItem("BFC_PLANTILLA_DISP", JSON.stringify(_plantillaDisp||{})); // siempre guardar, incluso {}
     if(safeArr(_bdCamposExtra).length>0) localStorage.setItem("BFC_BD_CAMPOS_EXTRA", JSON.stringify(_bdCamposExtra));
     if(safeArr(PP_DB).length>0) localStorage.setItem("BFC_POSTPARTIDO_DB", JSON.stringify(PP_DB));
     if(safeArr(LESIONES_DB).length>0) localStorage.setItem("bfc_lesiones", JSON.stringify(LESIONES_DB));
@@ -2832,7 +2832,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261206.69';
+var BFC_APP_VERSION = '20261206.70';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
