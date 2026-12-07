@@ -1792,12 +1792,12 @@ function fbEscucharSubnodos(){
     if(!fbTs) return;
     var _localTs = 0; try{ var _lt=localStorage.getItem('BFC_DISP_TS'); if(_lt) _localTs=parseInt(_lt)||0; }catch(e){}
     if(fbTs > _localTs){
-      // Firebase tiene datos más recientes — limpiar guard local y aplicar
-      try{ localStorage.removeItem('BFC_DISP_TS'); }catch(e){}
+      // Firebase tiene datos más recientes — aplicar SIN borrar el guard local primero
+      // (antes se hacía removeItem aquí, dejando ventana abierta al listener de disp_db)
       window.fbDB.ref('bfc/disp_db').once('value', function(snapD){
         var v = snapD.val();
-        if(!v) return;
-        var arr = Array.isArray(v) ? v : safeArr(v);
+        // Aceptar también array vacío explícito (null = nodo eliminado = vacío intencional)
+        var arr = v ? (Array.isArray(v) ? v : safeArr(v)) : [];
         if(JSON.stringify(arr)===JSON.stringify(DISP_DB)) return;
         DISP_DB = arr;
         try{ localStorage.setItem('BFC_DISP', JSON.stringify(DISP_DB)); }catch(e){}
@@ -1808,17 +1808,19 @@ function fbEscucharSubnodos(){
     }
   }, function(e){ console.warn('[BFC-SYNC] disp_ts err:', e.message); });
 
-  // bfc/disp_db — disponibilidad médica (carga inicial cuando no hay ts local)
+  // bfc/disp_db — sólo carga inicial cuando Firebase está vacío y no hay ts local.
+  // Este listener NO sobreescribe si ya hay un BFC_DISP_TS local (cualquier valor > 0).
+  // Si Firebase tiene datos pero el ts local es más reciente, el listener de disp_ts lo maneja.
   window.fbDB.ref('bfc/disp_db').on('value', function(snap){
+    var _localDispTs = 0; try{ var _ldt2=localStorage.getItem('BFC_DISP_TS'); if(_ldt2) _localDispTs=parseInt(_ldt2)||0; }catch(e2){}
+    if(_localDispTs > 0) return; // ts listener maneja todo cuando hay timestamp local
     var v = snap.val();
-    if(!v) return;
+    if(!v) return; // Firebase vacío y sin ts local → no hay nada que cargar
     var arr = Array.isArray(v) ? v : safeArr(v);
     if(JSON.stringify(arr)===JSON.stringify(DISP_DB)) return;
-    var _localDispTs = 0; try{ var _ldt2=localStorage.getItem('BFC_DISP_TS'); if(_ldt2) _localDispTs=parseInt(_ldt2)||0; }catch(e2){}
-    if(_localDispTs > 0) return; // ts listener maneja actualizaciones en tiempo real
     DISP_DB = arr;
     try{ localStorage.setItem('BFC_DISP', JSON.stringify(DISP_DB)); }catch(e){}
-    console.log('[BFC-SYNC] disp_db actualizado (carga inicial sin ts)');
+    console.log('[BFC-SYNC] disp_db carga inicial (sin ts local, Firebase tiene datos)');
     _fbRenderPaginaActiva();
   }, function(e){ console.warn('[BFC-SYNC] disp_db err:', e.message); });
 
@@ -2311,11 +2313,17 @@ function fbEscucharFotosSesion(){
 function fbGuardarDisp() {
   if (!fbDB) return;
   clearTimeout(window._FB_DISP_TIMEOUT);
+  // Generar ts AHORA y guardarlo localmente de inmediato — antes del debounce.
+  // Así el listener de disp_ts nunca puede pisar datos locales más recientes
+  // durante la ventana de 600ms antes de que suba a Firebase.
+  var ts = Date.now();
+  try{ localStorage.setItem('BFC_DISP_TS', String(ts)); }catch(e){}
   window._FB_DISP_TIMEOUT = setTimeout(function() {
-    var ts = Date.now();
-    var payload = { disp_db: safeArr(DISP_DB), disp_ts: ts };
-    try{ localStorage.setItem('BFC_DISP_TS', String(ts)); }catch(e){}
+    // Usar el array actual (puede ser [] si se limpió todo — eso es válido y debe subirse)
+    var arr = safeArr(DISP_DB);
+    var payload = { disp_db: arr, disp_ts: ts };
     fbDB.ref('bfc').update(payload).catch(function(e){ console.warn('[BFC] Error sync disp:', e.message); });
+    console.log('[BFC-DISP] Guardado en Firebase: '+arr.length+' registros, ts='+ts);
   }, 600);
 }
 
@@ -2490,7 +2498,7 @@ function fbVolcarALocalStorage() {
     _histGuardarLocalSinImgs(); // sin base64 — evita saturar localStorage (~10MB)
     localStorage.setItem("BFC_EJERCICIOS", JSON.stringify(EJERCICIOS_DB||[]));
     localStorage.setItem("BFC_NOTIF", JSON.stringify(NOTIF_DB||[]));
-    if(safeArr(DISP_DB).length>0) localStorage.setItem("BFC_DISP", JSON.stringify(DISP_DB));
+    localStorage.setItem("BFC_DISP", JSON.stringify(safeArr(DISP_DB))); // siempre guardar, incluso []
     if(safeArr(NOVEDADES_DB).length>0) localStorage.setItem("BFC_NOV", JSON.stringify(NOVEDADES_DB));
     if(safeArr(EXPEDIENTES_DB).length>0) localStorage.setItem("BFC_EXPEDIENTES", JSON.stringify(EXPEDIENTES_DB));
     if(safeArr(IP_DB).length>0) localStorage.setItem("BFC_IP_DB", JSON.stringify(IP_DB));
@@ -2824,7 +2832,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261206.66';
+var BFC_APP_VERSION = '20261206.69';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -12937,12 +12945,12 @@ var GPS_VARS_GRAFICA = GPS_VARS.map(function(v){ return v.k; }); // todas las va
 
 // Grupos de posición GPS: label visible + valores exactos usados en j.pos del plantel
 var POSICIONES_GPS = [
-  { label: 'Portero',   valores: ['Portero'] },
-  { label: 'Defensa',   valores: ['Central Derecho','Central Izquierdo'] },
-  { label: 'Lateral',   valores: ['Lateral Derecho','Lateral Izquierdo'] },
-  { label: 'Volante',   valores: ['Medio Centro','Volante Interior Derecho','Volante Interior Izquierdo','Media Punta'] },
-  { label: 'Extremo',   valores: ['Extremo Derecho','Extremo Izquierdo'] },
-  { label: 'Delantero', valores: ['Delantero Centro'] }
+  { label: 'Portero',   valores: ['Portero','Portero/a'] },
+  { label: 'Defensa',   valores: ['Central Derecho','Central Izquierdo','Defensa central','Defensa Central','Central','defensa central'] },
+  { label: 'Lateral',   valores: ['Lateral Derecho','Lateral Izquierdo','Lateral','lateral'] },
+  { label: 'Volante',   valores: ['Medio Centro','Medio centro','medio centro','Volante Interior Derecho','Volante Interior Izquierdo','Volante interior','volante interior','Media Punta','Mediapunta','Volante'] },
+  { label: 'Extremo',   valores: ['Extremo Derecho','Extremo Izquierdo','Extremo','extremo'] },
+  { label: 'Delantero', valores: ['Delantero Centro','Delantero','delantero','Punta'] }
 ];
 // ════════════════════════════════════════════════════════════════════════════
 // CONTROL DE CARGAS — módulo unificado
@@ -14611,7 +14619,7 @@ function renderGPSSemanal(){
       if(semanaActual.includes(c.fecha)&&pids.includes(c.pid||c.jugadorId)){ var n=parseFloat(c[window._semPosVar]); if(!isNaN(n)) sumAct+=n; }
       if(semanaAnterior.length&&semanaAnterior.includes(c.fecha)&&pids.includes(c.pid||c.jugadorId)){ var n2=parseFloat(c[window._semPosVar]); if(!isNaN(n2)) sumAnt+=n2; }
     });
-    if(sumAct>0) posData.push({pos:posLabel,sumAct:sumAct,sumAnt:sumAnt,njugs:jugPos.length});
+    posData.push({pos:posLabel,sumAct:sumAct,sumAnt:sumAnt,njugs:jugPos.length});
   });
   posData.sort(function(a,b){return b.sumAct-a.sumAct;});
   var maxPos = posData.length ? posData[0].sumAct : 1;
