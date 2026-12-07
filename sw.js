@@ -9,7 +9,7 @@
 // - Cuando hay una versión nueva, la instala y recarga la app sola
 // ══════════════════════════════════════════════════════════════════════
 
-const BFC_CACHE_VERSION = '20261204.61'; // ← mismo número que BFC_APP_VERSION en index.html
+const BFC_CACHE_VERSION = '20261206.62'; // ← mismo número que BFC_APP_VERSION en index.html
 const BFC_CACHE_NAME = 'bfc-pms-v' + BFC_CACHE_VERSION;
 
 // Archivos que se guardan en caché para funcionar sin internet
