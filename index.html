@@ -2824,7 +2824,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261206.62';
+var BFC_APP_VERSION = '20261206.63';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -25338,12 +25338,12 @@ function ejLoadImg(id, inp){
   var r = new FileReader();
   r.onload = function(e){
     // Comprimir imagen antes de guardar (igual que fotos de jugadores)
-    _comprimirYSubir(e.target.result, false, id, function(key, comprimida){
-      var ej = safeArr(EJERCICIOS_DB).find(function(x){ return x.id===key; });
+    comprimirFotoParaFirebase(e.target.result, function(comprimida){
+      var ej = safeArr(EJERCICIOS_DB).find(function(x){ return x.id===id; });
       if(ej){
         ej.img = comprimida;
         ejSave();
-        var prev = document.getElementById('ej-img-prev-'+key);
+        var prev = document.getElementById('ej-img-prev-'+id);
         if(prev) prev.innerHTML = "<img src='"+comprimida+"' style='width:100%;height:100%;object-fit:cover;'>";
       }
     });
