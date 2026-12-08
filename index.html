@@ -2377,28 +2377,45 @@ function fbEscucharSubnodos(){
     _fbRenderPaginaActiva();
   }, function(e){ console.warn('[BFC-SYNC] lesiones_db err:', e.message); });
 
-  // 12. bfc/manual_jug — ts guard: solo aplica si remoto >= local
-  window.fbDB.ref('bfc/manual_jug').on('value', function(snap){
-    var v = snap.val();
-    if(v === undefined || v === null) return;
-    var _newManual = safeArr(v);
-    var _localManualTs = 0; try{ var _lmt=localStorage.getItem('BFC_MANUAL_JUG_TS'); if(_lmt) _localManualTs=parseInt(_lmt)||0; }catch(e){}
-    // Para el ts guard, leer ts del payload raíz via bfc/ts
-    window.fbDB.ref('bfc/ts').once('value', function(tsSnap){
-      var _remoteTs = tsSnap.val() || 0;
-      if(_remoteTs >= _localManualTs){
-        if(JSON.stringify(_newManual) !== JSON.stringify(_plantillaManual)){
-          _plantillaManual = _newManual;
-          try{
-            localStorage.setItem('BFC_MANUAL_JUG', JSON.stringify(_plantillaManual));
-            localStorage.setItem('BFC_MANUAL_JUG_TS', String(_remoteTs));
-          }catch(e){}
-          console.log('[BFC-SYNC] manual_jug actualizado desde Firebase (subnodo)');
-          _fbRenderPaginaActiva();
-        }
-      }
-    });
-  }, function(e){ console.warn('[BFC-SYNC] manual_jug err:', e.message); });
+  // 12. bfc/manual_jug — listener por child (escritura por ID, no-destructiva)
+  // child_added: agrega jugadores nuevos que lleguen de otro dispositivo
+  window.fbDB.ref('bfc/manual_jug').on('child_added', function(snap){
+    var jug = snap.val();
+    if(!jug || !jug.id) return;
+    var _yaExiste = safeArr(_plantillaManual).some(function(m){ return m.id === jug.id; });
+    if(!_yaExiste){
+      _plantillaManual.push(jug);
+      try{ localStorage.setItem('BFC_MANUAL_JUG', JSON.stringify(_plantillaManual)); }catch(e){}
+      console.log('[BFC-SYNC] manual_jug: jugador agregado desde Firebase:', jug.nombre, jug.apellido);
+      _fbRenderPaginaActiva();
+    }
+  }, function(e){ console.warn('[BFC-SYNC] manual_jug child_added err:', e.message); });
+  // child_changed: actualiza datos si el jugador fue editado en otro dispositivo
+  window.fbDB.ref('bfc/manual_jug').on('child_changed', function(snap){
+    var jug = snap.val();
+    if(!jug || !jug.id) return;
+    var _idx = safeArr(_plantillaManual).findIndex(function(m){ return m.id === jug.id; });
+    if(_idx >= 0){
+      _plantillaManual[_idx] = jug;
+    } else {
+      _plantillaManual.push(jug);
+    }
+    try{ localStorage.setItem('BFC_MANUAL_JUG', JSON.stringify(_plantillaManual)); }catch(e){}
+    console.log('[BFC-SYNC] manual_jug: jugador actualizado desde Firebase:', jug.nombre, jug.apellido);
+    _fbRenderPaginaActiva();
+  }, function(e){ console.warn('[BFC-SYNC] manual_jug child_changed err:', e.message); });
+  // child_removed: elimina jugador si fue borrado desde otro dispositivo
+  window.fbDB.ref('bfc/manual_jug').on('child_removed', function(snap){
+    var id = snap.key;
+    if(!id) return;
+    var _antes = safeArr(_plantillaManual).length;
+    _plantillaManual = safeArr(_plantillaManual).filter(function(m){ return m.id !== id; });
+    if(_plantillaManual.length !== _antes){
+      try{ localStorage.setItem('BFC_MANUAL_JUG', JSON.stringify(_plantillaManual)); }catch(e){}
+      console.log('[BFC-SYNC] manual_jug: jugador eliminado desde Firebase:', id);
+      _fbRenderPaginaActiva();
+    }
+  }, function(e){ console.warn('[BFC-SYNC] manual_jug child_removed err:', e.message); });
 
 }
 
@@ -2567,7 +2584,7 @@ function fbGuardar() {
       mc_hist_ts: (function(){ var t=0; try{ var s=localStorage.getItem('bfc_mc_hist_ts'); if(s) t=parseInt(s)||0; }catch(e){} return t||Date.now(); })(),
       campos_extra: _fbCamposExtra,
       perf_vars_cfg: _fbPerfCfg,
-      manual_jug: safeArr(_plantillaManual),
+      // ⚠️ manual_jug EXCLUIDO: escritura por ID individual abajo — nunca destructivo
       ses_hist: _fbSesHist,
       ts: Date.now()
     };
@@ -2590,6 +2607,8 @@ function fbGuardar() {
     if(safeArr(CARGA).length>0){ var _cargaUpd={}; safeArr(CARGA).forEach(function(r){ if(r&&r.id) _cargaUpd[r.id]=r; }); if(Object.keys(_cargaUpd).length>0) fbDB.ref('bfc/carga').update(_cargaUpd).catch(function(e){ console.warn('[BFC-SYNC] carga err:',e.message); }); }
     // ✅ bien_extra: escritura por ID
     if(safeArr(BIEN_EXTRA).length>0){ var _beUpd={}; safeArr(BIEN_EXTRA).forEach(function(r){ if(r&&r.id) _beUpd[r.id]=r; }); if(Object.keys(_beUpd).length>0) fbDB.ref('bfc/bien_extra').update(_beUpd).catch(function(e){ console.warn('[BFC-SYNC] bien_extra err:',e.message); }); }
+    // ✅ manual_jug: escritura por ID — jugadores manuales/prueba, nunca destructivo
+    if(safeArr(_plantillaManual).length>0){ var _manUpd={}; safeArr(_plantillaManual).forEach(function(r){ if(r&&r.id) _manUpd[r.id]=r; }); if(Object.keys(_manUpd).length>0) fbDB.ref('bfc/manual_jug').update(_manUpd).catch(function(e){ console.warn('[BFC-SYNC] manual_jug err:',e.message); }); }
     // ✅ jdb: escritura por ID — jugadores DB (fotos excluidas), nunca destructivo
     if(safeArr(jdbSinFotos).length>0){ var _jdbUpd={}; safeArr(jdbSinFotos).forEach(function(r){ if(r&&r.id) _jdbUpd[r.id]=r; }); if(Object.keys(_jdbUpd).length>0) fbDB.ref('bfc/jdb').update(_jdbUpd).catch(function(e){ console.warn('[BFC-SYNC] jdb err:',e.message); }); }
     // ✅ evs: escritura por ID — eventos
@@ -2745,7 +2764,7 @@ function fbForzarSync() {
       // ⚠️ gps_cat EXCLUIDO: se escribe por ID individual abajo
       campos_extra: _fbCamposExtra,
       perf_vars_cfg: _fbPerfCfg,
-      manual_jug: safeArr(_plantillaManual),
+      // ⚠️ manual_jug EXCLUIDO: escritura por ID individual abajo — nunca destructivo
       ses_hist: _fbSesHistF,
       cancha_pos: (Object.keys(_canchaPos||{}).length > 0) ? _canchaPos : undefined,
       ts: _forzarTs
@@ -2767,6 +2786,8 @@ function fbForzarSync() {
     if(safeArr(SDB).length>0){ var _forzSdbUp={}; safeArr(SDB).forEach(function(r){ if(r&&r.id) _forzSdbUp[r.id]=r; }); if(Object.keys(_forzSdbUp).length>0) fbDB.ref('bfc/sdb').update(_forzSdbUp).catch(function(e){ console.warn('[BFC-SYNC] forzar sdb err:',e.message); }); }
     // ✅ jdb: escritura por ID — jugadores, no destructivo
     if(safeArr(jdbSinFotosForzar).length>0){ var _forzJdbUp={}; safeArr(jdbSinFotosForzar).forEach(function(r){ if(r&&r.id) _forzJdbUp[r.id]=r; }); if(Object.keys(_forzJdbUp).length>0) fbDB.ref('bfc/jdb').update(_forzJdbUp).catch(function(e){ console.warn('[BFC-SYNC] forzar jdb err:',e.message); }); }
+    // ✅ manual_jug: escritura por ID — jugadores manuales/prueba, no destructivo
+    if(safeArr(_plantillaManual).length>0){ var _forzManUpd={}; safeArr(_plantillaManual).forEach(function(r){ if(r&&r.id) _forzManUpd[r.id]=r; }); if(Object.keys(_forzManUpd).length>0) fbDB.ref('bfc/manual_jug').update(_forzManUpd).catch(function(e){ console.warn('[BFC-SYNC] forzar manual_jug err:',e.message); }); }
     // ✅ carga: escritura por ID — carga externa, no destructivo
     if(safeArr(CARGA).length>0){ var _forzCargaUp={}; safeArr(CARGA).forEach(function(r){ if(r&&r.id) _forzCargaUp[r.id]=r; }); if(Object.keys(_forzCargaUp).length>0) fbDB.ref('bfc/carga').update(_forzCargaUp).catch(function(e){ console.warn('[BFC-SYNC] forzar carga err:',e.message); }); }
     // ✅ evs: escritura por ID — eventos, no destructivo
@@ -3025,7 +3046,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261207.75';
+var BFC_APP_VERSION = '20261208.76';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -4582,6 +4603,8 @@ function plantillaConfirmarManual(editId){
     var jug = {id:'manual_'+_tsManual, nombre:n, apellido:ap, edad:edad, fechaNac:fnac, pos:pos, posicion:pos, tag:tag, _esManual:true};
     _plantillaManual.push(jug);
     try{ localStorage.setItem('BFC_MANUAL_JUG', JSON.stringify(_plantillaManual)); localStorage.setItem('BFC_MANUAL_JUG_TS', String(_tsManual)); }catch(e){}
+    // ✅ Escritura inmediata por ID — garantiza que este jugador llega a Firebase sin esperar fbGuardar
+    if(window.fbDB){ var _mJugUpd={}; _mJugUpd[jug.id]=jug; window.fbDB.ref('bfc/manual_jug').update(_mJugUpd).catch(function(e){ console.warn('[BFC-SYNC] manual_jug nuevo err:',e.message); }); }
     if(typeof fbGuardar==='function') fbGuardar();
     closeModal();
     renderPlantilla();
@@ -4591,9 +4614,10 @@ function plantillaConfirmarManual(editId){
 
 function plantillaEliminarManual(id){
   _plantillaManual = _plantillaManual.filter(function(j){ return j.id!==id; });
-  // Usar timestamp nuevo para ganar comparación en listener de Firebase y evitar que otro dispositivo restaure el eliminado
   var _tsAhora = Date.now();
   try{ localStorage.setItem('BFC_MANUAL_JUG', JSON.stringify(_plantillaManual)); localStorage.setItem('BFC_MANUAL_JUG_TS', String(_tsAhora)); }catch(e){}
+  // ✅ Eliminar solo este ID en Firebase — nunca toca los otros jugadores manuales
+  if(window.fbDB){ var _mDelUpd={}; _mDelUpd[id]=null; window.fbDB.ref('bfc/manual_jug').update(_mDelUpd).catch(function(e){ console.warn('[BFC-SYNC] manual_jug eliminar err:',e.message); }); }
   if(typeof fbGuardar==='function') fbGuardar();
   renderPlantilla();
 }
