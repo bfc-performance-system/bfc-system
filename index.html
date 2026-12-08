@@ -462,11 +462,69 @@ var BFC_USER_NAME = (function(){
   try{ var n = localStorage.getItem('bfc_user_name'); return n||'Usuario'; }catch(e){ return 'Usuario'; }
 })();
 
+// ════════════════════════════════════════════════════════════════════════════
+// 🗑️ ELIMINADOS PERSISTENTES — carga desde Firebase + localStorage al arranque
+// Solución definitiva para que los jugadores eliminados nunca reaparezcan.
+// Se llama ANTES de cualquier listener de JDB para que el filtro esté listo.
+// ════════════════════════════════════════════════════════════════════════════
+function fbCargarEliminados() {
+  if (!window.fbDB) return;
+  // 1. Leer desde localStorage primero (disponible inmediatamente, sin esperar red)
+  try {
+    var _elimLocal = JSON.parse(localStorage.getItem('bfc_jdb_eliminados') || '{}');
+    if (_elimLocal && typeof _elimLocal === 'object') {
+      window._bfcEliminados = _elimLocal;
+      console.log('[BFC-ELIM] Eliminados cargados desde localStorage:', Object.keys(_elimLocal).length, 'registros');
+    }
+  } catch(e) {}
+  // 2. Leer desde Firebase (autoritativo — sincroniza entre todos los dispositivos)
+  window.fbDB.ref('bfc/jdb_eliminados').once('value', function(snap) {
+    var v = snap.val();
+    if (v && typeof v === 'object') {
+      // Merge: unir los de Firebase con los locales (Firebase es la fuente de verdad)
+      window._bfcEliminados = Object.assign(window._bfcEliminados || {}, v);
+      try { localStorage.setItem('bfc_jdb_eliminados', JSON.stringify(window._bfcEliminados)); } catch(e) {}
+      // Aplicar filtro retroactivo sobre JDB ya cargado desde localStorage
+      var _elim = window._bfcEliminados;
+      var _antes = safeArr(JDB).length;
+      JDB = safeArr(JDB).filter(function(j) { return !_elim[j.id]; });
+      if (JDB.length !== _antes) {
+        try { localStorage.setItem('bfc_jdb', _jdbLocalSinFotos(JDB)); } catch(e) {}
+        console.log('[BFC-ELIM] Filtro retroactivo aplicado: eliminados ' + (_antes - JDB.length) + ' jugador(es) del JDB local');
+        _fbRenderPaginaActiva();
+      }
+      console.log('[BFC-ELIM] Eliminados sincronizados desde Firebase:', Object.keys(_elim).length, 'registros');
+    }
+  }, function(e) { console.warn('[BFC-ELIM] Error al leer eliminados:', e.message); });
+  // 3. Listener en tiempo real: si se elimina un jugador desde otro dispositivo, se aplica aquí también
+  window.fbDB.ref('bfc/jdb_eliminados').on('child_added', function(snap) {
+    var id = snap.key;
+    var ts = snap.val();
+    if (!id || !ts) return;
+    if (!window._bfcEliminados) window._bfcEliminados = {};
+    if (!window._bfcEliminados[id]) {
+      window._bfcEliminados[id] = ts;
+      try { localStorage.setItem('bfc_jdb_eliminados', JSON.stringify(window._bfcEliminados)); } catch(e) {}
+      // Filtrar de JDB en tiempo real si llega eliminación de otro dispositivo
+      var _antes2 = safeArr(JDB).length;
+      JDB = safeArr(JDB).filter(function(j) { return j.id !== id; });
+      if (JDB.length !== _antes2) {
+        PL = safeArr(PL).filter(function(p) { return p.id !== id; });
+        try { localStorage.setItem('bfc_jdb', _jdbLocalSinFotos(JDB)); } catch(e) {}
+        try { localStorage.setItem('bfc_pl', JSON.stringify(PL)); } catch(e) {}
+        console.log('[BFC-ELIM] Jugador eliminado en tiempo real desde otro dispositivo:', id);
+        _fbRenderPaginaActiva();
+      }
+    }
+  });
+}
+
 function fbInit() {
   if (!FIREBASE_ENABLED) return;
   try {
     if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
     fbDB = firebase.database();
+    fbCargarEliminados();    // 🗑️ Cargar lista de eliminados desde Firebase ANTES de cualquier listener — solución definitiva rereaparición
     fbEscuchar();
     fbEscucharSubnodos();    // 🔄 Listeners dedicados por sub-nodo — sync garantizado aunque nodo raíz sea grande
     fbEscucharFotos();       // 📸 Listener dedicado bfc/fotos — sync fotos en tiempo real
@@ -2967,7 +3025,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261207.72';
+var BFC_APP_VERSION = '20261207.75';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -3085,6 +3143,17 @@ function cargar() {
   try { JDB = JSON.parse(localStorage.getItem("bfc_jdb") || "[]"); if(!Array.isArray(JDB)) JDB=[]; } catch(e) { JDB = []; }
   // Si el JDB guardado tiene pocos jugadores (demo viejo o datos corruptos), limpiarlo para que se cargue el demo de 33
   if (JDB.length > 0 && JDB.length < 1) { JDB = []; try{ localStorage.removeItem("bfc_jdb"); }catch(e){} }
+  // 🗑️ Aplicar filtro de eliminados al cargar desde localStorage — ANTES de usar JDB
+  (function(){
+    try {
+      var _elimLS = JSON.parse(localStorage.getItem('bfc_jdb_eliminados') || '{}');
+      if (_elimLS && typeof _elimLS === 'object' && Object.keys(_elimLS).length > 0) {
+        window._bfcEliminados = _elimLS;
+        JDB = safeArr(JDB).filter(function(j){ return !_elimLS[j.id]; });
+        console.log('[BFC-ELIM] Filtro de eliminados aplicado al arranque desde localStorage:', Object.keys(_elimLS).length, 'IDs en lista negra');
+      }
+    } catch(e) {}
+  })();
   try { SDB = JSON.parse(localStorage.getItem("bfc_sdb") || "[]"); if(!Array.isArray(SDB)) SDB=[]; } catch(e) { SDB = []; }
   try { LESIONES_DB = safeArr(JSON.parse(localStorage.getItem("bfc_lesiones") || "[]")); } catch(e) { LESIONES_DB=[]; }
   try { BIEN_EXTRA = safeArr(JSON.parse(localStorage.getItem("bfc_bien_extra") || "[]")); } catch(e) { BIEN_EXTRA=[]; } // v39 fix: restore en arranque frío sin Firebase
@@ -3124,33 +3193,8 @@ function cargar() {
       {id:"e5",fecha:fD(y,m,24),tipo:"entrenamiento",titulo:"Entrenamiento integrado",hora:"09:00",lugar:"CAR BFC",notas:""}
     ];
   }
-  if (!JDB || JDB.length < 1) JDB = [
-    {id:'j1781271769226',nombre:'Jacky Joel',apellido:'Muñoz Yerena ',tipoDoc:'TI',doc:'1044918437',fechaNac:'2009-01-15',correo:'jacky09joel@gmail.com',telefono:'3116148590',direccion:'calle 4A-1 - El tesoro',pos:'Extremo',num:11,pierna:'Derecha',estatura:171,peso:70,nac:'Colombiana',sangre:'O+',eps:'Mutual ser ',acudiente:'Jaquelin Yerena Escobar ',parentesco:'Madre',docAcud:'',telAcud:'3207454329',dirAcud:'calle 4A-1 - El tesoro',foto:null},
-    {id:'j1781272296764',nombre:'Miguel Angel',apellido:'Agamez Cabarcas ',tipoDoc:'TI',doc:'1201214206',fechaNac:'2009-05-15',correo:'agamezcabarcasmiguelangel@gmail.com',telefono:'3113137154',direccion:'Tranversal 44 #102-102',pos:'Medio centro',num:16,pierna:'Izquierda',estatura:180,peso:78,nac:'Colombiana',sangre:'A+',eps:'Nueva EPS ',acudiente:'Fermina cabarcas Castillo',parentesco:'Madre',docAcud:'',telAcud:'3167984525',dirAcud:'Tranversal 44 #102-102',foto:null},
-    {id:'j1781273161782',nombre:'Alberto Mario',apellido:'Orozco Rodriguez ',tipoDoc:'CC',doc:'1045306572',fechaNac:'2006-04-29',correo:'Alberto2006orozco@gmail.com',telefono:'3008745689',direccion:'calle 34B #8A-59',pos:'Medio centro',num:21,pierna:'Derecha',estatura:0,peso:7,nac:'Colombiana',sangre:'O+',eps:'Mutual Ser ',acudiente:'Yoemis Ester Rodriguez De los reyes ',parentesco:'Madre',docAcud:'22486700',telAcud:'3008309612',dirAcud:'carrera 1c- 6sur arroyondo ',foto:null},
-    {id:'j1781273357370',nombre:'Alexander',apellido:'Licona Iriarte',tipoDoc:'CC',doc:'1043296130',fechaNac:'2005-03-26',correo:'Alexlicona05@gmail.com',telefono:'3205487214',direccion:'Calle 35 #37-37',pos:'Medio centro',num:26,pierna:'Derecha',estatura:179,peso:74,nac:'Colombiana',sangre:'O+',eps:'Salud Total',acudiente:'Ingrid Iriarte',parentesco:'Madre',docAcud:'33101891',telAcud:'+56 958342122',dirAcud:'',foto:null},
-    {id:'j1781273622499',nombre:'Sebastian Andres',apellido:'Caballero Sarmiento ',tipoDoc:'CC',doc:'1047336766',fechaNac:'2006-02-12',correo:'sebascasar07@gmail.com',telefono:'3012343028',direccion:'calle 44B #10e-77',pos:'Medio centro',num:6,pierna:'Derecha',estatura:187,peso:89,nac:'Colombiana',sangre:'O+',eps:'Sura',acudiente:'Andry Guzman ',parentesco:'Esposo/a',docAcud:'',telAcud:'3023661913',dirAcud:'',foto:null},
-    {id:'j1781273853199',nombre:'Jhoynner David',apellido:'Lozano Aragon ',tipoDoc:'CC',doc:'1047048346',fechaNac:'2005-03-22',correo:'Jhoynnerlozano3@gmail.com',telefono:'3215343260',direccion:'calle 99c #1sur - 03 Villa San Carlos ',pos:'Delantero',num:18,pierna:'Derecha',estatura:178,peso:74,nac:'Colombiana',sangre:'O+',eps:'Nueva EPS',acudiente:'Carlos Lozano',parentesco:'Otro',docAcud:'',telAcud:'3015387407',dirAcud:'',foto:null},
-    {id:'j1781274074622',nombre:'Sebastian',apellido:'Borja Quiñonez ',tipoDoc:'CC',doc:'1087793012',fechaNac:'2006-03-05',correo:'borja7240@gmail.com',telefono:'3128411919',direccion:'Carrera 1Esur #4b1a-29 Malambo',pos:'Extremo',num:24,pierna:'Derecha',estatura:180,peso:76,nac:'Colombiana',sangre:'A+',eps:'Sanitas ',acudiente:'Luz Mary Zapata ',parentesco:'Otro',docAcud:'',telAcud:'3052665209',dirAcud:'',foto:null},
-    {id:'j1781274315772',nombre:'David',apellido:'Taboada Farine',tipoDoc:'CC',doc:'1042249510',fechaNac:'2006-08-12',correo:'davidtaboadafarine123@gmail.com',telefono:'3156418212',direccion:'carrera 60 #75-102',pos:'Volante interior',num:24,pierna:'Derecha',estatura:171,peso:65,nac:'Colombiana',sangre:'O+',eps:'Sura ',acudiente:'Samuel Taboada',parentesco:'Hermano/a',docAcud:'',telAcud:'3008007785',dirAcud:'',foto:null},
-    {id:'j1781274566542',nombre:'Darwin Daez',apellido:'Torres Redondo ',tipoDoc:'TI',doc:'1131068704',fechaNac:'2008-06-15',correo:'darwindaeztorresredondo@gmail.com',telefono:'3243549279',direccion:'carrera 10 #33a-35',pos:'Extremo',num:7,pierna:'Derecha',estatura:182,peso:72,nac:'Colombiana',sangre:'O-',eps:'Sanitas ',acudiente:'Marian Redondo ',parentesco:'Madre',docAcud:'',telAcud:'3246859888',dirAcud:'carrera 10 #33a-35',foto:null},
-    {id:'j1781274761353',nombre:'Cristian David',apellido:'Peñate Mercado ',tipoDoc:'CC',doc:'1044611189',fechaNac:'2005-07-14',correo:'penate446@gmail.com',telefono:'3015832293',direccion:'calle 51B #1sur-11',pos:'Delantero',num:19,pierna:'Derecha',estatura:178,peso:82,nac:'Colombiana',sangre:'O+',eps:'Salud total ',acudiente:'Jackelin Mercado',parentesco:'Madre',docAcud:'',telAcud:'3005774888',dirAcud:'calle 51B #1sur-11',foto:null},
-    {id:'j1781275047812',nombre:'Omar Alfredo',apellido:'Cassiani Valdez',tipoDoc:'CC',doc:'1041692784',fechaNac:'2006-04-28',correo:'omarcassiani6@gmail.com',telefono:'3246408104',direccion:'calle 72c 17a#-03',pos:'Defensa central',num:37,pierna:'Derecha',estatura:192,peso:83,nac:'Colombiana',sangre:'O+',eps:'Salud Total ',acudiente:'Librada Valdez ',parentesco:'Madre',docAcud:'calle 72c 17a#-03',telAcud:'3215775057',dirAcud:'',foto:null},
-    {id:'j1781275214150',nombre:'Sebastian',apellido:'Guerra Navarro ',tipoDoc:'CC',doc:'1000409623',fechaNac:'2001-01-08',correo:'sebastianguerranavarro@hotmail.com',telefono:'3113191721',direccion:'Carrera 71 #98-55',pos:'Portero',num:1,pierna:'Derecha',estatura:189,peso:88,nac:'Colombiana',sangre:'A+',eps:'Sura ',acudiente:'Daniela Duque',parentesco:'Esposo/a',docAcud:'1017248750',telAcud:'3105578729',dirAcud:'Carrera 71 #98-55',foto:null},
-    {id:'j1781275410436',nombre:'Carlos Antonio',apellido:'Olmos  Navarro',tipoDoc:'CC',doc:'1103739932',fechaNac:'2005-03-11',correo:'carlitos052022@hotmail.com',telefono:'3108207973',direccion:'calle 40b #20-61',pos:'Defensa central',num:2,pierna:'Izquierda',estatura:185,peso:86,nac:'Colombiana',sangre:'A+',eps:'Salud Total ',acudiente:'Liliana Navarro',parentesco:'Madre',docAcud:'64477956',telAcud:'3208614894',dirAcud:'calle 40b #20-61',foto:null},
-    {id:'j1781276174088',nombre:'Alex Mauricio',apellido:'Mosquera Mosquera ',tipoDoc:'CC',doc:'1078458400',fechaNac:'2006-08-09',correo:'alexmauriciocha@gmail.com',telefono:'3007036458',direccion:'calle 40b #20-61',pos:'Portero',num:66,pierna:'Derecha',estatura:189,peso:87,nac:'Colombiana',sangre:'O+',eps:'Sanitas ',acudiente:'Liliana Navarro',parentesco:'Otro',docAcud:'',telAcud:'3208614894',dirAcud:'',foto:null},
-    {id:'j1781276399372',nombre:'Jhon Jarry',apellido:'Cortez Caldas ',tipoDoc:'CC',doc:'1062286239',fechaNac:'2006-07-22',correo:'cortezjhonjarry869@gmail.com',telefono:'3229146962',direccion:'carrera 5c #34-07 Limon ',pos:'Defensa central',num:20,pierna:'Izquierda',estatura:182,peso:81,nac:'Colombiana',sangre:'O+',eps:'Nueva Eps ',acudiente:'Jhon Cortez ',parentesco:'Padre',docAcud:'',telAcud:'3207401454',dirAcud:'Puerto Tejada Cauca ',foto:null},
-    {id:'j1781276567190',nombre:'William',apellido:'Mosquera Borja ',tipoDoc:'CC',doc:'1011392217',fechaNac:'2005-01-09',correo:'smithmosquera2005@gmail.com',telefono:'3150504248',direccion:'',pos:'Lateral',num:14,pierna:'Derecha',estatura:180,peso:74,nac:'Colombiana',sangre:'O+',eps:'Nueva Eps ',acudiente:'Luz Mary Zapata ',parentesco:'Otro',docAcud:'',telAcud:'3052665209',dirAcud:'',foto:null},
-    {id:'j1781276724625',nombre:'Yeferson',apellido:'Moreno Mosquera ',tipoDoc:'CC',doc:'1007872800',fechaNac:'2004-01-16',correo:'Yefersonmorenomosquera99@gmail.com',telefono:'3151025555',direccion:'Tranversal 44 102 -167',pos:'Lateral',num:15,pierna:'Derecha',estatura:183,peso:80,nac:'Colombiana',sangre:'O+',eps:'Sura ',acudiente:'Cristina Mosquera Chaverra',parentesco:'Madre',docAcud:'',telAcud:'3122626161',dirAcud:'Tranversal 44 102 -167',foto:null},
-    {id:'j1781276950984',nombre:'Yesid David',apellido:'Garcia Garcia ',tipoDoc:'CC',doc:'1048274158',fechaNac:'2006-07-01',correo:'gyesid096@gmail.com',telefono:'3017272013',direccion:'carrera 6 #33-17',pos:'Extremo',num:17,pierna:'Derecha',estatura:176,peso:76,nac:'Colombiana',sangre:'A+',eps:'Salud Total ',acudiente:'Viviana Garces ',parentesco:'Madre',docAcud:'',telAcud:'3008455780',dirAcud:'carrera 6 #33-17',foto:null},
-    {id:'j1781277149228',nombre:'Fabian David',apellido:'Correa Gamero ',tipoDoc:'CC',doc:'1046698121',fechaNac:'2006-06-10',correo:'20fabiancorrera20@gmail.com',telefono:'3046266286',direccion:'carrera  7a sur #46-23  cuidadela 20 de Julio ',pos:'Lateral',num:27,pierna:'Izquierda',estatura:172,peso:73,nac:'Colombiana',sangre:'O+',eps:'Cajacopi',acudiente:'Fabian Correa',parentesco:'Padre',docAcud:'',telAcud:'3023061821',dirAcud:'carrera  7a sur #46-23  cuidadela 20 de Julio ',foto:null},
-    {id:'j1781277531670',nombre:'Marlon Brandon',apellido:'Carabalí Lopez ',tipoDoc:'CC',doc:'1003371779',fechaNac:'2003-01-10',correo:'marloncarabali663@gmail.com',telefono:'3104001771',direccion:'calle 39 #18-37',pos:'Extremo',num:25,pierna:'Derecha',estatura:178,peso:70,nac:'Colombiana',sangre:'A+',eps:'Sura ',acudiente:'Luz Mery Lopez ',parentesco:'Madre',docAcud:'',telAcud:'3112278488',dirAcud:'',foto:null},
-    {id:'j1781277907543',nombre:'Phillippe Saul',apellido:'Oviedo Sepulveda',tipoDoc:'CC',doc:'1130294704',fechaNac:'2007-10-31',correo:'phillipeoviedo36@gmail.com',telefono:'3001439545',direccion:'carrera 24 #69-26',pos:'Volante interior',num:23,pierna:'Derecha',estatura:165,peso:64,nac:'Colombiana',sangre:'O+',eps:'Cajacopi ',acudiente:'Daniela Moscote ',parentesco:'Otro',docAcud:'',telAcud:'3114346115',dirAcud:'',foto:null},
-    {id:'j1781278066135',nombre:'Mohamed Samir',apellido:'Bolivar Perez ',tipoDoc:'CC',doc:'1122810894',fechaNac:'2006-05-18',correo:'mohamedperez22@gmail.com',telefono:'3153807493',direccion:'calle 61 #26-26 ',pos:'Volante interior',num:8,pierna:'Derecha',estatura:170,peso:74,nac:'Colombiana',sangre:'O+',eps:'Sanitas ',acudiente:'Rolmis Perez ',parentesco:'Madre',docAcud:'',telAcud:'3153807493',dirAcud:'calle 61 #26-26 ',foto:null},
-    {id:'j1781278242245',nombre:'Javier Arturo',apellido:'Ortiz Fernandez ',tipoDoc:'CC',doc:'1043116059',fechaNac:'2004-05-17',correo:'javortfer@gmail.com',telefono:'3043810527',direccion:'carrera 34 #43-65 ',pos:'Volante interior',num:10,pierna:'Derecha',estatura:185,peso:79,nac:'Colombiana',sangre:'O+',eps:'Sura ',acudiente:'Marlis Fernandez ',parentesco:'Madre',docAcud:'',telAcud:'3128753805',dirAcud:'carrera 34 #43-65 ',foto:null},
-    {id:'j1781278569138',nombre:'Alexander',apellido:'Riascos Angulo ',tipoDoc:'CC',doc:'1089799420',fechaNac:'2006-10-26',correo:'Dilanjosue837@gmail.com',telefono:'3124633908',direccion:'calle 38 #20-67',pos:'Lateral',num:35,pierna:'Izquierda',estatura:178,peso:79,nac:'Colombiana',sangre:'O+',eps:'Nueva Eps ',acudiente:'Mayerlina Angulo ',parentesco:'Madre',docAcud:'',telAcud:'3216322662',dirAcud:'Cali',foto:null},
-    {id:'j1781278749089',nombre:'Carlos Daniel',apellido:'Duran Rico ',tipoDoc:'CC',doc:'1099734510',fechaNac:'2004-02-24',correo:'texano0924@gmail.com',telefono:'3189837669',direccion:'carrera 4a #33 - 41',pos:'Delantero',num:9,pierna:'Derecha',estatura:180,peso:77,nac:'Colombiana',sangre:'O+',eps:'Sanitas ',acudiente:'Jazmin Rico ',parentesco:'Madre',docAcud:'',telAcud:'3189468868',dirAcud:'carrera 4a #33 - 41',foto:null}
-  ];
+  // JDB vacío en producción — datos reales viven en Firebase y localStorage
+  if (!JDB || JDB.length < 1) JDB = [];
   if (!SDB || SDB.length < 1) SDB = [
     {id:'s1781279539307',foto:null,nombre:'Gustavo',apellido:'Gutierrez Hernanez ',tipoDoc:'CC',doc:'1041901817',fechaNac:'1998-05-18',correo:'gustavogutierrrezh@gmail.com',telefono:'3023428457',direccion:'carrera 14 # 22-18',cargo:'Psicologo deportivo',licencia:'Especialización ',ingreso:'2023-04-01',sangre:'B+',eps:'Sura ',acudiente:'Maria Pelaez ',parentesco:'Esposa/o',telAcud:'3004103798',dirAcud:''},
     {id:'s1781279818863',foto:null,nombre:'Diego Mauricio',apellido:'Trujillo Horta',tipoDoc:'CC',doc:'1075545613',fechaNac:'1999-06-07',correo:'diegowisfc07@gmail.com',telefono:'3053492235',direccion:'Calle 117 # 42- 56 Alameda',cargo:'Preparador fisico',licencia:'A',ingreso:'',sangre:'O+',eps:'Nueva eps',acudiente:'Valentina Calderon',parentesco:'Esposa/o',telAcud:'3204810759',dirAcud:''},
@@ -20974,6 +21018,12 @@ function _delDBOk(id,t){
   // El listener de Firebase respetará esta marca y no restaurará el registro
   if(!window._bfcEliminados) window._bfcEliminados = {};
   window._bfcEliminados[id] = Date.now();
+  // 🗑️ Persistir eliminado en localStorage Y Firebase — solución definitiva rereaparición
+  try { localStorage.setItem('bfc_jdb_eliminados', JSON.stringify(window._bfcEliminados)); } catch(e) {}
+  if(t === 'j' && window.fbDB) {
+    var _elimUpd = {}; _elimUpd[id] = window._bfcEliminados[id];
+    window.fbDB.ref('bfc/jdb_eliminados').update(_elimUpd).catch(function(e){ console.warn('[BFC-ELIM] Error al persistir eliminado en Firebase:', e.message); });
+  }
   // ✅ Actualizar localStorage AHORA (síncronamente) para que fbGuardar()
   // no tome una versión vieja de bfc_jdb/bfc_sdb que aún tenga el eliminado
   try{
