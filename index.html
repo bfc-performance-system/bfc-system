@@ -2101,8 +2101,9 @@ function fbEscucharSubnodos(){
     // Comparar con lo que tenemos en localStorage para no pisar cambios locales más recientes
     var local = {}; try{ var lRaw=localStorage.getItem('BFC_EVAL_PRE'); if(lRaw) local=JSON.parse(lRaw)||{}; }catch(e){}
     if(JSON.stringify(v)===JSON.stringify(local)) return;
-    try{ localStorage.setItem('BFC_EVAL_PRE', JSON.stringify(v)); }catch(e){}
-    console.log('[BFC-SYNC] eval_pre actualizado');
+    var vTrim = _bfcTrimLSObj(v, 90);
+    try{ localStorage.setItem('BFC_EVAL_PRE', JSON.stringify(vTrim)); }catch(e){}
+    console.log('[BFC-SYNC] eval_pre actualizado — '+Object.keys(vTrim).length+' fechas');
     _fbRenderPaginaActiva();
   }, function(e){ console.warn('[BFC-SYNC] eval_pre err:', e.message); });
 
@@ -2235,8 +2236,9 @@ function fbEscucharSubnodos(){
     _mcMerged.sort(function(a,b){ return (b.savedAt||0)-(a.savedAt||0); });
     if(JSON.stringify(_mcMerged) !== JSON.stringify(_mcHistLocal)){
       var _newTs = Date.now();
-      try{ localStorage.setItem('bfc_mc_hist', JSON.stringify(_mcMerged)); localStorage.setItem('bfc_mc_hist_ts', String(_newTs)); }catch(e){}
-      console.log('[BFC-SYNC] mc_hist actualizado desde Firebase (subnodo)');
+      var _mcMergedTrim = _bfcTrimLS(_mcMerged, 150);
+      try{ localStorage.setItem('bfc_mc_hist', JSON.stringify(_mcMergedTrim)); localStorage.setItem('bfc_mc_hist_ts', String(_newTs)); }catch(e){}
+      console.log('[BFC-SYNC] mc_hist actualizado desde Firebase (subnodo) — '+_mcMergedTrim.length+' registros');
       _fbRenderPaginaActiva();
     }
   }, function(e){ console.warn('[BFC-SYNC] mc_hist err:', e.message); });
@@ -2294,6 +2296,9 @@ function fbEscucharSubnodos(){
         if(!exists) _mergedSesHist.push(ls);
       });
       _mergedSesHist = _mergedSesHist.filter(function(s){ return (s.fecha||s.fechaSes||'') <= TODAY; });
+      // Ordenar desc por fecha antes de recortar (más reciente primero)
+      _mergedSesHist.sort(function(a,b){ var fa=a.fecha||a.fechaSes||''; var fb=b.fecha||b.fechaSes||''; return fb>fa?1:fb<fa?-1:0; });
+      _mergedSesHist = _bfcTrimLS(_mergedSesHist, 300);
       localStorage.setItem('bfc_ses_hist', JSON.stringify(_mergedSesHist));
       console.log('[BFC-SYNC] ses_hist actualizado desde Firebase (subnodo) — '+_mergedSesHist.length+' entradas');
       _fbRenderPaginaActiva();
@@ -2918,6 +2923,22 @@ function fbForzarSync() {
 var PL=[], CARGA=[], BIEN=[], NEURO=[], EVS=[], JDB=[], SDB=[];
 // Helper: always returns an array, never null/undefined
 function safeArr(v){ if(Array.isArray(v)) return v.filter(function(x){return x!=null;}); if(v && typeof v==='object') return Object.values(v).filter(function(x){return x!=null;}); return []; }
+// _bfcTrimLS — recorta arrays de localStorage al máximo definido (conserva los más recientes)
+// Para objetos indexados por fecha (BFC_EVAL_PRE), usa _bfcTrimLSObj con maxKeys
+function _bfcTrimLS(arr, maxItems){
+  if(!Array.isArray(arr) || arr.length <= maxItems) return arr;
+  return arr.slice(0, maxItems); // arrays ya vienen ordenados desc (reciente primero)
+}
+function _bfcTrimLSObj(obj, maxKeys){
+  if(!obj || typeof obj !== 'object') return obj;
+  var keys = Object.keys(obj);
+  if(keys.length <= maxKeys) return obj;
+  // Ordenar fechas desc y conservar solo las más recientes
+  keys.sort(function(a,b){ return b > a ? 1 : b < a ? -1 : 0; });
+  var trimmed = {};
+  keys.slice(0, maxKeys).forEach(function(k){ trimmed[k] = obj[k]; });
+  return trimmed;
+}
 // Firebase a veces devuelve historial como objeto {0:{...},1:{...},...} en lugar de array.
 // Esta función lo normaliza siempre a array válido.
 function fbArrNorm(v){ if(!v) return null; if(Array.isArray(v)) return v; if(typeof v==='object') return Object.values(v); return null; }
@@ -3046,7 +3067,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261208.76';
+var BFC_APP_VERSION = '20261208.77';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -8455,7 +8476,8 @@ function jornadaEvalGuardar(){
       evalDB[hoy][jid] = {cmj:cmj,cpk:cpk,prueba_func:func,obs:obs,decision:dec,ts:Date.now()};
     }
   });
-  try{ localStorage.setItem('BFC_EVAL_PRE', JSON.stringify(evalDB)); }catch(e){}
+  var evalDBTrim = _bfcTrimLSObj(evalDB, 90);
+  try{ localStorage.setItem('BFC_EVAL_PRE', JSON.stringify(evalDBTrim)); }catch(e){}
   // R3-fix: escritura directa al sub-nodo eval_pre para sincronización entre dispositivos
   if(window.fbDB){ try{ window.fbDB.ref('bfc/eval_pre').update(evalDB||{}); }catch(e){} }
   fbAuditLog('jornada','Evaluaciones PRE guardadas para '+hoy);
@@ -8533,7 +8555,8 @@ function jornadaEvalProcesarCSV(fecha){
       };
       importados++;
     }
-    try{ localStorage.setItem('BFC_EVAL_PRE', JSON.stringify(evalDB)); }catch(err){}
+    var evalDBTrim2 = _bfcTrimLSObj(evalDB, 90);
+    try{ localStorage.setItem('BFC_EVAL_PRE', JSON.stringify(evalDBTrim2)); }catch(err){}
     // R3-fix: escritura directa al sub-nodo eval_pre para sincronización entre dispositivos
     if(window.fbDB){ try{ window.fbDB.ref('bfc/eval_pre').update(evalDB||{}); }catch(err2){} }
     fbAuditLog('jornada','CSV eval-pre importado para '+fecha+': '+importados+' registros');
@@ -8803,6 +8826,8 @@ function jornadaCerrarConfirmado(){
           _shArr[_shIdx].sesionNum = sesActiva.sesionNum || _shArr[_shIdx].sesionNum;
           _shArr[_shIdx].guardadoEn = new Date().toLocaleString('es-CO');
         }
+        _shArr.sort(function(a,b){ var fa=a.fecha||a.fechaSes||''; var fb=b.fecha||b.fechaSes||''; return fb>fa?1:fb<fa?-1:0; });
+        _shArr = _bfcTrimLS(_shArr, 300);
         localStorage.setItem('bfc_ses_hist', JSON.stringify(_shArr));
         // Sincronizar a Firebase
         if(window.fbDB){
@@ -16017,7 +16042,10 @@ function guardarEntradaManualGPS(){
     fuente: 'manual',
     ts: Date.now()
   });
-  try{ localStorage.setItem('BFC_GPS_CAT', JSON.stringify(gpsDB)); }catch(e){ toast('❌ Error al guardar'); return; }
+  // Ordenar desc por ts antes de recortar (registro más reciente primero)
+  gpsDB.sort(function(a,b){ return (b.ts||0)-(a.ts||0); });
+  var gpsDBTrim = _bfcTrimLS(gpsDB, 500);
+  try{ localStorage.setItem('BFC_GPS_CAT', JSON.stringify(gpsDBTrim)); }catch(e){ toast('❌ Error al guardar'); return; }
   // R7-fix: escritura directa al sub-nodo gps_cat — .update() por ID para no borrar otras fechas
   if(window.fbDB){ try{ var _gpsUpN={}; safeArr(gpsDB).forEach(function(g){ if(g&&g.id) _gpsUpN[g.id]=g; }); if(Object.keys(_gpsUpN).length>0) window.fbDB.ref('bfc/gps_cat').update(_gpsUpN); }catch(e){} }
   fbGuardar(); // sincronizar GPS a Firebase
@@ -19516,6 +19544,7 @@ function mcHistLoad(){
     var _clean = Object.keys(_dedup).map(function(k){ return _dedup[k]; });
     _clean.sort(function(a,b){ return (b.savedAt||0)-(a.savedAt||0); });
     // Si se eliminaron duplicados, guardar la versión limpia
+    _clean = _bfcTrimLS(_clean, 150);
     if(_clean.length !== arr.length){
       try{ localStorage.setItem(BFC_MC_HIST_KEY, JSON.stringify(_clean)); }catch(e){}
     }
@@ -19550,7 +19579,8 @@ function mcHistGuardar(record){
   window._mcEditHkey = null;
   window._mcEsDuplicado = false;
   var _mcTs = Date.now();
-  try{ localStorage.setItem(BFC_MC_HIST_KEY, JSON.stringify(hist)); localStorage.setItem('bfc_mc_hist_ts', String(_mcTs)); }catch(e){}
+  var histTrim = _bfcTrimLS(hist, 150);
+  try{ localStorage.setItem(BFC_MC_HIST_KEY, JSON.stringify(histTrim)); localStorage.setItem('bfc_mc_hist_ts', String(_mcTs)); }catch(e){}
   fbGuardar(); // sincronizar microciclos a Firebase
 }
 
@@ -25889,6 +25919,8 @@ function _histGuardarLocalSinImgs(){
           _sesHistMap[fISO] = true;
         }
       });
+      _sesHist2.sort(function(a,b){ var fa=a.fecha||a.fechaSes||''; var fb=b.fecha||b.fechaSes||''; return fb>fa?1:fb<fa?-1:0; });
+      _sesHist2 = _bfcTrimLS(_sesHist2, 300);
       localStorage.setItem('bfc_ses_hist', JSON.stringify(_sesHist2));
     }catch(e2){}
   }catch(e){ console.warn('[BFC] _histGuardarLocalSinImgs error:', e.message); }
@@ -26243,6 +26275,8 @@ function guardarEnHistorial(){
       videoLink: snapshot.videoLink||''
     };
     if(idxSesHist>=0){ sesHist[idxSesHist]=sesHistEntry; } else { sesHist.unshift(sesHistEntry); }
+    sesHist.sort(function(a,b){ var fa=a.fecha||a.fechaSes||''; var fb=b.fecha||b.fechaSes||''; return fb>fa?1:fb<fa?-1:0; });
+    sesHist = _bfcTrimLS(sesHist, 300);
     localStorage.setItem('bfc_ses_hist', JSON.stringify(sesHist));
   } catch(e) {}
   // Refrescar calendario de Programación si está visible (badge 🎬 aparece de inmediato)
