@@ -487,6 +487,9 @@ function fbCargarEliminados() {
       // Aplicar filtro retroactivo sobre JDB ya cargado desde localStorage
       var _elim = window._bfcEliminados;
       var _antes = safeArr(JDB).length;
+      var _antesS = safeArr(SDB).length;
+      SDB = safeArr(SDB).filter(function(x) { return !_elim[x.id]; });
+      if (SDB.length !== _antesS) { try { localStorage.setItem('bfc_sdb', JSON.stringify(SDB)); } catch(e) {} _fbRenderPaginaActiva(); }
       JDB = safeArr(JDB).filter(function(j) { return !_elim[j.id]; });
       if (JDB.length !== _antes) {
         try { localStorage.setItem('bfc_jdb', _jdbLocalSinFotos(JDB)); } catch(e) {}
@@ -506,6 +509,9 @@ function fbCargarEliminados() {
       window._bfcEliminados[id] = ts;
       try { localStorage.setItem('bfc_jdb_eliminados', JSON.stringify(window._bfcEliminados)); } catch(e) {}
       // Filtrar de JDB en tiempo real si llega eliminación de otro dispositivo
+      var _antesS2 = safeArr(SDB).length;
+      SDB = safeArr(SDB).filter(function(x) { return x.id !== id; });
+      if (SDB.length !== _antesS2) { try { localStorage.setItem('bfc_sdb', JSON.stringify(SDB)); } catch(e) {} _fbRenderPaginaActiva(); }
       var _antes2 = safeArr(JDB).length;
       JDB = safeArr(JDB).filter(function(j) { return j.id !== id; });
       if (JDB.length !== _antes2) {
@@ -2025,7 +2031,8 @@ function fbEscucharSubnodos(){
   window.fbDB.ref('bfc/sdb').on('value', function(snap){
     var v = snap.val();
     if(!v) return;
-    var arr = Array.isArray(v) ? v : safeArr(v);
+    var _elimS = window._bfcEliminados || {};
+    var arr = (Array.isArray(v) ? v : safeArr(v)).filter(function(x){ return x && !_elimS[x.id]; });
     if(JSON.stringify(arr)===JSON.stringify(SDB)) return;
     SDB = arr;
     try{ localStorage.setItem('bfc_sdb', JSON.stringify(SDB)); }catch(e){}
@@ -2628,7 +2635,7 @@ function fbGuardar() {
     // ✅ bien: escritura por ID — nunca borra registros de wellness de otros dispositivos
     if(safeArr(BIEN).length>0){ var _bienUpd={}; safeArr(BIEN).forEach(function(r){ if(r&&r.id) _bienUpd[r.id]=r; }); if(Object.keys(_bienUpd).length>0) fbDB.ref('bfc/bien').update(_bienUpd).catch(function(e){ console.warn('[BFC-SYNC] bien err:',e.message); }); }
     // ✅ pl: escritura por ID — plantel, nunca destructivo
-    if(safeArr(PL).length>0){ var _plUpd={}; safeArr(PL).forEach(function(r){ if(r&&r.id) _plUpd[r.id]=r; }); if(Object.keys(_plUpd).length>0) fbDB.ref('bfc/pl').update(_plUpd).catch(function(e){ console.warn('[BFC-SYNC] pl err:',e.message); }); }
+    if(safeArr(PL).length>0){ var _plUpd={}; safeArr(PL).forEach(function(r){ if(r&&r.id&&!_fbElim[r.id]) _plUpd[r.id]=r; }); if(Object.keys(_plUpd).length>0) fbDB.ref('bfc/pl').update(_plUpd).catch(function(e){ console.warn('[BFC-SYNC] pl err:',e.message); }); }
     // ✅ sdb: escritura por ID — staff, nunca destructivo (filtra eliminados)
     if(safeArr(SDB).length>0){ var _sdbUpd={}; safeArr(SDB).filter(function(r){ return r&&r.id&&!_fbElim[r.id]; }).forEach(function(r){ _sdbUpd[r.id]=r; }); if(Object.keys(_sdbUpd).length>0) fbDB.ref('bfc/sdb').update(_sdbUpd).catch(function(e){ console.warn('[BFC-SYNC] sdb err:',e.message); }); }
     // ✅ carga: escritura por ID — carga externa GPS, nunca destructivo
@@ -2686,7 +2693,7 @@ function fbGuardar() {
       }
     });
     // Payload principal (puede fallar si supera 10MB, pero los sub-nodos ya fueron)
-    fbDB.ref('bfc').update(payload)
+    _bfcAditivoTrim(payload).then(function(){ return fbDB.ref('bfc').update(payload); })
       .then(function() {
         var badge = document.getElementById('fb-sync-badge');
         if (badge) { badge.textContent = '🟢 Sync'; badge.style.color='#34d399'; badge.style.background='rgba(52,211,153,.1)'; badge.style.borderColor='rgba(52,211,153,.3)'; }
@@ -2742,7 +2749,8 @@ function fbForzarSync() {
   var _fbPerfCfg={}; try{ var _g=localStorage.getItem('BFC_PERF_VARS_CFG'); if(_g) _fbPerfCfg=JSON.parse(_g)||{}; }catch(e){}
   var _fbSesHistF=[]; try{ var _sh=localStorage.getItem('bfc_ses_hist'); if(_sh) _fbSesHistF=JSON.parse(_sh)||[]; }catch(e){}
   // Incluir fotos solo si ya están comprimidas (≤55000 chars ≈ 40KB). Las originales grandes se excluyen.
-  var jdbSinFotosForzar = (JDB||[]).map(function(j){ var c=Object.assign({},j); if(c.foto && c.foto.length > 55000) delete c.foto; return c; });
+  var _fzElim = window._bfcEliminados || {};
+  var jdbSinFotosForzar = (JDB||[]).filter(function(j){ return j && !_fzElim[j.id]; }).map(function(j){ var c=Object.assign({},j); if(c.foto && c.foto.length > 55000) delete c.foto; return c; });
   var _forzarTs = Date.now();
   var _forzarDispTs = 0; try{ var _fdt=localStorage.getItem('BFC_DISP_TS'); if(_fdt) _forzarDispTs=parseInt(_fdt)||0; }catch(e){}
   var _forzarPdTs = 0; try{ var _fpdt=localStorage.getItem('BFC_PLANTILLA_DISP_TS'); if(_fpdt) _forzarPdTs=parseInt(_fpdt)||0; }catch(e){}
@@ -2809,9 +2817,9 @@ function fbForzarSync() {
     }
     toast('⏫ Subiendo todos los datos...');
     // ✅ pl: escritura por ID — plantel, no destructivo
-    if(safeArr(PL).length>0){ var _forzPlUp={}; safeArr(PL).forEach(function(r){ if(r&&r.id) _forzPlUp[r.id]=r; }); if(Object.keys(_forzPlUp).length>0) fbDB.ref('bfc/pl').update(_forzPlUp).catch(function(e){ console.warn('[BFC-SYNC] forzar pl err:',e.message); }); }
+    if(safeArr(PL).length>0){ var _forzPlUp={}; safeArr(PL).forEach(function(r){ if(r&&r.id&&!_fzElim[r.id]) _forzPlUp[r.id]=r; }); if(Object.keys(_forzPlUp).length>0) fbDB.ref('bfc/pl').update(_forzPlUp).catch(function(e){ console.warn('[BFC-SYNC] forzar pl err:',e.message); }); }
     // ✅ sdb: escritura por ID — staff, no destructivo
-    if(safeArr(SDB).length>0){ var _forzSdbUp={}; safeArr(SDB).forEach(function(r){ if(r&&r.id) _forzSdbUp[r.id]=r; }); if(Object.keys(_forzSdbUp).length>0) fbDB.ref('bfc/sdb').update(_forzSdbUp).catch(function(e){ console.warn('[BFC-SYNC] forzar sdb err:',e.message); }); }
+    if(safeArr(SDB).length>0){ var _forzSdbUp={}; safeArr(SDB).forEach(function(r){ if(r&&r.id&&!_fzElim[r.id]) _forzSdbUp[r.id]=r; }); if(Object.keys(_forzSdbUp).length>0) fbDB.ref('bfc/sdb').update(_forzSdbUp).catch(function(e){ console.warn('[BFC-SYNC] forzar sdb err:',e.message); }); }
     // ✅ jdb: escritura por ID — jugadores, no destructivo
     if(safeArr(jdbSinFotosForzar).length>0){ var _forzJdbUp={}; safeArr(jdbSinFotosForzar).forEach(function(r){ if(r&&r.id) _forzJdbUp[r.id]=r; }); if(Object.keys(_forzJdbUp).length>0) fbDB.ref('bfc/jdb').update(_forzJdbUp).catch(function(e){ console.warn('[BFC-SYNC] forzar jdb err:',e.message); }); }
     // ✅ manual_jug: escritura por ID — jugadores manuales/prueba, no destructivo
@@ -2850,7 +2858,7 @@ function fbForzarSync() {
     if(safeArr(LESIONES_DB).length>0){ var _forzLesUp={}; safeArr(LESIONES_DB).forEach(function(r){ if(r&&r.id) _forzLesUp[r.id]=r; }); if(Object.keys(_forzLesUp).length>0) fbDB.ref('bfc/lesiones_db').update(_forzLesUp).catch(function(e){ console.warn('[BFC-SYNC] forzar lesiones_db err:',e.message); }); }
     // ✅ pruebas: escritura por ID — no destructiva
     if(safeArr(PRUEBAS).length>0){ var _forzPrUp={}; safeArr(PRUEBAS).forEach(function(r){ if(r&&r.id) _forzPrUp[r.id]=r; }); if(Object.keys(_forzPrUp).length>0) fbDB.ref('bfc/pruebas').update(_forzPrUp).catch(function(e){ console.warn('[BFC-SYNC] forzar pruebas err:',e.message); }); }
-    return fbDB.ref('bfc').update(payload);
+    return _bfcAditivoTrim(payload).then(function(){ return fbDB.ref('bfc').update(payload); });
   }).then(function() {
       toast('✅ Sincronización completa — recargando datos...');
       var badge = document.getElementById('fb-sync-badge');
@@ -2863,7 +2871,11 @@ function fbForzarSync() {
       var d = snap.val();
       if (!d) return;
       // Actualizar todas las variables y localStorage
-      if (d.pl)    PL    = d.pl;
+      var _elimR = window._bfcEliminados || {};
+      if (d.pl) {
+        if (Array.isArray(d.pl)) PL = d.pl.filter(function(j){ return j && j.id && !_elimR[j.id]; });
+        else { PL = {}; Object.keys(d.pl).forEach(function(k){ if(!_elimR[k]) PL[k] = d.pl[k]; }); }
+      }
       if (d.carga) CARGA = d.carga;
       if (d.bien)  BIEN  = safeArr(d.bien);
       if (d.neuro) NEURO = d.neuro;
@@ -2871,13 +2883,13 @@ function fbForzarSync() {
       if (d.jdb) {
         // Restaurar fotos desde localStorage (Firebase no las guarda por tamaño)
         var localJDB = []; try{ var _lj=localStorage.getItem('bfc_jdb'); if(_lj) localJDB=JSON.parse(_lj)||[]; }catch(e){}
-        JDB = safeArr(d.jdb).map(function(fbJ){
+        JDB = safeArr(d.jdb).filter(function(fbJ){ return fbJ && !_elimR[fbJ.id]; }).map(function(fbJ){
           var local = localJDB.find(function(l){ return l.id===fbJ.id; });
           if(local && local.foto) fbJ.foto = local.foto;
           return fbJ;
         });
       }
-      if (d.sdb)   SDB   = d.sdb;
+      if (d.sdb)   SDB   = safeArr(d.sdb).filter(function(x){ return x && !_elimR[x.id]; });
       if (d.pruebas) PRUEBAS = d.pruebas;
       if (d.ci_db)  { CI_DB = d.ci_db; try{ localStorage.setItem('BFC_CI', JSON.stringify(CI_DB)); }catch(e){} }
       if (d.bien_extra) BIEN_EXTRA = d.bien_extra;
@@ -2961,6 +2973,57 @@ function _bfcTrimLSObj(obj, maxKeys){
   var trimmed = {};
   keys.slice(0, maxKeys).forEach(function(k){ trimmed[k] = obj[k]; });
   return trimmed;
+}
+// _bfcAditivoTrim — v.80: las copias locales de ses_hist/mc_hist se recortan (300/150) para ahorrar espacio,
+// pero el payload las sube COMPLETAS como reemplazo. Si el local llegó al tope, se traen de Firebase los
+// registros más antiguos que el local ya no tiene y se unen al payload, para no perder historial en la nube.
+// Si no se puede leer Firebase, ese arreglo se retira del payload (no se sobrescribe nada).
+function _bfcAditivoTrim(payload){
+  return new Promise(function(resolve){
+    var needSes = Array.isArray(payload.ses_hist) && payload.ses_hist.length >= 300;
+    var needMc  = Array.isArray(payload.mc_hist)  && payload.mc_hist.length  >= 150;
+    if((!needSes && !needMc) || !window.fbDB){ resolve(); return; }
+    var fin = false;
+    function cerrar(){ if(!fin){ fin = true; resolve(); } }
+    function retirar(){ if(needSes) delete payload.ses_hist; if(needMc) delete payload.mc_hist; }
+    var tm = setTimeout(function(){ if(fin) return; retirar(); console.warn('[BFC-SYNC] aditivo: Firebase no respondió, se omite ses_hist/mc_hist en este envío'); cerrar(); }, 8000);
+    var tareas = [];
+    if(needSes) tareas.push(window.fbDB.ref('bfc/ses_hist').once('value').then(function(snap){
+      if(fin) return;
+      var rem = safeArr(snap.val()).filter(function(x){ return x && typeof x === 'object'; });
+      var loc = payload.ses_hist;
+      var fk = function(x){ return x.fecha || x.fechaSes || ''; };
+      var oldest = loc.reduce(function(m,x){ var f = fk(x); return (f && (!m || f < m)) ? f : m; }, '');
+      var elim = window._histEliminados || {};
+      var vistas = {}; loc.forEach(function(x){ vistas[fk(x)] = true; });
+      var extra = rem.filter(function(x){ var f = fk(x); return f && oldest && f < oldest && !vistas[f] && !(x.id && elim[x.id]); });
+      if(extra.length){
+        var m = loc.concat(extra);
+        m.sort(function(a,b){ var fa = fk(a), fb = fk(b); return fb > fa ? 1 : fb < fa ? -1 : 0; });
+        payload.ses_hist = m;
+        console.log('[BFC-SYNC] aditivo: conservados ' + extra.length + ' registros antiguos de ses_hist en Firebase');
+      }
+    }));
+    if(needMc) tareas.push(window.fbDB.ref('bfc/mc_hist').once('value').then(function(snap){
+      if(fin) return;
+      var rem = safeArr(snap.val()).filter(function(x){ return x && x._hkey; });
+      var loc = payload.mc_hist;
+      var tomb = []; try{ tomb = JSON.parse(localStorage.getItem('bfc_mc_deleted')||'[]')||[]; }catch(e){}
+      var oldest = loc.reduce(function(m,x){ var t = x.savedAt || 0; return (m === null || t < m) ? t : m; }, null);
+      var keys = {}; loc.forEach(function(x){ if(x._hkey) keys[x._hkey] = true; });
+      var extra = rem.filter(function(x){ return !keys[x._hkey] && tomb.indexOf(x._hkey) < 0 && (x.savedAt || 0) < (oldest || 0); });
+      if(extra.length){
+        var m = loc.concat(extra);
+        m.sort(function(a,b){ return (b.savedAt||0) - (a.savedAt||0); });
+        payload.mc_hist = m;
+        console.log('[BFC-SYNC] aditivo: conservados ' + extra.length + ' registros antiguos de mc_hist en Firebase');
+      }
+    }));
+    Promise.all(tareas).then(function(){ clearTimeout(tm); cerrar(); }).catch(function(e){
+      clearTimeout(tm);
+      if(!fin){ retirar(); console.warn('[BFC-SYNC] aditivo err:', e && e.message); cerrar(); }
+    });
+  });
 }
 // Firebase a veces devuelve historial como objeto {0:{...},1:{...},...} en lugar de array.
 // Esta función lo normaliza siempre a array válido.
@@ -3090,7 +3153,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261211.79';
+var BFC_APP_VERSION = '20261211.80';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -13195,6 +13258,7 @@ function guardarJugador() {
   var n = (document.getElementById("ap-n")||{}).value||"";
   n = n.trim();
   if (!n) { alert("El nombre es obligatorio."); return; }
+  if(!Array.isArray(PL)) PL = safeArr(PL);
   PL.push({
     id:"p"+Date.now(), nombre:n,
     pos:(document.getElementById("ap-p")||{}).value||"",
@@ -21147,7 +21211,7 @@ function _delDBOk(id,t){
   window._bfcEliminados[id] = Date.now();
   // 🗑️ Persistir eliminado en localStorage Y Firebase — solución definitiva rereaparición
   try { localStorage.setItem('bfc_jdb_eliminados', JSON.stringify(window._bfcEliminados)); } catch(e) {}
-  if(t === 'j' && window.fbDB) {
+  if(window.fbDB) {
     var _elimUpd = {}; _elimUpd[id] = window._bfcEliminados[id];
     window.fbDB.ref('bfc/jdb_eliminados').update(_elimUpd).catch(function(e){ console.warn('[BFC-ELIM] Error al persistir eliminado en Firebase:', e.message); });
   }
