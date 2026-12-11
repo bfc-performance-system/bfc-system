@@ -467,6 +467,50 @@ var BFC_USER_NAME = (function(){
 // Solución definitiva para que los jugadores eliminados nunca reaparezcan.
 // Se llama ANTES de cualquier listener de JDB para que el filtro esté listo.
 // ════════════════════════════════════════════════════════════════════════════
+// 🧹 v.81 — Barrido físico de eliminados: borra de Firebase (y de la copia local) cualquier resto de un
+// jugador/staff/manual que está en una lista negra: jdb, pl, sdb, fotos, plantilla_disp y cancha_pos.
+// Solo toca ids que YA están en la lista negra (eliminados a propósito). No cambia plantilla_disp_ts.
+var _bfcBarridoElimTimer = null;
+function _bfcBarrerEliminadosFirebase(){
+  if(!window.fbDB) return;
+  clearTimeout(_bfcBarridoElimTimer);
+  _bfcBarridoElimTimer = setTimeout(function(){
+    try{
+      var elim = Object.assign({}, window._bfcEliminados || {}, (typeof _manualEliminados !== 'undefined' ? _manualEliminados : {}) || {});
+      var ids = Object.keys(elim).filter(function(i){ return elim[i]; });
+      if(!ids.length) return;
+      var esE = function(k){ return !!(k && elim[k]); };
+      // 1. Purga local de disponibilidad táctica y posiciones de cancha
+      var cambioPd = false, cambioCp = false;
+      ids.forEach(function(i){
+        if(_plantillaDisp && Object.prototype.hasOwnProperty.call(_plantillaDisp, i)){ delete _plantillaDisp[i]; cambioPd = true; }
+        if(_canchaPos && Object.prototype.hasOwnProperty.call(_canchaPos, i)){ delete _canchaPos[i]; cambioCp = true; }
+      });
+      if(cambioPd){ try{ localStorage.setItem('BFC_PLANTILLA_DISP', JSON.stringify(_plantillaDisp)); }catch(e){} }
+      if(cambioCp){ try{ localStorage.setItem('BFC_CANCHA_POS', JSON.stringify(_canchaPos)); }catch(e){} }
+      // 2. Borrado físico en Firebase (una sola escritura multi-ruta)
+      var nodos = ['jdb','pl','sdb','plantilla_disp','cancha_pos'];
+      Promise.all(nodos.map(function(n){ return window.fbDB.ref('bfc/'+n).once('value'); })).then(function(snaps){
+        var upd = {}, n = 0;
+        snaps.forEach(function(sn, idx){
+          var nodo = nodos[idx];
+          sn.forEach(function(ch){
+            var v = ch.val();
+            var idv = (v && typeof v === 'object' && v.id) ? v.id : null;
+            if(esE(ch.key) || esE(idv)){
+              upd[nodo+'/'+ch.key] = null; n++;
+              if(nodo === 'jdb' || nodo === 'pl') upd['fotos/'+(idv || ch.key)] = null;
+            }
+          });
+        });
+        if(n > 0){
+          console.log('[BFC-ELIM] Barrido físico: borrando '+n+' resto(s) de registros eliminados en Firebase');
+          return window.fbDB.ref('bfc').update(upd);
+        }
+      }).catch(function(e){ console.warn('[BFC-ELIM] barrido err:', e.message); });
+    }catch(e){ console.warn('[BFC-ELIM] barrido err:', e.message); }
+  }, 1500);
+}
 function fbCargarEliminados() {
   if (!window.fbDB) return;
   // 1. Leer desde localStorage primero (disponible inmediatamente, sin esperar red)
@@ -541,6 +585,7 @@ function fbInit() {
     fbAutoRepararHistorial(); // 🔧 Auto-reparación: detecta y reconstruye sesiones huérfanas al arranque
     fbVerificarVersionApp(); // 📱 Verificar que este dispositivo tiene la versión más reciente
     fbAplicarLimpiezaDisp(); // 🧹 Aplicar disp_limpieza_ts de Firebase al arrancar — protección agresiva
+    setTimeout(_bfcBarrerEliminadosFirebase, 8000); // 🧹 v.81: borrado físico de restos de eliminados (cuando ya cargaron las listas negras)
     setTimeout(fbMigrarFotosAntiguas, 3000); // 📸 Migrar fotos antiguas (grandes) a Firebase comprimidas
     if(window._BFC_MIGRAR_HIST_IMGS) setTimeout(_fbMigrarHistImgsAFirebase, 5000); // 📸 Migrar BFC_HIST_IMGS → Firebase y liberar localStorage
     console.log("[BFC Firebase] Conectado a Realtime Database");
@@ -758,7 +803,8 @@ function _fbHacerBackup(origen) {
       novedades_db: NOVEDADES_DB, pp_db: PP_DB,
       lesiones_db: LESIONES_DB
     };
-    var key = 'BFC_BACKUP_' + (origen === 'auto' ? 'AUTO' : 'MANUAL');
+    // v.81: solo el respaldo pedido por la persona va a MANUAL; 'auto' e 'inicio' van a AUTO (antes 'inicio' pisaba el manual)
+    var key = 'BFC_BACKUP_' + (origen === 'manual' ? 'MANUAL' : 'AUTO');
     // Comprimir eliminando campos de texto largo del historial en el backup local
     var snapshotParaGuardar = Object.assign({}, snapshot, {
       historial: snapshot.historial.map(function(ses){
@@ -767,11 +813,21 @@ function _fbHacerBackup(origen) {
                  tareas: (ses.tareas||[]).map(function(t){ return {titulo:t.titulo, tiempo:t.tiempo}; }) };
       })
     });
+    // v.81: los respaldos automáticos son livianos — bien, ci_db, ejercicios y notif ya viven completos en Firebase
+    // y en su propia clave local; solo el respaldo manual los incluye.
+    if(origen !== 'manual'){
+      ['bien','ci_db','ejercicios','notif'].forEach(function(f){ delete snapshotParaGuardar[f]; });
+      snapshotParaGuardar.liviano = true;
+    }
     try{ localStorage.setItem(key, JSON.stringify(snapshotParaGuardar)); }catch(eBackup){
       // Si aún no cabe, guardar solo metadatos mínimos
       var snapshotMinimo = { ts:snapshot.ts, fecha:snapshot.fecha, origen:snapshot.origen,
         pl:PL, jdb:snapshot.jdb, historial:[] };
       try{ localStorage.setItem(key, JSON.stringify(snapshotMinimo)); }catch(e2){}
+    }
+    // v.81: si el MANUAL guardado lo generó el sistema (origen 'inicio'/'auto') y no una persona, es un duplicado: se quita
+    if(origen !== 'manual'){
+      try{ var _mbk = JSON.parse(localStorage.getItem('BFC_BACKUP_MANUAL')||'null'); if(_mbk && _mbk.origen !== 'manual') localStorage.removeItem('BFC_BACKUP_MANUAL'); }catch(eMb){}
     }
     // Backups rotatorios: solo metadatos livianos para no saturar localStorage
     var rotKey = 'BFC_BACKUP_ROT_' + (Date.now() % 3);
@@ -3153,7 +3209,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261211.80';
+var BFC_APP_VERSION = '20261211.81';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -4764,6 +4820,7 @@ function plantillaEliminarManual(id){
   // ✅ Eliminar solo este ID en Firebase — nunca toca los otros jugadores manuales
   if(window.fbDB){ var _mDelUpd={}; _mDelUpd[id]=null; window.fbDB.ref('bfc/manual_jug').update(_mDelUpd).catch(function(e){ console.warn('[BFC-SYNC] manual_jug eliminar err:',e.message); }); }
   _manualBarrerFirebase(); // 🧹 borra también copias de formato antiguo (claves numéricas) de este jugador
+  _bfcBarrerEliminadosFirebase(); // 🧹 y sus restos en plantilla_disp / cancha_pos
   if(typeof fbGuardar==='function') fbGuardar();
   renderPlantilla();
 }
@@ -4776,6 +4833,7 @@ function plantillaLimpiarManual(){
     var _clUpd = {}; _idsLimpiar.forEach(function(i){ _clUpd[i] = null; });
     window.fbDB.ref('bfc/manual_jug').update(_clUpd).catch(function(e){ console.warn('[BFC-SYNC] manual_jug limpiar err:',e.message); });
     _manualBarrerFirebase(); // 🧹 incluye copias de formato antiguo
+    _bfcBarrerEliminadosFirebase();
   }
   _plantillaManual = [];
   try{ localStorage.removeItem('BFC_MANUAL_JUG'); localStorage.setItem('BFC_MANUAL_JUG_TS', String(Date.now())); }catch(e){}
@@ -4898,6 +4956,7 @@ function plantillaGuardarADB(){
     _manualMarcarEliminado(sourceManualId); // 🗑️ evita que el registro manual vuelva desde Firebase/otro dispositivo
     if(window.fbDB){ var _prUpd={}; _prUpd[sourceManualId]=null; window.fbDB.ref('bfc/manual_jug').update(_prUpd).catch(function(e){ console.warn('[BFC-SYNC] manual_jug promover err:',e.message); }); }
     _manualBarrerFirebase(); // 🧹 incluye copias de formato antiguo
+    _bfcBarrerEliminadosFirebase();
     _plantillaManual = _plantillaManual.filter(function(x){ return x.id !== sourceManualId; });
   } else {
     // Fresh "Agregar a BD" from the add-player form — add a manual entry so cancha shows them
@@ -21237,6 +21296,7 @@ function _delDBOk(id,t){
       : [ window.fbDB.ref('bfc/sdb/'+id).remove() ];
     Promise.all(removes).then(function(){
       console.log('[BFC] Registro eliminado de Firebase definitivamente:', id, '('+t+') — jdb+fotos+pl');
+      _bfcBarrerEliminadosFirebase();
       guardar();
     }).catch(function(e){
       console.warn('[BFC] Error al eliminar registro de Firebase:', e.message);
