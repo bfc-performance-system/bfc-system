@@ -2387,6 +2387,11 @@ function fbEscucharSubnodos(){
   window.fbDB.ref('bfc/manual_jug').on('child_added', function(snap){
     var jug = snap.val();
     if(!jug || !jug.id) return;
+    if(_manualEsEliminado(jug.id)){
+      // Registro suelto de un jugador ya eliminado: no se agrega y se limpia de Firebase
+      try{ window.fbDB.ref('bfc/manual_jug/'+jug.id).remove().catch(function(){}); }catch(e){}
+      return;
+    }
     var _yaExiste = safeArr(_plantillaManual).some(function(m){ return m.id === jug.id; });
     if(!_yaExiste){
       _plantillaManual.push(jug);
@@ -2399,6 +2404,7 @@ function fbEscucharSubnodos(){
   window.fbDB.ref('bfc/manual_jug').on('child_changed', function(snap){
     var jug = snap.val();
     if(!jug || !jug.id) return;
+    if(_manualEsEliminado(jug.id)) return;
     var _idx = safeArr(_plantillaManual).findIndex(function(m){ return m.id === jug.id; });
     if(_idx >= 0){
       _plantillaManual[_idx] = jug;
@@ -2421,6 +2427,23 @@ function fbEscucharSubnodos(){
       _fbRenderPaginaActiva();
     }
   }, function(e){ console.warn('[BFC-SYNC] manual_jug child_removed err:', e.message); });
+
+  // 13. bfc/manual_eliminados — lista permanente de manuales eliminados (autolimpieza multi-dispositivo)
+  window.fbDB.ref('bfc/manual_eliminados').on('child_added', function(snap){
+    var id = snap.key;
+    if(!id) return;
+    _manualEliminados[id] = snap.val() || Date.now();
+    try{ localStorage.setItem('bfc_manual_eliminados', JSON.stringify(_manualEliminados)); }catch(e){}
+    var _antes = safeArr(_plantillaManual).length;
+    _plantillaManual = safeArr(_plantillaManual).filter(function(m){ return m.id !== id; });
+    if(_plantillaManual.length !== _antes){
+      try{ localStorage.setItem('BFC_MANUAL_JUG', JSON.stringify(_plantillaManual)); }catch(e){}
+      console.log('[BFC-SYNC] manual_eliminados: jugador removido de la copia local:', id);
+      _fbRenderPaginaActiva();
+    }
+    // Si quedó un registro suelto en Firebase, se borra (solo este ID; idempotente)
+    try{ window.fbDB.ref('bfc/manual_jug/'+id).remove().catch(function(){}); }catch(e){}
+  }, function(e){ console.warn('[BFC-SYNC] manual_eliminados err:', e.message); });
 
 }
 
@@ -2613,7 +2636,7 @@ function fbGuardar() {
     // ✅ bien_extra: escritura por ID
     if(safeArr(BIEN_EXTRA).length>0){ var _beUpd={}; safeArr(BIEN_EXTRA).forEach(function(r){ if(r&&r.id) _beUpd[r.id]=r; }); if(Object.keys(_beUpd).length>0) fbDB.ref('bfc/bien_extra').update(_beUpd).catch(function(e){ console.warn('[BFC-SYNC] bien_extra err:',e.message); }); }
     // ✅ manual_jug: escritura por ID — jugadores manuales/prueba, nunca destructivo
-    if(safeArr(_plantillaManual).length>0){ var _manUpd={}; safeArr(_plantillaManual).forEach(function(r){ if(r&&r.id) _manUpd[r.id]=r; }); if(Object.keys(_manUpd).length>0) fbDB.ref('bfc/manual_jug').update(_manUpd).catch(function(e){ console.warn('[BFC-SYNC] manual_jug err:',e.message); }); }
+    if(safeArr(_plantillaManual).length>0){ var _manUpd={}; safeArr(_plantillaManual).forEach(function(r){ if(r&&r.id&&!_manualEsEliminado(r.id)) _manUpd[r.id]=r; }); if(Object.keys(_manUpd).length>0) fbDB.ref('bfc/manual_jug').update(_manUpd).catch(function(e){ console.warn('[BFC-SYNC] manual_jug err:',e.message); }); }
     // ✅ jdb: escritura por ID — jugadores DB (fotos excluidas), nunca destructivo
     if(safeArr(jdbSinFotos).length>0){ var _jdbUpd={}; safeArr(jdbSinFotos).forEach(function(r){ if(r&&r.id) _jdbUpd[r.id]=r; }); if(Object.keys(_jdbUpd).length>0) fbDB.ref('bfc/jdb').update(_jdbUpd).catch(function(e){ console.warn('[BFC-SYNC] jdb err:',e.message); }); }
     // ✅ evs: escritura por ID — eventos
@@ -2792,7 +2815,7 @@ function fbForzarSync() {
     // ✅ jdb: escritura por ID — jugadores, no destructivo
     if(safeArr(jdbSinFotosForzar).length>0){ var _forzJdbUp={}; safeArr(jdbSinFotosForzar).forEach(function(r){ if(r&&r.id) _forzJdbUp[r.id]=r; }); if(Object.keys(_forzJdbUp).length>0) fbDB.ref('bfc/jdb').update(_forzJdbUp).catch(function(e){ console.warn('[BFC-SYNC] forzar jdb err:',e.message); }); }
     // ✅ manual_jug: escritura por ID — jugadores manuales/prueba, no destructivo
-    if(safeArr(_plantillaManual).length>0){ var _forzManUpd={}; safeArr(_plantillaManual).forEach(function(r){ if(r&&r.id) _forzManUpd[r.id]=r; }); if(Object.keys(_forzManUpd).length>0) fbDB.ref('bfc/manual_jug').update(_forzManUpd).catch(function(e){ console.warn('[BFC-SYNC] forzar manual_jug err:',e.message); }); }
+    if(safeArr(_plantillaManual).length>0){ var _forzManUpd={}; safeArr(_plantillaManual).forEach(function(r){ if(r&&r.id&&!_manualEsEliminado(r.id)) _forzManUpd[r.id]=r; }); if(Object.keys(_forzManUpd).length>0) fbDB.ref('bfc/manual_jug').update(_forzManUpd).catch(function(e){ console.warn('[BFC-SYNC] forzar manual_jug err:',e.message); }); }
     // ✅ carga: escritura por ID — carga externa, no destructivo
     if(safeArr(CARGA).length>0){ var _forzCargaUp={}; safeArr(CARGA).forEach(function(r){ if(r&&r.id) _forzCargaUp[r.id]=r; }); if(Object.keys(_forzCargaUp).length>0) fbDB.ref('bfc/carga').update(_forzCargaUp).catch(function(e){ console.warn('[BFC-SYNC] forzar carga err:',e.message); }); }
     // ✅ evs: escritura por ID — eventos, no destructivo
@@ -3067,7 +3090,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261208.77';
+var BFC_APP_VERSION = '20261211.78';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -3665,7 +3688,21 @@ var navigate = irA;
 var _plantillaDisp = {};
 var _plantillaSort = 'posicion'; // 'posicion' | 'nombre' | 'edad' | 'dorsal'
 var _plantillaManual = []; // jugadores manuales (sub-20, a prueba)
+// 🗑️ Lista permanente de manuales eliminados (id → timestamp). Evita que un dispositivo viejo,
+// un backup restaurado o un "limpiar" parcial revivan jugadores ya eliminados.
+var _manualEliminados = {};
+try{ var _meRaw=localStorage.getItem('bfc_manual_eliminados'); if(_meRaw) _manualEliminados=JSON.parse(_meRaw)||{}; }catch(e){}
+function _manualEsEliminado(id){ return !!(id && _manualEliminados && _manualEliminados[id]); }
+function _manualMarcarEliminado(id){
+  if(!id) return;
+  var _ts = Date.now();
+  _manualEliminados[id] = _ts;
+  try{ localStorage.setItem('bfc_manual_eliminados', JSON.stringify(_manualEliminados)); }catch(e){}
+  if(window.fbDB){ try{ window.fbDB.ref('bfc/manual_eliminados/'+id).set(_ts).catch(function(e){ console.warn('[BFC-SYNC] manual_eliminados err:',e.message); }); }catch(e){} }
+}
 try{ var _pmRaw=localStorage.getItem('BFC_MANUAL_JUG'); if(_pmRaw) _plantillaManual=JSON.parse(_pmRaw)||[]; }catch(e){}
+// Filtrar al arrancar: ningún eliminado entra desde la copia local
+_plantillaManual = (Array.isArray(_plantillaManual)?_plantillaManual:[]).filter(function(m){ return m && !_manualEsEliminado(m.id); });
 var _plantillaFiltro = 'todos'; // 'todos'|'ok'|'warn'|'danger'
 var _canchaLabel = 'apellido'; // 'apellido'|'nombre' — qué se muestra en los tokens de cancha
 try{ var _clRaw=localStorage.getItem('BFC_CANCHA_LABEL'); if(_clRaw==='nombre'||_clRaw==='apellido') _canchaLabel=_clRaw; }catch(e){}
@@ -4634,6 +4671,7 @@ function plantillaConfirmarManual(editId){
 }
 
 function plantillaEliminarManual(id){
+  _manualMarcarEliminado(id); // 🗑️ queda en la lista permanente: ningún dispositivo puede revivirlo
   _plantillaManual = _plantillaManual.filter(function(j){ return j.id!==id; });
   var _tsAhora = Date.now();
   try{ localStorage.setItem('BFC_MANUAL_JUG', JSON.stringify(_plantillaManual)); localStorage.setItem('BFC_MANUAL_JUG_TS', String(_tsAhora)); }catch(e){}
@@ -4644,6 +4682,13 @@ function plantillaEliminarManual(id){
 }
 
 function plantillaLimpiarManual(){
+  // 🗑️ Marcar cada manual como eliminado y borrarlo también en Firebase (antes solo se vaciaba lo local)
+  var _idsLimpiar = safeArr(_plantillaManual).map(function(m){ return m.id; }).filter(Boolean);
+  _idsLimpiar.forEach(function(i){ _manualMarcarEliminado(i); });
+  if(window.fbDB && _idsLimpiar.length){
+    var _clUpd = {}; _idsLimpiar.forEach(function(i){ _clUpd[i] = null; });
+    window.fbDB.ref('bfc/manual_jug').update(_clUpd).catch(function(e){ console.warn('[BFC-SYNC] manual_jug limpiar err:',e.message); });
+  }
   _plantillaManual = [];
   try{ localStorage.removeItem('BFC_MANUAL_JUG'); localStorage.setItem('BFC_MANUAL_JUG_TS', String(Date.now())); }catch(e){}
   if(typeof fbGuardar==='function') fbGuardar();
@@ -4762,6 +4807,8 @@ function plantillaGuardarADB(){
   var sourceManualId = prefill._sourceManualId || null;
   if(sourceManualId){
     // Remove the original manual entry — player is now in the main plantel
+    _manualMarcarEliminado(sourceManualId); // 🗑️ evita que el registro manual vuelva desde Firebase/otro dispositivo
+    if(window.fbDB){ var _prUpd={}; _prUpd[sourceManualId]=null; window.fbDB.ref('bfc/manual_jug').update(_prUpd).catch(function(e){ console.warn('[BFC-SYNC] manual_jug promover err:',e.message); }); }
     _plantillaManual = _plantillaManual.filter(function(x){ return x.id !== sourceManualId; });
   } else {
     // Fresh "Agregar a BD" from the add-player form — add a manual entry so cancha shows them
