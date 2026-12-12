@@ -1983,52 +1983,11 @@ function fbEscucharSubnodos(){
     }
   }, function(e){ console.warn('[BFC-SYNC] disp_limpieza_ts err:', e.message); });
 
-  // Escucha el timestamp en tiempo real. Si Firebase tiene un ts más nuevo que el local,
-  // limpia el guard y acepta la actualización (fix: iPad ignoraba cambios del computador).
-  window.fbDB.ref('bfc/disp_ts').on('value', function(snapTs){
-    var fbTs = parseInt(snapTs.val()||0)||0;
-    if(!fbTs) return;
-    var _localTs = 0; try{ var _lt=localStorage.getItem('BFC_DISP_TS'); if(_lt) _localTs=parseInt(_lt)||0; }catch(e){}
-    if(fbTs > _localTs){
-      // Firebase tiene datos más recientes — aplicar SIN borrar el guard local primero
-      // (antes se hacía removeItem aquí, dejando ventana abierta al listener de disp_db)
-      window.fbDB.ref('bfc/disp_db').once('value', function(snapD){
-        var v = snapD.val();
-        // Aceptar también array vacío explícito (null = nodo eliminado = vacío intencional)
-        var arr = v ? (Array.isArray(v) ? v : safeArr(v)) : [];
-        // Aplicar filtro de limpieza también a datos recibidos de Firebase
-        var _limpTs2 = 0; try{ var _lt2=localStorage.getItem('BFC_DISP_LIMPIEZA_TS'); if(_lt2) _limpTs2=parseInt(_lt2)||0; }catch(e){}
-        if(_limpTs2 > 0){
-          arr = arr.filter(function(r){
-            if(!r || !r.fecha) return false;
-            var rTs = new Date(r.fecha).getTime();
-            return rTs >= _limpTs2 || (r._ts && parseInt(r._ts) >= _limpTs2);
-          });
-        }
-        if(JSON.stringify(arr)===JSON.stringify(DISP_DB)) return;
-        DISP_DB = arr;
-        try{ localStorage.setItem('BFC_DISP', JSON.stringify(DISP_DB)); }catch(e){}
-        try{ localStorage.setItem('BFC_DISP_TS', String(fbTs)); }catch(e){}
-        console.log('[BFC-SYNC] disp_db actualizado en tiempo real (fbTs='+fbTs+' > localTs='+_localTs+')');
-        _fbRenderPaginaActiva();
-      });
-    }
-  }, function(e){ console.warn('[BFC-SYNC] disp_ts err:', e.message); });
-
-  // bfc/disp_db — sólo carga inicial cuando Firebase está vacío y no hay ts local.
-  // Este listener NO sobreescribe si ya hay un BFC_DISP_TS local (cualquier valor > 0).
-  // Si Firebase tiene datos pero el ts local es más reciente, el listener de disp_ts lo maneja.
+  // v.82 — bfc/disp_db por registro: cada evento trae el estado completo del nodo (pequeño) y se fusiona
+  // con los cambios locales aún sin subir. Sin comparación de marcas de hora: ningún dispositivo pisa a otro.
   window.fbDB.ref('bfc/disp_db').on('value', function(snap){
-    var _localDispTs = 0; try{ var _ldt2=localStorage.getItem('BFC_DISP_TS'); if(_ldt2) _localDispTs=parseInt(_ldt2)||0; }catch(e2){}
-    if(_localDispTs > 0) return; // ts listener maneja todo cuando hay timestamp local
-    var v = snap.val();
-    if(!v) return; // Firebase vacío y sin ts local → no hay nada que cargar
-    var arr = Array.isArray(v) ? v : safeArr(v);
-    if(JSON.stringify(arr)===JSON.stringify(DISP_DB)) return;
-    DISP_DB = arr;
-    try{ localStorage.setItem('BFC_DISP', JSON.stringify(DISP_DB)); }catch(e){}
-    console.log('[BFC-SYNC] disp_db carga inicial (sin ts local, Firebase tiene datos)');
-    _fbRenderPaginaActiva();
+    var cambio = _dispAplicarRemoto(snap.val());
+    if(cambio){ console.log('[BFC-SYNC] disp_db actualizado desde Firebase (por registro)'); _fbRenderPaginaActiva(); }
   }, function(e){ console.warn('[BFC-SYNC] disp_db err:', e.message); });
 
   // bfc/bien — bienestar/wellness
@@ -2563,35 +2522,100 @@ function fbEscucharFotosSesion(){
 
 // ── Guardar disponibilidad médica de forma aislada (nunca pisada por fbGuardar general) ──
 // Se llama SOLO desde dispSave() — usa .update() para tocar únicamente disp_db.
+// ═════════════════════════════════════════════════════════════════════════════
+// 🏥 v.82 — Disponibilidad médica: sincronización POR REGISTRO (no por arreglo completo)
+// Cada registro vive en bfc/disp_db/<jugadorId>__<fecha>. Dos dispositivos que registran jugadores
+// distintos al mismo tiempo ya no se pisan. DISP_DB sigue siendo un arreglo en memoria: las pantallas no cambian.
+// ═════════════════════════════════════════════════════════════════════════════
+var _dispSyncMap = {};        // clave -> JSON normalizado del registro tal como lo vimos por última vez en Firebase
+var _dispInicializado = false; // true tras el primer evento remoto
+var _dispLegacyPend = [];      // claves antiguas (índices 0,1,2…) por borrar en Firebase
+function _dispSan(x){ return String(x).replace(/[.$#\[\]\/]/g,'_'); }
+function _dispClave(r){ return _dispSan(r.jugadorId)+'__'+_dispSan(r.fecha); }
+// Forma canónica para comparar (Firebase puede omitir campos vacíos)
+function _dispNorm(r){ var o={}; Object.keys(r||{}).sort().forEach(function(k){ var v=r[k]; if(v===undefined||v===null||v==='') return; o[k]=v; }); return JSON.stringify(o); }
+function _dispMapaDe(arr){ var m={}; safeArr(arr).forEach(function(r){ if(r && r.jugadorId && r.fecha) m[_dispClave(r)] = r; }); return m; }
+function _dispLimpTs(){ var t=0; try{ var x=localStorage.getItem('BFC_DISP_LIMPIEZA_TS'); if(x) t=parseInt(x)||0; }catch(e){} return t; }
+function _dispFiltrarLimpieza(arr){
+  var lt=_dispLimpTs(); arr=safeArr(arr);
+  if(!(lt>0)) return arr;
+  return arr.filter(function(r){ if(!r||!r.fecha) return false; var rTs=new Date(r.fecha).getTime(); return rTs>=lt || (r._ts && parseInt(r._ts)>=lt); });
+}
+// Aplica lo que hay en Firebase (objeto por clave, o arreglo antiguo) conservando cambios locales aún sin subir
+function _dispAplicarRemoto(v){
+  var remoto={}, remotoJs={}, legacy=[], properKeys={};
+  if(v && typeof v==='object'){
+    Object.keys(v).forEach(function(k){
+      var r=v[k]; if(!r||typeof r!=='object'||!r.jugadorId||!r.fecha) return;
+      var ck=_dispClave(r); remoto[ck]=r;
+      if(k!==ck) legacy.push(k); else properKeys[ck]=true;
+    });
+  }
+  // Un registro que solo existe bajo clave antigua NO cuenta como sincronizado: hay que volver a escribirlo con su clave nueva
+  Object.keys(remoto).forEach(function(k){ if(properKeys[k]) remotoJs[k]=_dispNorm(remoto[k]); });
+  var actual=_dispMapaDe(DISP_DB), fusion={};
+  Object.keys(remoto).forEach(function(k){ fusion[k]=remoto[k]; });
+  Object.keys(actual).forEach(function(k){
+    var js=_dispNorm(actual[k]);
+    if(!_dispInicializado){ if(!(k in remoto)) fusion[k]=actual[k]; return; }   // primer evento: Firebase gana donde existe; lo solo-local se conserva
+    if(_dispSyncMap[k]!==js) fusion[k]=actual[k];                                // cambio local aún sin subir: se conserva
+  });
+  if(_dispInicializado){
+    Object.keys(_dispSyncMap).forEach(function(k){                               // borrado local aún sin subir: no resucitarlo
+      if(!(k in actual) && (k in remoto) && remotoJs[k]===_dispSyncMap[k]) delete fusion[k];
+    });
+  }
+  _dispSyncMap = remotoJs; _dispInicializado = true;
+  _dispLegacyPend = legacy;
+  var nuevoArr = _dispFiltrarLimpieza(Object.keys(fusion).map(function(k){ return fusion[k]; }));
+  var viejo = JSON.stringify(safeArr(DISP_DB).map(_dispNorm).sort());
+  var nuevo = JSON.stringify(nuevoArr.map(_dispNorm).sort());
+  var cambio = (viejo!==nuevo);
+  if(cambio){
+    DISP_DB = nuevoArr;
+    try{ localStorage.setItem('BFC_DISP', JSON.stringify(DISP_DB)); }catch(e){}
+  }
+  // ¿Hay algo local por subir (o claves antiguas por migrar)? → subir
+  var pend = legacy.length>0;
+  if(!pend){ var act2=_dispMapaDe(DISP_DB); Object.keys(act2).forEach(function(k){ if(_dispSyncMap[k]!==_dispNorm(act2[k])) pend=true; }); }
+  if(pend) fbGuardarDisp();
+  return cambio;
+}
+// Sube SOLO lo que cambió respecto a lo último visto en Firebase (altas, cambios y borrados por clave)
+function _dispSubirDiff(){
+  if(!window.fbDB) return;
+  var arr=_dispFiltrarLimpieza(DISP_DB);
+  if(arr.length!==safeArr(DISP_DB).length){
+    console.log('[BFC-DISP] Filtrados '+(safeArr(DISP_DB).length-arr.length)+' registros anteriores a limpieza ('+new Date(_dispLimpTs()).toLocaleDateString('es-CO')+')');
+    DISP_DB=arr; try{ localStorage.setItem('BFC_DISP', JSON.stringify(DISP_DB)); }catch(e){}
+  }
+  var actual=_dispMapaDe(arr), upd={}, n=0, prev={}, nuevo={};
+  Object.keys(actual).forEach(function(k){
+    var js=_dispNorm(actual[k]);
+    if(_dispSyncMap[k]!==js){ upd['disp_db/'+k]=JSON.parse(JSON.stringify(actual[k])); prev[k]=_dispSyncMap[k]; nuevo[k]=js; n++; }
+  });
+  Object.keys(_dispSyncMap).forEach(function(k){
+    if(!(k in actual)){ upd['disp_db/'+k]=null; prev[k]=_dispSyncMap[k]; nuevo[k]=null; n++; }
+  });
+  var legacy=_dispLegacyPend.slice();
+  legacy.forEach(function(k){ upd['disp_db/'+k]=null; n++; });
+  if(n===0) return;
+  var ts=Date.now(); upd['disp_ts']=ts;
+  // optimista: si la subida falla se revierte para reintentar en el próximo guardado
+  Object.keys(nuevo).forEach(function(k){ if(nuevo[k]===null) delete _dispSyncMap[k]; else _dispSyncMap[k]=nuevo[k]; });
+  _dispLegacyPend=[];
+  window.fbDB.ref('bfc').update(upd).then(function(){
+    console.log('[BFC-DISP] Guardado por registro en Firebase: '+n+' cambio(s)');
+  }).catch(function(e){
+    console.warn('[BFC] Error sync disp:', e.message);
+    Object.keys(prev).forEach(function(k){ if(prev[k]===undefined) delete _dispSyncMap[k]; else _dispSyncMap[k]=prev[k]; });
+    _dispLegacyPend=_dispLegacyPend.concat(legacy);
+  });
+}
 function fbGuardarDisp() {
   if (!fbDB) return;
   clearTimeout(window._FB_DISP_TIMEOUT);
-  // Generar ts AHORA y guardarlo localmente de inmediato — antes del debounce.
-  // Así el listener de disp_ts nunca puede pisar datos locales más recientes
-  // durante la ventana de 600ms antes de que suba a Firebase.
-  var ts = Date.now();
-  try{ localStorage.setItem('BFC_DISP_TS', String(ts)); }catch(e){}
-  window._FB_DISP_TIMEOUT = setTimeout(function() {
-    // Filtrar registros anteriores al disp_limpieza_ts local antes de subir
-    // Protección agresiva: ningún dato anterior a la última limpieza sale de este dispositivo
-    var _limpTs = 0; try{ var _lt=localStorage.getItem('BFC_DISP_LIMPIEZA_TS'); if(_lt) _limpTs=parseInt(_lt)||0; }catch(e){}
-    var arr = safeArr(DISP_DB);
-    if(_limpTs > 0){
-      var antes = arr.length;
-      arr = arr.filter(function(r){
-        if(!r || !r.fecha) return false;
-        var rTs = new Date(r.fecha).getTime();
-        return rTs >= _limpTs || (r._ts && parseInt(r._ts) >= _limpTs);
-      });
-      if(arr.length < antes) console.log('[BFC-DISP] Filtrados '+(antes-arr.length)+' registros anteriores a limpieza ('+new Date(_limpTs).toLocaleDateString('es-CO')+')');
-      // Mantener DISP_DB en memoria sincronizado con el filtrado
-      DISP_DB = arr;
-      try{ localStorage.setItem('BFC_DISP', JSON.stringify(DISP_DB)); }catch(e){}
-    }
-    var payload = { disp_db: arr, disp_ts: ts };
-    fbDB.ref('bfc').update(payload).catch(function(e){ console.warn('[BFC] Error sync disp:', e.message); });
-    console.log('[BFC-DISP] Guardado en Firebase: '+arr.length+' registros, ts='+ts);
-  }, 600);
+  window._FB_DISP_TIMEOUT = setTimeout(_dispSubirDiff, 600);
 }
 
 // ── Registrar limpieza de disponibilidad ─────────────────────────────────────
@@ -2862,10 +2886,8 @@ function fbForzarSync() {
       ts: _forzarTs
     };
     // Solo subir disp_db si este dispositivo tiene la versión más reciente
-    if(_incluirDisp){
-      payload.disp_db = safeArr(DISP_DB);
-      payload.disp_ts = _forzarDispTs || _forzarTs;
-    }
+    // v.82: disp_db se sube por registro (solo lo pendiente); nunca como arreglo completo
+    _dispSubirDiff();
     // Solo subir plantilla_disp si este dispositivo tiene la versión más reciente
     if(_incluirPd){
       payload.plantilla_disp = _fbPlantDisp;
@@ -2949,7 +2971,7 @@ function fbForzarSync() {
       if (d.pruebas) PRUEBAS = d.pruebas;
       if (d.ci_db)  { CI_DB = d.ci_db; try{ localStorage.setItem('BFC_CI', JSON.stringify(CI_DB)); }catch(e){} }
       if (d.bien_extra) BIEN_EXTRA = d.bien_extra;
-      if (d.disp_db) DISP_DB = safeArr(d.disp_db);
+      if (d.disp_db) _dispAplicarRemoto(d.disp_db);
       if (d.expedientes_db) { EXPEDIENTES_DB = safeArr(d.expedientes_db); try{ localStorage.setItem('BFC_EXPEDIENTES', JSON.stringify(EXPEDIENTES_DB)); }catch(e){} }
       if (d.novedades_db) { NOVEDADES_DB = safeArr(d.novedades_db); try{ localStorage.setItem('BFC_NOV', JSON.stringify(NOVEDADES_DB)); }catch(e){} }
       // ✅ HISTORIAL: merge aditivo — nunca reemplazar con datos del payload raíz (puede ser incompleto).
@@ -3209,7 +3231,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261211.81';
+var BFC_APP_VERSION = '20261211.82';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
