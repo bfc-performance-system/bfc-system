@@ -3231,7 +3231,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261211.82';
+var BFC_APP_VERSION = '20261211.83';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -32297,8 +32297,8 @@ function _novAltaOk(novId){
     if(typeof fbGuardarPlantillaDisp==='function') fbGuardarPlantillaDisp();
   }
   novSave(); dispSave(); expSave();
-  // Registrar limpieza cruzada — el alta marca el punto a partir del cual los estados anteriores no deben restaurarse
-  if(typeof fbRegistrarLimpiezaDisp === 'function') fbRegistrarLimpiezaDisp();
+  // v.83: el alta YA NO registra una limpieza global. Con la sincronización por registro (v.82) no hace falta,
+  // y esa limpieza descartaba en todos los dispositivos los estados de hoy de TODOS los jugadores.
   var plantel = (JDB&&JDB.length>0)?JDB:(PL||[]);
   var jug = plantel.find(function(j){ return j.id===nv.jugadorId; });
   var nom = jug ? ((jug.nombre||jug.name||'')+' '+(jug.apellido||jug.lastname||'')).trim() : nv.jugadorId;
