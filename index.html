@@ -3231,7 +3231,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261211.83';
+var BFC_APP_VERSION = '20261211.84';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -30569,6 +30569,19 @@ function ciTabCatapult(plantel, fechaForzada){
   return h;
 }
 
+// v.84 — ¿difieren a lo sumo en 1 letra (sustitución, inserción o borrado)? Ej: brainer/breiner
+function _bfcDist1(a,b){
+  if(a===b) return true;
+  var la=a.length, lb=b.length;
+  if(Math.abs(la-lb)>1) return false;
+  var i=0, j=0, dif=0;
+  while(i<la && j<lb){
+    if(a[i]===b[j]){ i++; j++; continue; }
+    if(++dif>1) return false;
+    if(la===lb){ i++; j++; } else if(la>lb){ i++; } else { j++; }
+  }
+  return dif + (la-i) + (lb-j) <= 1;
+}
 function catapultProcesarCSV(){
   var fileInput = document.getElementById('cat-file');
   var fechaInput = document.getElementById('cat-fecha-import');
@@ -30581,8 +30594,12 @@ function catapultProcesarCSV(){
     var text = e.target.result || '';
     // Detectar separador (coma o punto y coma)
     var sep = ',';
-    var firstLine = text.split('\n')[0] || '';
-    if((firstLine.split(';').length) > (firstLine.split(',').length)) sep = ';';
+    var _lnsSep = text.split('\n');
+    for(var _sl=0; _sl<_lnsSep.length; _sl++){
+      var _L = _lnsSep[_sl];
+      var _nc = _L.split(',').length, _ns = _L.split(';').length;
+      if(Math.max(_nc,_ns) >= 3){ sep = (_ns > _nc) ? ';' : ','; break; }   // v.84: la primera fila con varias columnas manda (el título del reporte tiene una sola)
+    }
 
     var allLines = text.split('\n').map(function(l){ return l.trim(); });
 
@@ -30676,8 +30693,9 @@ function catapultProcesarCSV(){
       // Filtrar filas que no son de jugadores individuales (secciones de contenido, etc.)
       if(colTabla>=0){
         var tablaVal = (parts[colTabla]||'').trim().toLowerCase();
-        // Solo procesar filas de JUGADORES, ignorar INTENSIDAD CONTENIDOS y otras secciones
-        if(tablaVal && tablaVal !== 'jugadores') continue;
+        // v.84: se ignoran SOLO las secciones que claramente no son de jugadores (contenidos, promedios por sesión, totales...).
+        // Valen: 'Jugadores', 'Training Parameters Table' (formato nuevo del analista), vacío u otro rótulo.
+        if(tablaVal && /(contenido|intensidad|sesi[oó]n|session|resumen|summary|equipo|team|total|promedio|average)/.test(tablaVal)) continue;
       } else {
         // Sin columna Tabla: filtrar filas donde el nombre parece una sección, no un jugador
         var nameCheck = (parts[colName>=0?colName:1]||'').trim().toUpperCase();
@@ -30713,7 +30731,11 @@ function catapultProcesarCSV(){
         });
         // ¿Algún token del CSV coincide con algún token del nombre del jugador?
         var hitNom = csvTokens.some(function(t){
-          return t.length>2 && jNomTokens.some(function(n){ return n===t; });
+          return t.length>2 && jNomTokens.some(function(n){
+            return n===t
+              || (t.length>=4 && n.length>t.length && n.indexOf(t)===0)          // abreviatura: sebas -> sebastian
+              || (t.length>=5 && n.length>=5 && _bfcDist1(t,n));                 // 1 letra distinta: brainer / breiner
+          });
         });
 
         var score = 0;
