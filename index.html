@@ -3232,7 +3232,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.86';
+var BFC_APP_VERSION = '20261213.89';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -9585,12 +9585,13 @@ var _GRUPO_DEFS = [
   {k:'rehab',        icon:'🔴', lbl:'Rehab',         color:'rgba(239,68,68,.8)'},
   {k:'no_entrena',   icon:'⚫', lbl:'No entrena',    color:'rgba(100,116,139,.8)'}
 ];
-function htmlSelectorGrupo(varName, callbackFn, actual){
+function htmlSelectorGrupo(varName, callbackFn, actual, excluir){
   var sel = actual || 'campo';
   var h = "<div style='display:flex;align-items:center;gap:6px;flex-wrap:wrap;'>";
   h += "<span style='font-size:9px;font-weight:800;color:#888;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;'>👥 GRUPO:</span>";
   h += "<div style='display:flex;border:1px solid rgba(255,255,255,.12);border-radius:10px;overflow:hidden;'>";
   _GRUPO_DEFS.forEach(function(gd){
+    if(excluir && excluir.indexOf(gd.k) > -1) return; // v.87: p. ej. GPS no muestra 'No entrena' (no tiene carga)
     var isAct = sel === gd.k;
     var bg = isAct ? gd.color : 'rgba(255,255,255,.04)';
     var col = isAct ? '#fff' : '#64748b';
@@ -14024,7 +14025,7 @@ function renderGPSActividad(){
     h += "</div>";
   }
   // Selector de grupo GPS Actividad
-  h += "<div style='align-self:flex-end;'>" + htmlSelectorGrupo('_gpsGrupoFil', 'renderTabActividad', window._gpsGrupoFil||'campo') + "</div>";
+  h += "<div style='align-self:flex-end;'>" + htmlSelectorGrupo('_gpsGrupoFil', 'renderTabActividad', _gpsGrupoActual(), ['no_entrena']) + "</div>";
   h += "</div>";
 
   if(!sesionFiltrada.length){
@@ -14046,7 +14047,7 @@ function renderGPSActividad(){
   h += "<span style='font-size:10px;color:"+DS.text3+";'>"+sesionFiltrada.length+" atletas</span>";
   h += "</div></div></div>";
   // Sesión anterior para delta
-  var _gpsGrpAct = window._gpsGrupoFil || 'campo';
+  var _gpsGrpAct = _gpsGrupoActual();
   var fechaAnt = fechas.length > 1 ? fechas[fechas.indexOf(fechaSel)+1] : null;
   if(fechaAnt){
     var sesAnt = gpsCargoFiltrado().filter(function(c){ return c.fecha===fechaAnt; });
@@ -14563,13 +14564,139 @@ function _semFmtVal(val, varKey) {
   return Math.round(val).toLocaleString('es-CO');
 }
 
+// v.88: vista individual en Comparación semanal y Perfil diario (Equipo / Posición / Jugador + referencia del equipo)
+// v.89: se acumulan (suma) distancias y cargas; se promedian m/min, Vel. Máx y % Vel. Máx; las variables "pico" toman el valor más alto de la semana
+var _SEM_VARS_PICO = [
+  {k:'vmaxPico',    label:'Vel. Máx (pico)',   unit:'km/h', color:'#00D4FF', dec:1, campo:'vmax'},
+  {k:'vmaxPctPico', label:'% Vel. Máx (pico)', unit:'%',    color:'#4FC3F7', dec:1, campo:'vmaxPct'}
+];
+function _semEsPico(k){ return k==='vmaxPico' || k==='vmaxPctPico'; }
+function _semCampoDe(k){ return k==='vmaxPico' ? 'vmax' : (k==='vmaxPctPico' ? 'vmaxPct' : k); }
+function _semVarMeta(k){
+  return GPS_VARS.concat(_SEM_VARS_PICO).filter(function(v){return v.k===k;})[0] || {label:k, unit:''};
+}
+function _semFmtDec(val, key, orig){ return (_semVarKind(key)!=='sum' && val>0 && val<1000) ? val.toFixed(1) : orig; }
+function _semVarKind(k){ return _semEsPico(k) ? 'max' : ((k==='mpm'||k==='vmax'||k==='vmaxPct') ? 'mean' : 'sum'); }
+function _semAggVals(vals, kind){
+  if(!vals.length) return 0;
+  if(kind==='max') return Math.max.apply(null, vals);
+  var s=0; vals.forEach(function(v){ s+=v; });
+  return kind==='mean' ? s/vals.length : s;
+}
+// Valor de UN jugador en un conjunto de fechas (suma en distancias/cargas, promedio en m/min y %, máximo en Vel. Máx)
+function _semValJugador(cargaFil, pid, fechas, varKey){
+  var vals=[];
+  cargaFil.forEach(function(c){
+    if((c.pid||c.jugadorId)===pid && fechas.includes(c.fecha)){
+      var v=parseFloat(c[_semCampoDe(varKey)]);
+      if(!isNaN(v) && v>0) vals.push(v);
+    }
+  });
+  return _semAggVals(vals, _semVarKind(varKey));
+}
+// Promedio por jugador de un conjunto de jugadores (solo cuentan los que tienen dato)
+function _semValPromJug(cargaFil, pids, fechas, varKey){
+  var s=0, n=0;
+  pids.forEach(function(pid){
+    var v=_semValJugador(cargaFil, pid, fechas, varKey);
+    if(v>0){ s+=v; n++; }
+  });
+  return n>0 ? s/n : 0;
+}
+function _semPosLabelDe(j){
+  var p=j.pos||j.posicion||'';
+  for(var i=0;i<POSICIONES_GPS.length;i++){ if(POSICIONES_GPS[i].valores.indexOf(p)>-1) return POSICIONES_GPS[i].label; }
+  return 'Otros';
+}
+function _semNombreJug(j){
+  var n=((j.nombre||j.name||'')+' '+(j.apellido||j.lastname||'')).trim();
+  return n || String(j.id);
+}
+// Vista activa: {tipo:'equipo'|'posicion'|'jugador', pids, etiqueta, valor, jugs, posiciones}
+function _semVistaDef(plantel, cargaTodo){
+  var v = window._semVista || {tipo:'equipo', valor:''};
+  var conDatos = {};
+  cargaTodo.forEach(function(c){ conDatos[c.pid||c.jugadorId]=1; });
+  var jugs = plantel.filter(function(j){ return conDatos[j.id]; })
+    .sort(function(a,b){ return _semNombreJug(a).localeCompare(_semNombreJug(b),'es'); });
+  var posiciones = POSICIONES_GPS.map(function(p){return p.label;})
+    .filter(function(l){ return jugs.some(function(j){ return _semPosLabelDe(j)===l; }); });
+  if(jugs.some(function(j){ return _semPosLabelDe(j)==='Otros'; })) posiciones.push('Otros');
+  var def = {tipo:'equipo', valor:'', pids:plantel.map(function(j){return j.id;}), etiqueta:'Equipo', jugs:jugs, posiciones:posiciones};
+  if(v.tipo==='posicion' && posiciones.length){
+    var pv = posiciones.indexOf(v.valor)>-1 ? v.valor : posiciones[0];
+    def.tipo='posicion'; def.valor=pv;
+    def.pids = plantel.filter(function(j){ return _semPosLabelDe(j)===pv; }).map(function(j){return j.id;});
+    def.etiqueta = pv+' · promedio por jugador';
+  } else if(v.tipo==='jugador' && jugs.length){
+    var jj = jugs.filter(function(j){ return String(j.id)===String(v.valor); })[0] || jugs[0];
+    def.tipo='jugador'; def.valor=String(jj.id); def.pids=[jj.id];
+    def.etiqueta = _semNombreJug(jj)+' · '+_semPosLabelDe(jj);
+  }
+  return def;
+}
+function _semSetVistaTipo(t){ window._semVista={tipo:t, valor:''}; renderGPSSemanalRefresh(); }
+function _semSetVistaValor(val){
+  var t=(window._semVista&&window._semVista.tipo)||'equipo';
+  window._semVista={tipo:t, valor:val}; renderGPSSemanalRefresh();
+}
+window._semSetVistaTipo=_semSetVistaTipo; window._semSetVistaValor=_semSetVistaValor;
+function _semVistaSelectorHtml(def, DS){
+  var st = "background:#1a2340;border:1px solid "+DS.border+";border-radius:6px;color:"+DS.text1+";padding:4px 24px 4px 8px;font-size:12px;cursor:pointer;outline:none;";
+  var h = "<div style='display:flex;align-items:center;gap:7px;margin-left:auto;flex-wrap:wrap;'>"
+        + "<span style='font-size:11px;color:"+DS.text3+";white-space:nowrap;'>Ver:</span>"
+        + "<select onchange='_semSetVistaTipo(this.value)' style='"+st+"'>"
+        + "<option value='equipo'"+(def.tipo==='equipo'?' selected':'')+">Equipo</option>"
+        + "<option value='posicion'"+(def.tipo==='posicion'?' selected':'')+">Posición</option>"
+        + "<option value='jugador'"+(def.tipo==='jugador'?' selected':'')+">Jugador</option>"
+        + "</select>";
+  if(def.tipo==='posicion'){
+    h += "<select onchange='_semSetVistaValor(this.value)' style='"+st+"'>";
+    def.posiciones.forEach(function(l){ h += "<option value='"+l+"'"+(l===def.valor?' selected':'')+">"+l+"</option>"; });
+    h += "</select>";
+  } else if(def.tipo==='jugador'){
+    h += "<select onchange='_semSetVistaValor(this.value)' style='"+st+"max-width:210px;'>";
+    def.posiciones.forEach(function(l){
+      h += "<optgroup label='"+l+"'>";
+      def.jugs.filter(function(j){ return _semPosLabelDe(j)===l; }).forEach(function(j){
+        h += "<option value='"+String(j.id).replace(/'/g,'')+"'"+(String(j.id)===def.valor?' selected':'')+">"+_semNombreJug(j).replace(/</g,'')+"</option>";
+      });
+      h += "</optgroup>";
+    });
+    h += "</select>";
+  }
+  return h + "</div>";
+}
+// Línea punteada de referencia del equipo (promedio por jugador)
+function _semDibujarRefLinea(ctx, pts){
+  var ok = pts.filter(function(p){ return p.v>0; });
+  if(ok.length<1) return;
+  ctx.save();
+  ctx.strokeStyle='rgba(255,255,255,0.6)'; ctx.fillStyle='rgba(255,255,255,0.75)'; ctx.lineWidth=1.2; ctx.setLineDash([4,3]);
+  if(ok.length>1){
+    ctx.beginPath(); ctx.moveTo(ok[0].x,ok[0].y);
+    for(var i=1;i<ok.length;i++){ var a=ok[i-1], b=ok[i], cx=(a.x+b.x)/2; ctx.bezierCurveTo(cx,a.y,cx,b.y,b.x,b.y); }
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ok.forEach(function(p){ ctx.beginPath(); ctx.arc(p.x,p.y,2,0,Math.PI*2); ctx.fill(); });
+  ctx.restore();
+}
+// Texto de la fila informativa para vistas individuales
+function _semVistaInfoHtml(vista, DS, sinDatos){
+  var h = "<span style='color:"+DS.text3+";'>Mostrando: <strong style='color:"+DS.text1+"'>"+vista.etiqueta+"</strong></span>"
+        + "<span style='display:inline-flex;align-items:center;gap:5px;color:"+DS.text3+";'><span style='display:inline-block;width:12px;height:0;border-top:2px solid rgba(255,255,255,0.85);'></span>Prom. del equipo (por jugador)</span>";
+  if(sinDatos) h += "<span style='color:#FFB74D;'>Sin datos de esta selección en el grupo y período mostrados</span>";
+  return h;
+}
+
 // ── Canvas: Comparación semanal ───────────────────────────────────
-function _semRenderCompCanvas(canvasId, infoRowId, semanas, semActualIdx, cargaFil, plantelPids, bk, lk) {
+function _semRenderCompCanvas(canvasId, infoRowId, semanas, semActualIdx, cargaFil, plantelPids, bk, lk, vista) {
   var canvas = document.getElementById(canvasId);
   if (!canvas) return;
   var DS = GPS_DS;
-  var bMeta = GPS_VARS.find(function(v){return v.k===bk;})||{label:bk,unit:''};
-  var lMeta = GPS_VARS.find(function(v){return v.k===lk;})||{label:lk,unit:''};
+  var bMeta = _semVarMeta(bk);
+  var lMeta = _semVarMeta(lk);
 
   // Ventana de 4 semanas centrada en la semana activa
   var WINDOW = 4;
@@ -14579,14 +14706,17 @@ function _semRenderCompCanvas(canvasId, infoRowId, semanas, semActualIdx, cargaF
   if (startIdx < 0) { startIdx = 0; endIdx = Math.min(semanas.length-1, startIdx+WINDOW-1); }
   var semsVis = semanas.slice(startIdx, endIdx+1);
 
+  var _ind = !!(vista && vista.tipo && vista.tipo!=='equipo'); // v.88: vista individual (posición/jugador)
   var datos = semsVis.map(function(sem, li) {
     var si = startIdx + li;
     return {
       sem: sem,
       si: si,
       esActual: si === semActualIdx,
-      bVal: _semTotalVar(cargaFil, plantelPids, sem.fechas, bk),
-      lVal: _semTotalVar(cargaFil, plantelPids, sem.fechas, lk),
+      bVal: _ind ? _semValPromJug(cargaFil, vista.pids, sem.fechas, bk) : (_semVarKind(bk)==='sum' ? _semTotalVar(cargaFil, plantelPids, sem.fechas, bk) : _semValPromJug(cargaFil, plantelPids, sem.fechas, bk)),
+      lVal: _ind ? _semValPromJug(cargaFil, vista.pids, sem.fechas, lk) : (_semVarKind(lk)==='sum' ? _semTotalVar(cargaFil, plantelPids, sem.fechas, lk) : _semValPromJug(cargaFil, plantelPids, sem.fechas, lk)),
+      rB: _ind ? _semValPromJug(cargaFil, plantelPids, sem.fechas, bk) : 0,
+      rL: _ind ? _semValPromJug(cargaFil, plantelPids, sem.fechas, lk) : 0,
     };
   });
 
@@ -14604,9 +14734,10 @@ function _semRenderCompCanvas(canvasId, infoRowId, semanas, semActualIdx, cargaF
   var barW = colW*0.55;
   var barGap = (colW-barW)/2;
 
-  var rawMaxB = Math.max.apply(null, datos.map(function(d){return d.bVal;})); rawMaxB = Math.max(rawMaxB,1);
-  var rawMinB = Math.min.apply(null, datos.map(function(d){return d.bVal;}));
-  var maxL    = Math.max.apply(null, datos.map(function(d){return d.lVal;})); maxL = Math.max(maxL,1);
+  var rawMaxB = Math.max.apply(null, datos.map(function(d){return Math.max(d.bVal,d.rB||0);})); rawMaxB = Math.max(rawMaxB,1);
+  var rawMinB = Math.min.apply(null, datos.map(function(d){return Math.min(d.bVal,(d.rB>0?d.rB:d.bVal));}));
+  var maxL    = Math.max.apply(null, datos.map(function(d){return Math.max(d.lVal,d.rL||0);})); maxL = Math.max(maxL,1);
+  var refPtsC = [];
   var avgB    = datos.reduce(function(s,d){return s+d.bVal;},0)/Math.max(datos.length,1);
   var spread  = rawMaxB - rawMinB;
   var floorB  = spread/rawMaxB < 0.3 ? Math.max(0, rawMinB-spread*0.5) : 0;
@@ -14627,7 +14758,7 @@ function _semRenderCompCanvas(canvasId, infoRowId, semanas, semActualIdx, cargaF
   var avgY = PAD_TOP+CHART_H-((avgB-floorB)/rangeB)*CHART_H;
   ctx.strokeStyle='rgba(0,212,255,0.25)'; ctx.lineWidth=1; ctx.setLineDash([6,4]);
   ctx.beginPath(); ctx.moveTo(PAD_H,avgY); ctx.lineTo(PAD_H+totalW,avgY); ctx.stroke(); ctx.setLineDash([]);
-  var avgStr = avgB>=1000?(avgB/1000).toFixed(1)+'k':Math.round(avgB).toLocaleString('es-CO');
+  var avgStr = _semFmtDec(avgB, bk, avgB>=1000?(avgB/1000).toFixed(1)+'k':Math.round(avgB).toLocaleString('es-CO'));
   ctx.fillStyle='rgba(0,212,255,0.5)'; ctx.font='9px system-ui,sans-serif'; ctx.textAlign='left';
   ctx.fillText('prom. '+avgStr, PAD_H+2, avgY-4);
 
@@ -14647,7 +14778,7 @@ function _semRenderCompCanvas(canvasId, infoRowId, semanas, semActualIdx, cargaF
     ctx.quadraticCurveTo(x,y,x+r,y); ctx.closePath(); ctx.fill();
     if (d.esActual) { ctx.strokeStyle='#00D4FF'; ctx.lineWidth=1; ctx.stroke(); }
     // Valor dentro de barra
-    var valStr = d.bVal>=1000?(d.bVal/1000).toFixed(1)+'k':d.bVal.toLocaleString('es-CO');
+    var valStr = _semFmtDec(d.bVal, bk, d.bVal>=1000?(d.bVal/1000).toFixed(1)+'k':d.bVal.toLocaleString('es-CO'));
     if (hPx>18) {
       ctx.fillStyle=d.esActual?'rgba(255,255,255,0.85)':'rgba(255,255,255,0.4)';
       ctx.font='bold 10px system-ui,sans-serif'; ctx.textAlign='center';
@@ -14665,6 +14796,13 @@ function _semRenderCompCanvas(canvasId, infoRowId, semanas, semActualIdx, cargaF
       ctx.fillText(pctBStr, x+barW/2, pctBY);
       pctLData = prev.lVal>0 ? ((d.lVal-prev.lVal)/prev.lVal)*100 : 0;
     }
+    // v.88: marca del promedio del equipo sobre la barra
+    if (_ind && d.rB>0) {
+      var ryB = Math.min(PAD_TOP+CHART_H, Math.max(PAD_TOP, PAD_TOP+CHART_H-((d.rB-floorB)/rangeB)*CHART_H));
+      ctx.strokeStyle='rgba(255,255,255,0.9)'; ctx.lineWidth=2; ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(x-4,ryB); ctx.lineTo(x+barW+4,ryB); ctx.stroke();
+    }
+    if (_ind) refPtsC.push({x:x+barW/2, y:(maxL>0 ? PAD_TOP+CHART_H-(d.rL/maxL)*CHART_H : PAD_TOP+CHART_H), v:d.rL});
     // Etiqueta semana
     ctx.fillStyle=d.esActual?'#00D4FF':'#4a5c72';
     ctx.font=(d.esActual?'bold ':'')+' 10px system-ui,sans-serif'; ctx.textAlign='center';
@@ -14683,12 +14821,13 @@ function _semRenderCompCanvas(canvasId, infoRowId, semanas, semActualIdx, cargaF
     }
     ctx.strokeStyle='#00D4FF'; ctx.lineWidth=1.5; ctx.lineJoin='round'; ctx.stroke();
   }
+  if (_ind) _semDibujarRefLinea(ctx, refPtsC);
   // Puntos + valores + % línea
   linePoints.forEach(function(p) {
     ctx.beginPath(); ctx.arc(p.x,p.y,p.esActual?4:3,0,Math.PI*2);
     ctx.fillStyle=p.esActual?'#00D4FF':'rgba(0,212,255,0.5)'; ctx.fill();
     ctx.strokeStyle=DS.card||'#141b2e'; ctx.lineWidth=1.5; ctx.stroke();
-    var lValStr = p.lVal>=1000?(p.lVal/1000).toFixed(1)+'k':p.lVal.toLocaleString('es-CO');
+    var lValStr = _semFmtDec(p.lVal, lk, p.lVal>=1000?(p.lVal/1000).toFixed(1)+'k':p.lVal.toLocaleString('es-CO'));
     ctx.fillStyle=p.esActual?'#00D4FF':'rgba(0,212,255,0.5)';
     ctx.font='9px system-ui,sans-serif'; ctx.textAlign='center';
     if (p.lVal>0) ctx.fillText(lValStr, p.x, p.y-8);
@@ -14702,31 +14841,35 @@ function _semRenderCompCanvas(canvasId, infoRowId, semanas, semActualIdx, cargaF
   // Fila informativa
   var semAct = semanas[semActualIdx];
   var lAvg = linePoints.reduce(function(s,p){return s+p.lVal;},0)/Math.max(linePoints.length,1);
-  var lAvgStr = lAvg>=1000?(lAvg/1000).toFixed(1)+'k':Math.round(lAvg).toLocaleString('es-CO');
+  var lAvgStr = _semFmtDec(lAvg, lk, lAvg>=1000?(lAvg/1000).toFixed(1)+'k':Math.round(lAvg).toLocaleString('es-CO'));
   var infoEl = document.getElementById(infoRowId);
   if (infoEl) infoEl.innerHTML =
     '<span style="display:inline-block;width:14px;height:2px;background:#00D4FF;border-radius:1px;vertical-align:middle;margin-right:6px;"></span>' +
     '<span>Línea: <strong style="color:'+DS.text1+'">'+lMeta.label+'</strong> &mdash; prom. '+lAvgStr+' '+lMeta.unit+'</span>' +
+    (_ind ? _semVistaInfoHtml(vista, DS, datos.every(function(d){return d.bVal<=0 && d.lVal<=0;})) : '') +
     '<span style="margin-left:auto;font-size:10px;color:'+DS.text3+';">Semana destacada: <span style="color:#00D4FF;font-weight:600;">'+(semAct.num||semAct.label)+'</span></span>';
 }
 
 // ── Canvas: Perfil diario ─────────────────────────────────────────
-function _semRenderPerfilCanvas(canvasId, infoRowId, cargaFil, plantelPids, fechasSem, bk, lk) {
+function _semRenderPerfilCanvas(canvasId, infoRowId, cargaFil, plantelPids, fechasSem, bk, lk, vista) {
   var canvas = document.getElementById(canvasId);
   if (!canvas) return;
   var DS = GPS_DS;
-  var bMeta = GPS_VARS.find(function(v){return v.k===bk;})||{label:bk,unit:''};
-  var lMeta = GPS_VARS.find(function(v){return v.k===lk;})||{label:lk,unit:''};
+  var bMeta = _semVarMeta(bk);
+  var lMeta = _semVarMeta(lk);
 
   // Un punto por día
   var diasSem = fechasSem.slice().sort();
   var DIAS_CORTOS = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+  var _ind = !!(vista && vista.tipo && vista.tipo!=='equipo'); // v.88: vista individual (posición/jugador)
   var datos = diasSem.map(function(fecha) {
     var dow = ''; try { dow = DIAS_CORTOS[new Date(fecha+'T12:00:00').getUTCDay()]; } catch(e){}
     return {
       dia: dow || fecha.slice(5),
-      bVal: _semAvgVar(cargaFil, plantelPids, [fecha], bk),
-      lVal: _semAvgVar(cargaFil, plantelPids, [fecha], lk),
+      bVal: _ind ? _semValPromJug(cargaFil, vista.pids, [fecha], bk) : (_semEsPico(bk) ? _semValPromJug(cargaFil, plantelPids, [fecha], bk) : _semAvgVar(cargaFil, plantelPids, [fecha], bk)),
+      lVal: _ind ? _semValPromJug(cargaFil, vista.pids, [fecha], lk) : (_semEsPico(lk) ? _semValPromJug(cargaFil, plantelPids, [fecha], lk) : _semAvgVar(cargaFil, plantelPids, [fecha], lk)),
+      rB: _ind ? _semValPromJug(cargaFil, plantelPids, [fecha], bk) : 0,
+      rL: _ind ? _semValPromJug(cargaFil, plantelPids, [fecha], lk) : 0,
     };
   });
 
@@ -14742,8 +14885,9 @@ function _semRenderPerfilCanvas(canvasId, infoRowId, cargaFil, plantelPids, fech
   var totalW=W-PAD_H*2;
   var colW=totalW/N, barW=colW*0.55, barGap=(colW-barW)/2;
 
-  var maxB=Math.max.apply(null,datos.map(function(d){return d.bVal;})); maxB=Math.max(maxB,1);
-  var maxL=Math.max.apply(null,datos.map(function(d){return d.lVal;})); maxL=Math.max(maxL,1);
+  var maxB=Math.max.apply(null,datos.map(function(d){return Math.max(d.bVal,d.rB||0);})); maxB=Math.max(maxB,1);
+  var maxL=Math.max.apply(null,datos.map(function(d){return Math.max(d.lVal,d.rL||0);})); maxL=Math.max(maxL,1);
+  var refPtsP=[];
   var activoB=datos.filter(function(d){return d.bVal>0;});
   var avgB=activoB.length?activoB.reduce(function(s,d){return s+d.bVal;},0)/activoB.length:0;
   var histHigh=avgB*1.20, histLow=avgB*0.70;
@@ -14777,10 +14921,17 @@ function _semRenderPerfilCanvas(canvasId, infoRowId, cargaFil, plantelPids, fech
     ctx.lineTo(x+barW,PAD_TOP+CHART_H); ctx.lineTo(x,PAD_TOP+CHART_H); ctx.lineTo(x,y+r);
     ctx.quadraticCurveTo(x,y,x+r,y); ctx.closePath(); ctx.fill();
     if (hPx>18) {
-      var valStr=d.bVal>=1000?(d.bVal/1000).toFixed(1)+'k':Math.round(d.bVal).toLocaleString('es-CO');
+      var valStr=_semFmtDec(d.bVal, bk, d.bVal>=1000?(d.bVal/1000).toFixed(1)+'k':Math.round(d.bVal).toLocaleString('es-CO'));
       ctx.fillStyle='rgba(255,255,255,0.75)'; ctx.font='bold 10px system-ui,sans-serif'; ctx.textAlign='center';
       ctx.fillText(d.bVal>0?valStr:'—', x+barW/2, PAD_TOP+CHART_H-7);
     }
+    // v.88: marca del promedio del equipo sobre la barra
+    if (_ind && d.rB>0) {
+      var ryP = Math.min(PAD_TOP+CHART_H, Math.max(PAD_TOP, PAD_TOP+CHART_H-(d.rB/maxB)*CHART_H));
+      ctx.strokeStyle='rgba(255,255,255,0.9)'; ctx.lineWidth=2; ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(x-4,ryP); ctx.lineTo(x+barW+4,ryP); ctx.stroke();
+    }
+    if (_ind) refPtsP.push({x:x+barW/2, y:(maxL>0?PAD_TOP+CHART_H-(d.rL/maxL)*CHART_H:PAD_TOP+CHART_H), v:d.rL});
     ctx.fillStyle='#4a5c72'; ctx.font='10px system-ui,sans-serif'; ctx.textAlign='center';
     ctx.fillText(d.dia, x+barW/2, H-6);
     var lY=maxL>0?PAD_TOP+CHART_H-(d.lVal/maxL)*CHART_H:PAD_TOP+CHART_H;
@@ -14804,10 +14955,11 @@ function _semRenderPerfilCanvas(canvasId, infoRowId, cargaFil, plantelPids, fech
       ctx.bezierCurveTo(cp3,pv3.y,cp3,cu3.y,cu3.x,cu3.y);
     }
     ctx.strokeStyle='#00D4FF'; ctx.lineWidth=1.5; ctx.lineJoin='round'; ctx.stroke();
+    if (_ind) _semDibujarRefLinea(ctx, refPtsP);
     linePoints.forEach(function(p) {
       ctx.beginPath(); ctx.arc(p.x,p.y,3,0,Math.PI*2); ctx.fillStyle='#00D4FF'; ctx.fill();
       ctx.strokeStyle=DS.card||'#141b2e'; ctx.lineWidth=1.5; ctx.stroke();
-      var lValStr=p.lVal>=1000?(p.lVal/1000).toFixed(1)+'k':Math.round(p.lVal).toLocaleString('es-CO');
+      var lValStr=_semFmtDec(p.lVal, lk, p.lVal>=1000?(p.lVal/1000).toFixed(1)+'k':Math.round(p.lVal).toLocaleString('es-CO'));
       ctx.fillStyle='#00D4FF'; ctx.font='9px system-ui,sans-serif'; ctx.textAlign='center';
       if (p.lVal>0) ctx.fillText(lValStr, p.x, p.y-8);
     });
@@ -14815,26 +14967,40 @@ function _semRenderPerfilCanvas(canvasId, infoRowId, cargaFil, plantelPids, fech
   // Fila informativa
   var activoL=datos.filter(function(d){return d.lVal>0;});
   var lAvg2=activoL.length?activoL.reduce(function(s,d){return s+d.lVal;},0)/activoL.length:0;
-  var lAvg2Str=lAvg2>=1000?(lAvg2/1000).toFixed(1)+'k':Math.round(lAvg2).toLocaleString('es-CO');
-  var bAvgStr=avgB>=1000?(avgB/1000).toFixed(1)+'k':Math.round(avgB).toLocaleString('es-CO');
+  var lAvg2Str=_semFmtDec(lAvg2, lk, lAvg2>=1000?(lAvg2/1000).toFixed(1)+'k':Math.round(lAvg2).toLocaleString('es-CO'));
+  var bAvgStr=_semFmtDec(avgB, bk, avgB>=1000?(avgB/1000).toFixed(1)+'k':Math.round(avgB).toLocaleString('es-CO'));
   var infEl=document.getElementById(infoRowId);
   if (infEl) infEl.innerHTML=
     '<span style="display:inline-block;width:14px;height:2px;background:#00D4FF;border-radius:1px;vertical-align:middle;margin-right:6px;"></span>'+
     '<span>Línea: <strong style="color:'+DS.text1+'">'+lMeta.label+'</strong> &mdash; prom. sem. '+lAvg2Str+' '+lMeta.unit+'</span>'+
+    (_ind ? _semVistaInfoHtml(vista, DS, datos.every(function(d){return d.bVal<=0 && d.lVal<=0;})) : '')+
     '<span style="margin-left:auto;font-size:10px;color:'+DS.text3+';">Barras: prom. sem. '+bAvgStr+' '+bMeta.unit+' &nbsp;·&nbsp; banda ±20%</span>';
 }
 
+// v.87: grupo activo en los informes GPS (Actividad y Semanal). 'No entrena' no aplica a GPS (no tiene carga):
+// si quedó seleccionado de antes, se vuelve a 'campo'.
+function _gpsGrupoActual(){
+  var g = window._gpsGrupoFil || 'campo';
+  if(g === 'no_entrena'){ g = 'campo'; window._gpsGrupoFil = 'campo'; }
+  return g;
+}
+// Deja solo los registros de jugadores que ese día estaban en el grupo indicado (misma regla que Actividad)
+function _gpsFiltrarPorGrupo(arr, grupo){
+  return safeArr(arr).filter(function(c){ return esGrupoEnFecha(c.pid||c.jugadorId, c.fecha, grupo); });
+}
 function renderGPSSemanal(){
   var _gpsCatChkS=[]; try{ var _gckS=localStorage.getItem('BFC_GPS_CAT'); if(_gckS) _gpsCatChkS=JSON.parse(_gckS)||[]; }catch(e){}
   if((!CARGA || !CARGA.length) && !_gpsCatChkS.length) return renderGPSVacio();
 
-  var cargaFil = gpsCargoFiltrado();
+  var cargaFilTodo = gpsCargoFiltrado();                       // todos los datos: define las semanas disponibles
+  var _grpSemSel   = _gpsGrupoActual();                          // v.87: grupo elegido (campo / diferenciado / rehab)
+  var cargaFil     = _gpsFiltrarPorGrupo(cargaFilTodo, _grpSemSel); // datos del grupo: alimentan todos los cálculos
   var DS = GPS_DS;
   var plantelSem = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
 
   var todasFechas = [];
   var _tfSet = {};
-  cargaFil.forEach(function(c){ if(c.fecha && !_tfSet[c.fecha]){ _tfSet[c.fecha]=1; todasFechas.push(c.fecha); }});
+  cargaFilTodo.forEach(function(c){ if(c.fecha && !_tfSet[c.fecha]){ _tfSet[c.fecha]=1; todasFechas.push(c.fecha); }});
   todasFechas.sort();
   if(!todasFechas.length) return "<div style='text-align:center;padding:40px;color:"+DS.text3+";'>Sin datos para el filtro seleccionado.</div>";
 
@@ -14865,7 +15031,7 @@ function renderGPSSemanal(){
   var semIdx = window._gpsSemIdx;
   var semanaActual = semanas[semIdx].fechas;
   var semanaAnterior = semIdx > 0 ? semanas[semIdx-1].fechas : [];
-  var _gpsGrpSem = window._gpsGrupoFil || 'campo';
+  var _gpsGrpSem = _grpSemSel;
   var plantelPids = plantelSem.map(function(j){return j.id;});
 
   // Variables de selección para las gráficas (persistidas en window)
@@ -14888,7 +15054,7 @@ function renderGPSSemanal(){
   // ── Colores de punto por grupo (prototipo) ─────────────────────
   var _grpDotColor = { campo:'#00E5A0', diferenciado:'#FFB74D', rehab:'#FF4757', no_entrena:'#4a5c72' };
   var _grpLabel    = { campo:'Campo', diferenciado:'Diferenciado', rehab:'Rehab', no_entrena:'No entrena' };
-  var _grupos      = ['campo','diferenciado','rehab','no_entrena'];
+  var _grupos      = ['campo','diferenciado','rehab']; // v.87: 'No entrena' no aplica a GPS
 
   // ── Cálculos de equipo para diagnóstico ───────────────────────
   var _diagVarK = window._semDiagVar;
@@ -14995,6 +15161,16 @@ function renderGPSSemanal(){
   h += "</div>";
   h += "</div>"; // cierre nav+grupo
 
+  // v.87: si el grupo elegido no tiene datos esa semana, se avisa y se mantienen los botones para poder volver
+  var _hayGrpSem = cargaFil.some(function(c){ return semanaActual.indexOf(c.fecha) > -1; });
+  if(!_hayGrpSem){
+    h += "<div style='text-align:center;padding:48px 16px;color:"+DS.text3+";font-size:13px;border:1px dashed "+DS.border+";border-radius:12px;'>"
+       + "Sin datos de <b style='color:"+DS.text2+";'>"+_grpLabel[_grpSemSel]+"</b> en esta semana.<br>"
+       + "<span style='font-size:11px;'>Cambia de grupo o de semana para ver otros datos.</span></div>";
+    h += "</div>";
+    return h;
+  }
+
   // ═══════════════════════════════════════════════════════════════
   // 2. SECTION LABEL: EQUIPO
   // ═══════════════════════════════════════════════════════════════
@@ -15053,17 +15229,20 @@ function renderGPSSemanal(){
   // 4. COMPARACIÓN SEMANAL (canvas)
   // ═══════════════════════════════════════════════════════════════
   var _compBSel = "<select id='_semCompBSel' onchange='window._semDiagVarB=this.value;renderGPSSemanalRefresh();' style='background:#1a2340;border:1px solid "+DS.border+";border-radius:6px;color:"+DS.text1+";padding:4px 24px 4px 8px;font-size:12px;cursor:pointer;outline:none;'>";
-  GPS_VARS.forEach(function(v){ _compBSel += "<option value='"+v.k+"'"+(v.k===window._semDiagVarB?" selected":"")+">"+(v.label)+"</option>"; });
+  GPS_VARS.concat(_SEM_VARS_PICO).forEach(function(v){ _compBSel += "<option value='"+v.k+"'"+(v.k===window._semDiagVarB?" selected":"")+">"+(v.label)+"</option>"; });
   _compBSel += "</select>";
   var _compLSel = "<select id='_semCompLSel' onchange='window._semDiagVarL=this.value;renderGPSSemanalRefresh();' style='background:#1a2340;border:1px solid "+DS.border+";border-radius:6px;color:"+DS.text1+";padding:4px 24px 4px 8px;font-size:12px;cursor:pointer;outline:none;'>";
-  GPS_VARS.forEach(function(v){ _compLSel += "<option value='"+v.k+"'"+(v.k===window._semDiagVarL?" selected":"")+">"+(v.label)+"</option>"; });
+  GPS_VARS.concat(_SEM_VARS_PICO).forEach(function(v){ _compLSel += "<option value='"+v.k+"'"+(v.k===window._semDiagVarL?" selected":"")+">"+(v.label)+"</option>"; });
   _compLSel += "</select>";
 
+  var _vistaSem = _semVistaDef(plantelSem, cargaFilTodo); // v.88
+  var _vistaSelHtml = _semVistaSelectorHtml(_vistaSem, DS);
   h += "<div style='background:"+DS.card+";border:1px solid "+DS.border+";border-radius:12px;padding:16px;margin-bottom:12px;'>";
   h += "<div style='font-size:11px;font-weight:600;letter-spacing:.06em;color:"+DS.text3+";text-transform:uppercase;margin-bottom:14px;'>Comparación semanal</div>";
   h += "<div style='display:flex;gap:16px;margin-bottom:14px;flex-wrap:wrap;align-items:center;'>";
   h += "<div style='display:flex;align-items:center;gap:7px;'><span style='font-size:11px;color:"+DS.text3+";white-space:nowrap;'>Barras:</span>"+_compBSel+"</div>";
   h += "<div style='display:flex;align-items:center;gap:7px;'><span style='font-size:11px;color:"+DS.text3+";white-space:nowrap;'>Línea:</span>"+_compLSel+"</div>";
+  h += _vistaSelHtml;
   h += "</div>";
   h += "<canvas id='"+compCanvasId+"' height='200' style='display:block;width:100%;border-radius:6px;'></canvas>";
   h += "<div id='"+compInfoRowId+"' style='display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px solid "+DS.border+";font-size:11px;color:"+DS.text3+";min-height:20px;'></div>";
@@ -15073,10 +15252,10 @@ function renderGPSSemanal(){
   // 5. PERFIL DIARIO DE CARGA (canvas)
   // ═══════════════════════════════════════════════════════════════
   var _perfBSel = "<select id='_semPerfBSel' onchange='window._semPerfVarB=this.value;renderGPSSemanalRefresh();' style='background:#1a2340;border:1px solid "+DS.border+";border-radius:6px;color:"+DS.text1+";padding:4px 24px 4px 8px;font-size:12px;cursor:pointer;outline:none;'>";
-  GPS_VARS.forEach(function(v){ _perfBSel += "<option value='"+v.k+"'"+(v.k===window._semPerfVarB?" selected":"")+">"+(v.label)+"</option>"; });
+  GPS_VARS.concat(_SEM_VARS_PICO).forEach(function(v){ _perfBSel += "<option value='"+v.k+"'"+(v.k===window._semPerfVarB?" selected":"")+">"+(v.label)+"</option>"; });
   _perfBSel += "</select>";
   var _perfLSel = "<select id='_semPerfLSel' onchange='window._semPerfVarL=this.value;renderGPSSemanalRefresh();' style='background:#1a2340;border:1px solid "+DS.border+";border-radius:6px;color:"+DS.text1+";padding:4px 24px 4px 8px;font-size:12px;cursor:pointer;outline:none;'>";
-  GPS_VARS.forEach(function(v){ _perfLSel += "<option value='"+v.k+"'"+(v.k===window._semPerfVarL?" selected":"")+">"+(v.label)+"</option>"; });
+  GPS_VARS.concat(_SEM_VARS_PICO).forEach(function(v){ _perfLSel += "<option value='"+v.k+"'"+(v.k===window._semPerfVarL?" selected":"")+">"+(v.label)+"</option>"; });
   _perfLSel += "</select>";
 
   h += "<div style='background:"+DS.card+";border:1px solid "+DS.border+";border-radius:12px;padding:16px;'>";
@@ -15084,6 +15263,7 @@ function renderGPSSemanal(){
   h += "<div style='display:flex;gap:16px;margin-bottom:14px;flex-wrap:wrap;align-items:center;'>";
   h += "<div style='display:flex;align-items:center;gap:7px;'><span style='font-size:11px;color:"+DS.text3+";white-space:nowrap;'>Barras:</span>"+_perfBSel+"</div>";
   h += "<div style='display:flex;align-items:center;gap:7px;'><span style='font-size:11px;color:"+DS.text3+";white-space:nowrap;'>Línea:</span>"+_perfLSel+"</div>";
+  h += _vistaSelHtml;
   h += "</div>";
   h += "<canvas id='"+perfCanvasId+"' height='200' style='display:block;width:100%;border-radius:6px;'></canvas>";
   h += "<div id='"+perfInfoRowId+"' style='display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px solid "+DS.border+";font-size:11px;color:"+DS.text3+";min-height:20px;'></div>";
@@ -15317,11 +15497,11 @@ function renderGPSSemanal(){
   // Canvas diferido (tras inyección del HTML)
   // ═══════════════════════════════════════════════════════════════
   setTimeout(function(){
-    var cargaFilC = gpsCargoFiltrado();
+    var cargaFilC = _gpsFiltrarPorGrupo(gpsCargoFiltrado(), _grpSemSel);
     var plantelC  = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
     var pidsC     = plantelC.map(function(j){return j.id;});
-    _semRenderCompCanvas(compCanvasId, compInfoRowId, semanas, semIdx, cargaFilC, pidsC, window._semDiagVarB, window._semDiagVarL);
-    _semRenderPerfilCanvas(perfCanvasId, perfInfoRowId, cargaFilC, pidsC, semanaActual, window._semPerfVarB, window._semPerfVarL);
+    _semRenderCompCanvas(compCanvasId, compInfoRowId, semanas, semIdx, cargaFilC, pidsC, window._semDiagVarB, window._semDiagVarL, _vistaSem);
+    _semRenderPerfilCanvas(perfCanvasId, perfInfoRowId, cargaFilC, pidsC, semanaActual, window._semPerfVarB, window._semPerfVarL, _vistaSem);
   }, 60);
 
   return h;
