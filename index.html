@@ -128,6 +128,8 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--bg-deep);color:va
 
 /* ── CARDS ───────────────────────────────────────────────────────── */
 .card{background:var(--bg-card);border-radius:var(--r-lg);border:1px solid var(--border);padding:18px;margin-bottom:14px;box-shadow:var(--shadow);transition:border-color .2s;}
+/* v.91: Carga Interna usa las mismas superficies que Carga Externa (fondo de tarjeta, bordes y radio). Solo aplica dentro de esta página. */
+#page-cargainterna{--bg-card:#141b2e;--border:rgba(0,212,255,.08);--border-b:rgba(0,212,255,.15);--r-lg:12px;}
 .card:hover{border-color:var(--border-b);}
 .card-y{border-top:2px solid var(--amber);}
 .card-g{border-top:2px solid var(--green);}
@@ -3232,7 +3234,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.89';
+var BFC_APP_VERSION = '20261213.91';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -9585,8 +9587,22 @@ var _GRUPO_DEFS = [
   {k:'rehab',        icon:'🔴', lbl:'Rehab',         color:'rgba(239,68,68,.8)'},
   {k:'no_entrena',   icon:'⚫', lbl:'No entrena',    color:'rgba(100,116,139,.8)'}
 ];
-function htmlSelectorGrupo(varName, callbackFn, actual, excluir){
+function htmlSelectorGrupo(varName, callbackFn, actual, excluir, estilo){
   var sel = actual || 'campo';
+  // v.91: estilo 'pill' = mismas pastillas con punto de color que el Semanal de Carga Externa (lo usa Carga Interna)
+  if(estilo === 'pill'){
+    var _D = (typeof GPS_DS!=='undefined' && GPS_DS) ? GPS_DS : {accent:'#00D4FF',border:'rgba(0,212,255,.08)',card:'#141b2e',text2:'#8fa3b8'};
+    var _dot = { campo:'#00E5A0', diferenciado:'#FFB74D', rehab:'#FF4757', no_entrena:'#4a5c72' };
+    var hp = "<div style='display:flex;gap:6px;flex-wrap:wrap;'>";
+    _GRUPO_DEFS.forEach(function(gd){
+      if(excluir && excluir.indexOf(gd.k) > -1) return;
+      var act = sel === gd.k;
+      hp += "<button onclick='window."+varName+"=\""+gd.k+"\";"+callbackFn+"()' "
+          + "style='display:flex;align-items:center;gap:6px;padding:6px 14px;border-radius:20px;border:1px solid "+(act?_D.accent:_D.border)+";background:"+(act?'rgba(0,212,255,0.12)':_D.card)+";color:"+(act?_D.accent:_D.text2)+";font-size:12px;font-weight:500;cursor:pointer;white-space:nowrap;'>"
+          + "<span style='width:7px;height:7px;border-radius:50%;background:"+_dot[gd.k]+";display:inline-block;flex-shrink:0;'></span>"+gd.lbl+"</button>";
+    });
+    return hp + "</div>";
+  }
   var h = "<div style='display:flex;align-items:center;gap:6px;flex-wrap:wrap;'>";
   h += "<span style='font-size:9px;font-weight:800;color:#888;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;'>👥 GRUPO:</span>";
   h += "<div style='display:flex;border:1px solid rgba(255,255,255,.12);border-radius:10px;overflow:hidden;'>";
@@ -15203,7 +15219,10 @@ function renderGPSSemanal(){
     var diagArrow = diagPct>0?'▲':'▼';
     h += "<span style='color:"+_semColorCambio(diagPct,true)+";'>"+diagArrow+" "+Math.abs(diagPct)+"% vs semana ant.</span>";
   }
-  h += "<span style='color:"+DS.text3+";font-size:10px;'>· "+plantelSem.length+" jug.</span>";
+  // v.90: jugadores del grupo elegido con datos en la semana (antes mostraba el tamaño de toda la plantilla)
+  var _jugConDatosSem = {};
+  cargaFil.forEach(function(c){ var pid=c.pid||c.jugadorId; if(semanaActual.includes(c.fecha) && plantelPids.indexOf(pid)>-1) _jugConDatosSem[pid]=1; });
+  h += "<span style='color:"+DS.text3+";font-size:10px;'>· "+Object.keys(_jugConDatosSem).length+" jug.</span>";
   h += "</div>";
   h += "</div>"; // tile 1
 
@@ -15235,7 +15254,7 @@ function renderGPSSemanal(){
   GPS_VARS.concat(_SEM_VARS_PICO).forEach(function(v){ _compLSel += "<option value='"+v.k+"'"+(v.k===window._semDiagVarL?" selected":"")+">"+(v.label)+"</option>"; });
   _compLSel += "</select>";
 
-  var _vistaSem = _semVistaDef(plantelSem, cargaFilTodo); // v.88
+  var _vistaSem = _semVistaDef(plantelSem, cargaFil); // v.88/v.90: posiciones y jugadores con datos en el grupo elegido
   var _vistaSelHtml = _semVistaSelectorHtml(_vistaSem, DS);
   h += "<div style='background:"+DS.card+";border:1px solid "+DS.border+";border-radius:12px;padding:16px;margin-bottom:12px;'>";
   h += "<div style='font-size:11px;font-weight:600;letter-spacing:.06em;color:"+DS.text3+";text-transform:uppercase;margin-bottom:14px;'>Comparación semanal</div>";
@@ -29221,15 +29240,11 @@ function renderCargaInterna(){
   if(window._ciTab==='semanas')    window._ciTab='tendencia';
   var tabAct = window._ciTab||'hoy';
 
-  var h = "<div style='padding:24px;max-width:1200px;'>";
+  // v.91: mismo marco que Carga Externa (sin relleno ni tope de ancho propios, encabezado .ph y barra de pestañas segmentada)
+  var h = "<div style='padding-bottom:18px;'>";
 
-  // ── HEADER Dark Pro ──────────────────────────────────────────
-  h += "<div style='display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px;'>";
-  h += "<div>";
-  h += "<div style='font-size:11px;font-weight:800;color:#ef4444;text-transform:uppercase;letter-spacing:.1em;margin-bottom:4px;'>⚡ CARGA INTERNA</div>";
-  h += "<div style='font-size:26px;font-weight:900;color:#f1f5f9;line-height:1;margin-bottom:4px;'>RPE · Wellness · CMJ</div>";
-  h += "<div style='font-size:12px;color:#64748b;'>Percepción subjetiva y estado neuromuscular del equipo</div>";
-  h += "</div></div>";
+  // ── ENCABEZADO (mismo componente que Carga Externa) ──────────
+  h += "<div class='ph'><div><div class='ph-title'>Control de Carga Interna</div><div class='ph-sub'>RPE · Wellness · CMJ — percepción subjetiva y estado neuromuscular del equipo</div></div></div>";
 
   // ── TABS (4 tabs, activa = blanco) ──────────────────────────
   var ciTabs = [
@@ -29238,13 +29253,12 @@ function renderCargaInterna(){
     {k:'jugador',      l:'👤 Jugador'},
     {k:'evaluaciones', l:'🦵 Evaluaciones'}
   ];
-  h += "<div style='display:flex;gap:0;border-bottom:2px solid rgba(255,255,255,.08);margin-bottom:22px;overflow-x:auto;'>";
+  h += "<div style='display:flex;gap:2px;margin-bottom:14px;background:#e5e7eb;border-radius:var(--r-md);padding:4px;'>";
   ciTabs.forEach(function(t){
     var a = tabAct===t.k;
     h += '<button onclick="window._ciTab=\''+t.k+'\';renderCargaInterna()" style="'
-      + 'padding:10px 20px;border:none;border-bottom:'+(a?'2px solid #ef4444':'2px solid transparent')+';margin-bottom:-2px;'
-      + 'cursor:pointer;font-size:12px;font-weight:'+(a?'800':'600')+';background:transparent;white-space:nowrap;'
-      + 'color:'+(a?'#f1f5f9':'#64748b')+';transition:all .15s;letter-spacing:.01em;">'+t.l+'</button>';
+      + 'flex:1;padding:8px 6px;border:none;border-radius:var(--r-sm);cursor:pointer;font-size:11px;font-weight:'+(a?'800':'500')+';'
+      + 'background:'+(a?'#1a1a1a':'transparent')+';color:'+(a?'#fff':'#6b7280')+';transition:all .2s;">'+t.l+'</button>';
   });
   h += "</div>";
 
@@ -29292,7 +29306,7 @@ function ciTabHoy(plantel){
   h += "</select>";
   if(hoy!==TODAY) h += "<button onclick='window._ciResFecha=null;renderCargaInterna()' style='padding:7px 14px;border:1px solid var(--border-b);border-radius:var(--r-md);background:transparent;color:#888;font-size:10px;font-weight:700;cursor:pointer;'>Volver a hoy</button>";
   h += "</div>";
-  h += htmlSelectorGrupo('_ciGrupoFil', 'renderCargaInterna', window._ciGrupoFil||'campo');
+  h += htmlSelectorGrupo('_ciGrupoFil', 'renderCargaInterna', window._ciGrupoFil||'campo', null, 'pill');
   h += "</div>";
 
   // ── KPIs del día ────────────────────────────────────────────
@@ -29619,7 +29633,7 @@ function ciTabTendencia(plantel){
   }
   // Grupo (solo vista diaria)
   if(tendVista==='diaria'){
-    h += htmlSelectorGrupo('_ciGrupoFil', 'renderCargaInterna', _ciGrpTend);
+    h += htmlSelectorGrupo('_ciGrupoFil', 'renderCargaInterna', _ciGrpTend, null, 'pill');
   }
   h += "</div>";
 
