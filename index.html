@@ -585,7 +585,8 @@ function fbInit() {
     fbAutoRepararHistorial(); // 🔧 Auto-reparación: detecta y reconstruye sesiones huérfanas al arranque
     fbVerificarVersionApp(); // 📱 Verificar que este dispositivo tiene la versión más reciente
     fbAplicarLimpiezaDisp(); // 🧹 Aplicar disp_limpieza_ts de Firebase al arrancar — protección agresiva
-    setTimeout(_bfcBarrerEliminadosFirebase, 8000); // 🧹 v.81: borrado físico de restos de eliminados (cuando ya cargaron las listas negras)
+    setTimeout(_bfcBarrerEliminadosFirebase, 8000);
+    setTimeout(function(){ if(typeof _manualLimpiarClavesViejas==='function') _manualLimpiarClavesViejas(); }, 10000); // 🧹 v.85: claves numéricas antiguas de manual_jug // 🧹 v.81: borrado físico de restos de eliminados (cuando ya cargaron las listas negras)
     setTimeout(fbMigrarFotosAntiguas, 3000); // 📸 Migrar fotos antiguas (grandes) a Firebase comprimidas
     if(window._BFC_MIGRAR_HIST_IMGS) setTimeout(_fbMigrarHistImgsAFirebase, 5000); // 📸 Migrar BFC_HIST_IMGS → Firebase y liberar localStorage
     console.log("[BFC Firebase] Conectado a Realtime Database");
@@ -3231,7 +3232,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261211.84';
+var BFC_APP_VERSION = '20261213.85';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -3845,6 +3846,27 @@ function _manualMarcarEliminado(id){
 // bajo la que esté guardada (el formato antiguo usaba claves numéricas 0,1,2… en lugar del ID).
 // Es un solo barrido con espera corta (agrupa varias llamadas seguidas).
 var _manualBarridoTimer = null;
+// 🧹 v.85: migra y borra las copias de formato antiguo (clave numérica 0,1,2…) de bfc/manual_jug.
+// Solo borra una clave vieja cuando el jugador ya existe bajo su clave de ID (si no, lo copia primero).
+// Es idempotente: sin claves viejas no hace nada.
+function _manualLimpiarClavesViejas(){
+  if(!window.fbDB) return;
+  try{
+    window.fbDB.ref('bfc/manual_jug').once('value').then(function(snap){
+      var _upd = {}, _n = 0, _mig = 0;
+      snap.forEach(function(ch){
+        var v = ch.val(), k = ch.key;
+        if(!v || typeof v !== 'object' || !v.id || k === v.id) return;
+        _upd[k] = null; _n++;
+        if(!snap.hasChild(v.id) && _upd[v.id] === undefined && !_manualEsEliminado(v.id)){ _upd[v.id] = v; _mig++; }
+      });
+      if(_n > 0){
+        console.log('[BFC-SYNC] manual_jug: quitando '+_n+' copia(s) de formato antiguo ('+_mig+' migrada(s) a su ID)');
+        return window.fbDB.ref('bfc/manual_jug').update(_upd);
+      }
+    }).catch(function(e){ console.warn('[BFC-SYNC] manual_jug claves viejas err:', e.message); });
+  }catch(e){}
+}
 function _manualBarrerFirebase(){
   if(!window.fbDB) return;
   clearTimeout(_manualBarridoTimer);
@@ -3864,9 +3886,32 @@ function _manualBarrerFirebase(){
     }catch(e){}
   }, 800);
 }
+// 🧽 v.85: quita repetidos por id en la lista de manuales. Conserva la primera posición y, entre copias del
+// mismo id, la más completa (más campos con valor). Las entradas sin id se dejan como están.
+function _manualDedupe(arr){
+  var out = [], pos = {};
+  (Array.isArray(arr) ? arr : []).forEach(function(m){
+    if(!m) return;
+    if(!m.id){ out.push(m); return; }
+    var sc = Object.keys(m).filter(function(k){ var v=m[k]; return v!==null && v!==undefined && v!==''; }).length;
+    if(pos[m.id] === undefined){ pos[m.id] = out.length; out.push(m); out[pos[m.id]]._sc85 = sc; }
+    else if(sc > out[pos[m.id]]._sc85){ m._sc85 = sc; out[pos[m.id]] = m; }
+  });
+  out.forEach(function(m){ if(m && m._sc85 !== undefined) delete m._sc85; });
+  return out;
+}
 try{ var _pmRaw=localStorage.getItem('BFC_MANUAL_JUG'); if(_pmRaw) _plantillaManual=JSON.parse(_pmRaw)||[]; }catch(e){}
 // Filtrar al arrancar: ningún eliminado entra desde la copia local
 _plantillaManual = (Array.isArray(_plantillaManual)?_plantillaManual:[]).filter(function(m){ return m && !_manualEsEliminado(m.id); });
+// Y ningún id repetido: si el almacenamiento local venía sucio, se limpia y se regraba
+(function(){
+  var _antes = _plantillaManual.length;
+  _plantillaManual = _manualDedupe(_plantillaManual);
+  if(_plantillaManual.length !== _antes){
+    try{ localStorage.setItem('BFC_MANUAL_JUG', JSON.stringify(_plantillaManual)); }catch(e){}
+    console.log('[BFC-SYNC] manual_jug: '+(_antes-_plantillaManual.length)+' copia(s) repetida(s) quitadas del almacenamiento local');
+  }
+})();
 var _plantillaFiltro = 'todos'; // 'todos'|'ok'|'warn'|'danger'
 var _canchaLabel = 'apellido'; // 'apellido'|'nombre' — qué se muestra en los tokens de cancha
 try{ var _clRaw=localStorage.getItem('BFC_CANCHA_LABEL'); if(_clRaw==='nombre'||_clRaw==='apellido') _canchaLabel=_clRaw; }catch(e){}
