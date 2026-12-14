@@ -3234,7 +3234,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.94';
+var BFC_APP_VERSION = '20261213.95';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -30727,6 +30727,27 @@ function ciTabSemanas(plantel){
     {k:'rpe',  col:SEM_COL_RPE,  gid:'ciG_rpe',  max:10},
     {k:'well', col:SEM_COL_WELL, gid:'ciG_well', max:10}
   ];
+
+  // v.95: tarjetas de resumen (mismos números de la tabla de abajo; respetan el grupo y el selector Ver)
+  var _tAct = semanas[semanas.length-1], _tPrev = semanas.length>1 ? semanas[semanas.length-2] : null;
+  var _tilesS = [
+    {k:'ua',   lbl:'⚡ UA',      col:SEM_COL_UA,   unit:'',    desc:'promedio por registro'},
+    {k:'rpe',  lbl:'🔵 RPE',     col:SEM_COL_RPE,  unit:'/10', desc:'promedio de la semana'},
+    {k:'well', lbl:'💜 Wellness', col:SEM_COL_WELL, unit:'/10', desc:'promedio de la semana'}
+  ];
+  h += "<div style='display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:12px;'>";
+  _tilesS.forEach(function(t){
+    var vA = _tAct[t.k], vP = _tPrev ? _tPrev[t.k] : null, pc = _ciDeltaPct(vA, vP);
+    h += "<div style='background:"+GPS_DS.card+";border:1px solid "+GPS_DS.border+";border-radius:12px;padding:16px;'>";
+    h += "<div style='font-size:10px;color:"+GPS_DS.text3+";text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;display:flex;align-items:center;gap:6px;'><span style='width:7px;height:7px;border-radius:50%;background:"+t.col+";display:inline-block;'></span>"+t.lbl+" · "+t.desc+"</div>";
+    h += "<div style='font-size:28px;font-weight:700;color:"+GPS_DS.text1+";line-height:1;'>"+(vA!==null?vA:'—')+(vA!==null&&t.unit?"<span style='font-size:12px;color:"+GPS_DS.text2+";margin-left:3px;font-weight:400;'>"+t.unit+"</span>":"")+"</div>";
+    h += "<div style='font-size:12px;margin-top:7px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;'>";
+    if(pc!==null) h += "<span style='color:"+_semColorCambio(pc,true)+";'>"+(pc>0?'▲':(pc<0?'▼':'■'))+" "+Math.abs(pc)+"% vs semana ant.</span>";
+    else h += "<span style='color:"+GPS_DS.text3+";'>"+(vA===null?'Sin datos esta semana':'Sin semana anterior para comparar')+"</span>";
+    h += "<span style='color:"+GPS_DS.text3+";font-size:10px;'>· sem. ant. "+(vP!==null&&vP!==undefined?vP:'—')+"</span>";
+    h += "</div></div>";
+  });
+  h += "</div>";
 
   h += "<div style='background:"+_DSs.card+";border:1px solid "+_DSs.border+";border-radius:12px;padding:16px;margin-bottom:12px;'>";
   h += "<div style='font-size:11px;font-weight:600;letter-spacing:.06em;color:"+_DSs.text3+";text-transform:uppercase;margin-bottom:14px;'>Comparativa por semana</div>";
