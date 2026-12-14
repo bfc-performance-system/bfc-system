@@ -3234,7 +3234,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.93';
+var BFC_APP_VERSION = '20261213.94';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -30673,6 +30673,8 @@ function ciTabSemanas(plantel){
     // UA semana: promedio de CI_DB en ese rango
     var ciSem = safeArr(CI_DB).filter(function(r){ return r.fecha>=d1s && r.fecha<=d2s && (r.ua||0)>0; });
     if(psetX) ciSem = ciSem.filter(function(r){ return _ciEnSet(psetX, r.pid||r.jugadorId); });
+    // v.94: la UA también respeta el grupo elegido (Campo / Diferenciado / Rehab), igual que RPE y Wellness
+    if(grpX) ciSem = ciSem.filter(function(r){ var _hgU = Object.keys(gruposDeSesionPorFecha(r.fecha)).length > 0; return _hgU ? esGrupoEnFecha(r.pid||r.jugadorId, r.fecha, grpX) : (grpX==='campo'); });
     var uaValsS = ciSem.map(function(r){ return r.ua||0; });
     var uaPromS = uaValsS.length ? Math.round(uaValsS.reduce(function(a,v){return a+v;},0)/uaValsS.length) : null;
     var dimKeys=[{k:'sueno',inv:false},{k:'dolor',inv:true},{k:'fatiga',inv:true},{k:'estres',inv:true},{k:'disposicion',inv:false}];
