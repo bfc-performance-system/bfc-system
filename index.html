@@ -1220,12 +1220,23 @@ function fbEscucharJornadaSesionActiva(){
 // Flag global: si true, este dispositivo tiene versión vieja y NO debe escribir a Firebase
 window._bfcVersionDesactualizada = false;
 
+// v.102: comparar versiones como NÚMEROS (fecha, luego consecutivo). Como texto, '.99' resultaba mayor que '.100' y bloqueaba la escritura.
+function _bfcVerCmp(a, b){
+  var pa = String(a||'').split('.'), pb = String(b||'').split('.');
+  var n = Math.max(pa.length, pb.length);
+  for(var i=0;i<n;i++){
+    var x = parseInt(pa[i]||'0',10)||0, y = parseInt(pb[i]||'0',10)||0;
+    if(x!==y) return x>y ? 1 : -1;
+  }
+  return 0;
+}
+window._bfcVerCmp = _bfcVerCmp;
 function fbVerificarVersionApp(){
   if(!window.fbDB || !window.BFC_APP_VERSION) return;
   var verActual = window.BFC_APP_VERSION;
   window.fbDB.ref('bfc/app_version_latest').once('value').then(function(snap){
     var verServidor = snap.val();
-    if(verServidor && verServidor !== verActual && verServidor > verActual){
+    if(verServidor && verServidor !== verActual && _bfcVerCmp(verServidor, verActual) > 0){
       console.warn('[BFC-VERSION] ⚠️ Este dispositivo tiene versión '+verActual+' pero la versión actual es '+verServidor);
       // BLOQUEAR writes de Firebase para que no sobreescriba datos más nuevos
       window._bfcVersionDesactualizada = true;
@@ -1257,14 +1268,14 @@ function fbVerificarVersionApp(){
       // Limpiar aviso si existe (por si se actualizó)
       var av = document.getElementById('bfc-version-aviso');
       if(av) av.remove();
-      if(!verServidor || verActual >= verServidor){
+      if(!verServidor || _bfcVerCmp(verActual, verServidor) >= 0){
         window.fbDB.ref('bfc/app_version_latest').set(verActual).catch(function(){});
       }
     }
   }).catch(function(e){
     window.fbDB.ref('bfc/app_version_latest').once('value').then(function(s){
       var vFB = s.val();
-      if(!vFB || verActual >= vFB) window.fbDB.ref('bfc/app_version_latest').set(verActual).catch(function(){});
+      if(!vFB || _bfcVerCmp(verActual, vFB) >= 0) window.fbDB.ref('bfc/app_version_latest').set(verActual).catch(function(){});
     }).catch(function(){ window.fbDB.ref('bfc/app_version_latest').set(verActual).catch(function(){}); });
   });
 }
@@ -3234,7 +3245,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.101';
+var BFC_APP_VERSION = '20261213.102';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
