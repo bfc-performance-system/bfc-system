@@ -3234,7 +3234,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.99';
+var BFC_APP_VERSION = '20261213.100';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -29230,6 +29230,7 @@ function ciToggleGrupo(k){
 
 function renderCargaInterna(){
   ciLoad();
+  if(window._ciGrupoFil === 'no_entrena') window._ciGrupoFil = 'campo'; // v.100: 'No entrena' ya no es filtro de Carga Interna
   var el = document.getElementById('page-cargainterna');
   if(!el) return;
   var plantel = safeArr(JDB).length>0?safeArr(JDB):safeArr(PL);
@@ -29413,7 +29414,7 @@ function ciTabHoy(plantel){
   h += "</select>";
   if(hoy!==TODAY) h += "<button onclick='window._ciResFecha=null;renderCargaInterna()' style='padding:7px 14px;border:1px solid var(--border-b);border-radius:var(--r-md);background:transparent;color:#888;font-size:10px;font-weight:700;cursor:pointer;'>Volver a hoy</button>";
   h += "</div>";
-  h += htmlSelectorGrupo('_ciGrupoFil', 'renderCargaInterna', window._ciGrupoFil||'campo', null, 'pill');
+  h += htmlSelectorGrupo('_ciGrupoFil', 'renderCargaInterna', window._ciGrupoFil||'campo', ['no_entrena'], 'pill');
   h += "</div>";
 
   // ── KPIs del día ────────────────────────────────────────────
@@ -29422,33 +29423,30 @@ function ciTabHoy(plantel){
   var wellHoy = bHoy.filter(function(b){ return bienScore6(b)!==null; });
   // Filtrar por grupo seleccionado (default: campo)
   var _ciGrpSel = window._ciGrupoFil || 'campo';
-  var _haGrupos = Object.keys(gruposDeSesionPorFecha(hoy)).length > 0;
-  var rpeHoyCampo  = rpeHoy.filter(function(b){ return _haGrupos ? esGrupoEnFecha(b.pid||b.jugadorId, hoy, _ciGrpSel) : (b.rpe_post>0); });
-  var wellHoyCampo = wellHoy.filter(function(b){ return _haGrupos ? esGrupoEnFecha(b.pid||b.jugadorId, hoy, _ciGrpSel) : true; });
+  var rpeHoyCampo  = rpeHoy.filter(function(b){ return esGrupoEnFecha(b.pid||b.jugadorId, hoy, _ciGrpSel); }); // v.100: regla única (sin grupos guardados = todos Campo)
+  var wellHoyCampo = wellHoy.filter(function(b){ return esGrupoEnFecha(b.pid||b.jugadorId, hoy, _ciGrpSel); });
   // Si no hay grupos guardados y el selector NO es campo → mostrar todos (sin grupos aún)
-  if(!_haGrupos){ rpeHoyCampo = rpeHoy; wellHoyCampo = wellHoy; }
   var avgRPE  = rpeHoyCampo.length  ? Math.round(rpeHoyCampo.reduce(function(a,b){return a+(b.rpe_post||0);},0)/rpeHoyCampo.length*10)/10 : null;
   var avgWell = wellHoyCampo.length ? Math.round(wellHoyCampo.reduce(function(a,b){return a+bienScore6(b);},0)/wellHoyCampo.length*10)/10 : null;
 
   var evalPreHoy = {}; try{ var epRaw=localStorage.getItem('BFC_EVAL_PRE'); if(epRaw){ var epAll=JSON.parse(epRaw)||{}; evalPreHoy=epAll[hoy]||{}; } }catch(e){}
   // CMJ filtrado por grupo
   var cmjHoy = Object.keys(evalPreHoy).filter(function(pid){ return evalPreHoy[pid]&&evalPreHoy[pid].cmj>0; }).filter(function(pid){
-    if(!_haGrupos) return true;
     return esGrupoEnFecha(pid, hoy, _ciGrpSel);
   }).map(function(pid){ return evalPreHoy[pid]; });
   var avgCMJ  = cmjHoy.length ? Math.round(cmjHoy.reduce(function(a,v){return a+v.cmj;},0)/cmjHoy.length*10)/10 : null;
   // Sin registrar: contar jugadores del grupo que no tienen ningún registro hoy
-  var plantelGrupo = _haGrupos ? plantel.filter(function(j){ return esGrupoEnFecha(j.id, hoy, _ciGrpSel); }) : plantel;
+  var plantelGrupo = plantel.filter(function(j){ return esGrupoEnFecha(j.id, hoy, _ciGrpSel); });
   var conRegistro  = new Set(bHoy.map(function(b){ return b.pid||b.jugadorId; }));
   var sinReg  = plantelGrupo.filter(function(j){ return !conRegistro.has(j.id); }).length;
 
   h += "<div style='display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px;'>";
   var dLabel = hoy===TODAY ? 'hoy' : hoy;
   var _grpDef2 = _GRUPO_DEFS.find(function(g){return g.k===_ciGrpSel;})||_GRUPO_DEFS[0];
-  var _grupoTag = _haGrupos ? "<span style='font-size:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);color:#e2e8f0;border-radius:4px;padding:1px 5px;margin-left:4px;'>"+_grpDef2.icon+" "+_grpDef2.lbl+"</span>" : '';
+  var _grupoTag = "<span style='font-size:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);color:#e2e8f0;border-radius:4px;padding:1px 5px;margin-left:4px;'>"+_grpDef2.icon+" "+_grpDef2.lbl+"</span>";
   var kpis = [
     {l:'RPE promedio',      v:avgRPE!==null?avgRPE:'—',      u:'/ 10', c:'#ef4444', i:'💢', s:rpeHoyCampo.length+(rpeHoy.length!==rpeHoyCampo.length?' de '+rpeHoy.length:'')+' registros · '+dLabel, tag:_grupoTag},
-    {l:'Wellness promedio', v:avgWell!==null?avgWell:'—',     u:'/ 10', c:'#8b5cf6', i:'💜', s:wellHoyCampo.length+'/'+plantel.length+' completaron', tag:_grupoTag},
+    {l:'Wellness promedio', v:avgWell!==null?avgWell:'—',     u:'/ 10', c:'#8b5cf6', i:'💜', s:wellHoyCampo.length+'/'+plantelGrupo.length+' completaron', tag:_grupoTag},
     {l:'CMJ promedio',      v:avgCMJ!==null?avgCMJ+'cm':'—', u:'',     c:'#06b6d4', i:'🦵', s:cmjHoy.length+' mediciones \xb7 '+dLabel, tag:''},
     {l:'Sin registrar',     v:sinReg<0?0:sinReg,              u:'jugs', c:'#64748b', i:'⬜', s:'pendientes \xb7 '+dLabel, tag:''}
   ];
@@ -29462,7 +29460,7 @@ function ciTabHoy(plantel){
 
   // ── Semáforo plantel ─────────────────────────────────────────
   var grupos = {alerta:[],precaucion:[],listos:[],sinDatos:[]};
-  plantel.forEach(function(j){
+  plantelGrupo.forEach(function(j){
     var bJ = bHoy.find(function(b){ return (b.pid===j.id||b.jugadorId===j.id); });
     var score = bJ ? bienScore6(bJ) : null;
     var rpe   = bJ ? (bJ.rpe_post||0) : 0;
@@ -29569,7 +29567,7 @@ function ciTabHoy(plantel){
     var uaGuard = ciRec2 ? ciRec2.ua : null;
     var grp2 = grpObj2[j.id] || 'campo';
     return { j:j, rpe:rpe2, tGPS:tGPS2, tSala:tSala2, tTotal:tTotal2, ua:ua2, uaGuard:uaGuard, grp:grp2 };
-  }).filter(function(x){ return x.grp!=='no_entrena' && (x.rpe>0 || x.tGPS>0 || x.tSala>0); }).sort(function(a,b){ return (b.ua||0)-(a.ua||0); });
+  }).filter(function(x){ return x.grp!=='no_entrena' && esGrupoEnFecha(x.j.id, hoy, _ciGrpSel) && (x.rpe>0 || x.tGPS>0 || x.tSala>0); }).sort(function(a,b){ return (b.ua||0)-(a.ua||0); });
 
   var mostrarDebug = window._ciShowDebug || false;
   h += "<div style='margin-top:16px;border:1px solid rgba(239,68,68,.2);border-radius:14px;overflow:hidden;'>";
@@ -30873,7 +30871,7 @@ function ciTabSemanas(plantel){
     h += _btn(_haySig, _haySig?_lunes[_selIdx+1]:'', '▶');
     if(_selLun!==_lunHoy) h += "<button onclick='window._ciSemLun=null;renderCargaInterna()' style='padding:5px 12px;border:1px solid "+_D.border+";border-radius:8px;background:transparent;color:"+_D.text2+";font-size:10px;font-weight:700;cursor:pointer;'>Semana actual →</button>";
     h += "</div>";
-    h += htmlSelectorGrupo('_ciGrupoFil', 'renderCargaInterna', _ciGrpSem, null, 'pill');
+    h += htmlSelectorGrupo('_ciGrupoFil', 'renderCargaInterna', _ciGrpSem, ['no_entrena'], 'pill');
     h += "</div>";
     var _fSem = []; for(var _q=0;_q<7;_q++) _fSem.push(_sumDias(_selLun,_q));
     var _nt = _ciSinGruposNota(_fSem); if(_nt) h += _nt.replace("margin:8px 0 0;","margin:-6px 0 12px;");
