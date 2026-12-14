@@ -3234,7 +3234,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.98';
+var BFC_APP_VERSION = '20261213.99';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -29725,12 +29725,22 @@ window.ciDetalleJugador = ciDetalleJugador;
 
 // v.96: tarjeta "Esta sesión vs. las demás" (vista diaria de UA / RPE / Wellness que termina en el día elegido)
 // Mismas fórmulas y gráfico que la vista Diaria de Tendencia; el día elegido queda resaltado.
+// v.99: aviso de días con datos pero sin grupos guardados (esos días todos cuentan como Campo)
+function _ciSinGruposNota(fechas){
+  var _bf = {}; safeArr(BIEN).forEach(function(b){ _bf[b.fecha]=1; }); safeArr(CI_DB).forEach(function(r){ if((r.ua||0)>0) _bf[r.fecha]=1; });
+  var sg = fechas.filter(function(f){ return _bf[f] && Object.keys(gruposDeSesionPorFecha(f)).length===0; });
+  if(!sg.length) return '';
+  var _D = GPS_DS;
+  var lst = sg.map(function(f){ var d=new Date(f+'T12:00:00'); return d.getDate()+'/'+(d.getMonth()+1); }).join(', ');
+  return "<div data-ci-sg='1' style='font-size:10px;color:"+_D.text3+";margin:8px 0 0;'>ℹ️ "+sg.length+(sg.length===1?' día sin grupos guardados':' días sin grupos guardados')+" ("+lst+"): cuentan como Campo.</div>";
+}
+window._ciSinGruposNota = _ciSinGruposNota;
+
 // v.98: UA / RPE / Wellness por día (UA de hoy recalculada en vivo; días pasados desde CI_DB). Compartido por la tarjeta de Hoy y el perfil diario.
 function _ciDiasData(diasArr, grpX, psetX){ return diasArr.map(function(fecha){
       var regsD = safeArr(BIEN).filter(function(b){ return b.fecha===fecha && _ciEnSet(psetX, b.pid||b.jugadorId); });
-      var _hgD = Object.keys(gruposDeSesionPorFecha(fecha)).length > 0;
-      var base = (_hgD && grpX) ? regsD.filter(function(b){ return esGrupoEnFecha(b.pid||b.jugadorId, fecha, grpX); }) : regsD;
-      if(!base.length) base = regsD;
+      // v.99: regla única de grupo (esGrupoEnFecha): sin grupos guardados ese día todos cuentan como Campo; sin relleno con otros grupos
+      var base = grpX ? regsD.filter(function(b){ return esGrupoEnFecha(b.pid||b.jugadorId, fecha, grpX); }) : regsD;
       var rpes  = base.filter(function(b){return b.rpe_post>0;}).map(function(b){return b.rpe_post;});
       var wells = base.map(function(b){return bienScore6(b);}).filter(function(x){return x!==null;});
       // UA: para hoy recalcular en tiempo real (RPE × GPS + sala); para días pasados usar CI_DB
@@ -29771,7 +29781,7 @@ function _ciDiasData(diasArr, grpX, psetX){ return diasArr.map(function(fecha){
       } else {
         // Días pasados: leer de CI_DB (registro histórico ya cerrado)
         var ciDia = safeArr(CI_DB).filter(function(r){ return r.fecha===fecha && _ciEnSet(psetX, r.pid||r.jugadorId); });
-        if(_hgD && grpX) ciDia = ciDia.filter(function(r){ return esGrupoEnFecha(r.pid||r.jugadorId, fecha, grpX); });
+        if(grpX) ciDia = ciDia.filter(function(r){ return esGrupoEnFecha(r.pid||r.jugadorId, fecha, grpX); });
         var uaVals = ciDia.map(function(r){ return r.ua||0; }).filter(function(v){ return v>0; });
         uaProm = uaVals.length ? Math.round(uaVals.reduce(function(a,v){return a+v;},0)/uaVals.length) : null;
       }
@@ -29876,7 +29886,9 @@ function _ciPerfilDiarioHtml(lun, rngTxt, _vDef){
     if(pts.length>1) h+="<polyline fill='none' stroke='"+col+"' stroke-width='"+sw+"'"+(dash?" stroke-dasharray='5,3'":"")+" stroke-linecap='round' stroke-linejoin='round' points='"+pts.map(function(p){return p.x+','+p.y;}).join(' ')+"'/>";
     pts.forEach(function(p){
       h+="<circle cx='"+p.x+"' cy='"+p.y+"' r='"+rad+"' fill='"+col+"' stroke='"+_D.card+"' stroke-width='1.5'/>";
-      h+="<text x='"+p.x+"' y='"+(up?p.y-8:p.y+15)+"' text-anchor='middle' font-size='9' font-weight='700' fill='"+col+"'>"+p.v+"</text>";
+      var _ly = up ? p.y-8 : p.y+15;
+      if(!up && _ly > pT+cH-22) _ly = p.y-8;   // no pisar el número de la base de la barra
+      h+="<text x='"+p.x+"' y='"+_ly+"' text-anchor='middle' font-size='9' font-weight='700' fill='"+col+"' stroke='"+_D.card+"' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>"+p.v+"</text>";
     });
   }
   _linea('well', COL_WELL, false, 2.5, 4, true);
@@ -30027,6 +30039,7 @@ function _ciDiariaCardHtml(plantel, endFecha, nDias, _vDef){
     });
     h += "</svg></div>";
     h += _ciInfoRowHtml(_DSd, _avgUAd, _vDef, _grpLblD, (_indV && _sinDatD), 'Día destacado', (endFecha===TODAY?'Hoy':endFecha), COL_UA);
+    h += _ciSinGruposNota(diasArr);
     h += "</div>";
 
     // ── Tabla diaria con ∆% día a día ──
@@ -30780,18 +30793,15 @@ function ciTabSemanas(plantel){
       if(b.fecha<d1s||b.fecha>d2s) return false;
       return _ciEnSet(psetX, b.pid||b.jugadorId);
     });
-    var regsWCampo = !grpX ? regsW : regsW.filter(function(b){
-      var _hg = Object.keys(gruposDeSesionPorFecha(b.fecha)).length > 0;
-      return _hg ? esGrupoEnFecha(b.pid||b.jugadorId, b.fecha, grpX) : (grpX==='campo');
-    });
-    var _baseRegs = regsWCampo.length ? regsWCampo : regsW;
+    // v.99: regla única de grupo (esGrupoEnFecha) y sin relleno con datos de otros grupos
+    var _baseRegs = !grpX ? regsW : regsW.filter(function(b){ return esGrupoEnFecha(b.pid||b.jugadorId, b.fecha, grpX); });
     var rpes=_baseRegs.filter(function(b){ return b.rpe_post>0; }).map(function(b){return b.rpe_post;});
     var wells=_baseRegs.map(function(b){ return bienScore6(b); }).filter(function(x){return x!==null;});
     // UA semana: promedio de CI_DB en ese rango
     var ciSem = safeArr(CI_DB).filter(function(r){ return r.fecha>=d1s && r.fecha<=d2s && (r.ua||0)>0; });
     if(psetX) ciSem = ciSem.filter(function(r){ return _ciEnSet(psetX, r.pid||r.jugadorId); });
     // v.94: la UA también respeta el grupo elegido (Campo / Diferenciado / Rehab), igual que RPE y Wellness
-    if(grpX) ciSem = ciSem.filter(function(r){ var _hgU = Object.keys(gruposDeSesionPorFecha(r.fecha)).length > 0; return _hgU ? esGrupoEnFecha(r.pid||r.jugadorId, r.fecha, grpX) : (grpX==='campo'); });
+    if(grpX) ciSem = ciSem.filter(function(r){ return esGrupoEnFecha(r.pid||r.jugadorId, r.fecha, grpX); });
     var uaValsS = ciSem.map(function(r){ return r.ua||0; });
     var uaPromS = uaValsS.length ? Math.round(uaValsS.reduce(function(a,v){return a+v;},0)/uaValsS.length) : null;
     var dimKeys=[{k:'sueno',inv:false},{k:'dolor',inv:true},{k:'fatiga',inv:true},{k:'estres',inv:true},{k:'disposicion',inv:false}];
@@ -30865,6 +30875,8 @@ function ciTabSemanas(plantel){
     h += "</div>";
     h += htmlSelectorGrupo('_ciGrupoFil', 'renderCargaInterna', _ciGrpSem, null, 'pill');
     h += "</div>";
+    var _fSem = []; for(var _q=0;_q<7;_q++) _fSem.push(_sumDias(_selLun,_q));
+    var _nt = _ciSinGruposNota(_fSem); if(_nt) h += _nt.replace("margin:8px 0 0;","margin:-6px 0 12px;");
   })();
 
   // v.95: tarjetas de resumen (mismos números de la tabla de abajo; respetan el grupo y el selector Ver)
