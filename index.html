@@ -3245,7 +3245,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.102';
+var BFC_APP_VERSION = '20261213.103';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -31039,6 +31039,74 @@ function ciTabSemanas(plantel){
       o += "</div>";
       o += "<div style='font-size:10px;color:"+_D.text3+";margin-top:12px;'>Promedio de la semana por posición · línea = promedio del equipo ("+_grpLblS+") · % vs semana anterior</div>";
     }
+    o += "</div>";
+    return o;
+  })();
+
+  // v.103: Individual de la semana elegida: una fila por jugador con UA, RPE y Wellness (promedio semanal) y % vs semana anterior
+  h += (function(){
+    var _D = GPS_DS;
+    var _sk = window._ciIndSort || 'ua'; if(_sk!=='ua' && _sk!=='rpe' && _sk!=='well') _sk='ua';
+    var _cols = [
+      {k:'ua',   lbl:'⚡ UA',      col:SEM_COL_UA},
+      {k:'rpe',  lbl:'🔵 RPE',     col:SEM_COL_RPE},
+      {k:'well', lbl:'💜 Wellness', col:SEM_COL_WELL}
+    ];
+    var rowsI = [], sinD = [];
+    (_vDef.jugs || []).forEach(function(j){
+      var pset = {}; pset[String(j.id)] = 1;
+      var wk = _buildSemanas(_ciGrpSem, pset, [_sumDias(_selLun,-7), _selLun]);
+      var c = wk[1], pr = wk[0];
+      if(c.ua===null && c.rpe===null && c.well===null){ sinD.push(j); return; }
+      rowsI.push({j:j, c:c, p:pr});
+    });
+    rowsI.sort(function(a,b){
+      var x=a.c[_sk], y=b.c[_sk];
+      if(x===null && y===null) return _semNombreJug(a.j).localeCompare(_semNombreJug(b.j),'es');
+      if(x===null) return 1;
+      if(y===null) return -1;
+      if(y!==x) return y-x;
+      return _semNombreJug(a.j).localeCompare(_semNombreJug(b.j),'es');
+    });
+    var o = "<div style='background:"+_D.card+";border:1px solid "+_D.border+";border-radius:12px;padding:16px;margin-bottom:12px;'>";
+    o += "<div style='display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px;flex-wrap:wrap;'>";
+    o += "<div style='font-size:11px;font-weight:600;letter-spacing:.06em;color:"+_D.text3+";text-transform:uppercase;'>Individual · "+semanas[_selDisp].rng+"</div>";
+    o += "<div style='font-size:11px;color:"+_D.text3+";'>"+rowsI.length+" jugador"+(rowsI.length===1?'':'es')+" con datos · "+_grpLblS+"</div></div>";
+    o += "<div style='display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:14px;'><span style='font-size:11px;color:"+_D.text3+";margin-right:2px;'>Ordenar por:</span>"
+       + _ciPillBtn(_sk==='ua',   'window._ciIndSort=\"ua\";renderCargaInterna()',   '⚡ UA')
+       + _ciPillBtn(_sk==='rpe',  'window._ciIndSort=\"rpe\";renderCargaInterna()',  '🔵 RPE')
+       + _ciPillBtn(_sk==='well', 'window._ciIndSort=\"well\";renderCargaInterna()', '💜 Wellness')
+       + "</div>";
+    if(!rowsI.length){
+      o += "<div style='text-align:center;padding:20px;font-size:11px;color:"+_D.text3+";'>Sin datos de jugadores esta semana ("+_grpLblS+").</div>";
+    } else {
+      o += "<div style='overflow-x:auto;'><table style='width:100%;border-collapse:collapse;font-size:12px;'>";
+      o += "<thead><tr>";
+      o += "<th style='text-align:left;padding:6px 8px;font-size:10px;font-weight:600;color:"+_D.text3+";text-transform:uppercase;letter-spacing:.06em;border-bottom:1px solid "+_D.border+";'>Jugador</th>";
+      o += "<th style='text-align:left;padding:6px 8px;font-size:10px;font-weight:600;color:"+_D.text3+";text-transform:uppercase;letter-spacing:.06em;border-bottom:1px solid "+_D.border+";'>Pos.</th>";
+      _cols.forEach(function(cl){
+        o += "<th style='text-align:right;padding:6px 8px;font-size:10px;font-weight:600;color:"+(cl.k===_sk?cl.col:_D.text3)+";text-transform:uppercase;letter-spacing:.06em;border-bottom:1px solid "+_D.border+";white-space:nowrap;'>"+cl.lbl+"</th>";
+        o += "<th style='text-align:right;padding:6px 8px;font-size:10px;font-weight:600;color:"+_D.text3+";border-bottom:1px solid "+_D.border+";'>∆</th>";
+      });
+      o += "</tr></thead><tbody>";
+      rowsI.forEach(function(r){
+        var pidS = String(r.j.id).replace(/["'<>\\]/g,'');
+        o += "<tr onclick='ciDetalleJugador(\""+pidS+"\")' style='cursor:pointer;'>";
+        o += "<td style='padding:7px 8px;color:"+_D.text1+";font-weight:600;border-bottom:1px solid "+_D.border+";white-space:nowrap;'>"+_semNombreJug(r.j).replace(/</g,'')+"</td>";
+        o += "<td style='padding:7px 8px;color:"+_D.text3+";border-bottom:1px solid "+_D.border+";'>"+_semPosLabelDe(r.j)+"</td>";
+        _cols.forEach(function(cl){
+          var v = r.c[cl.k], pc = _ciDeltaPct(v, r.p[cl.k]);
+          o += "<td style='padding:7px 8px;text-align:right;color:"+(v!==null?_D.text1:_D.text3)+";border-bottom:1px solid "+_D.border+";'>"+(v!==null?v:'—')+"</td>";
+          o += "<td style='padding:7px 8px;text-align:right;font-size:10px;color:"+(pc!==null?_semColorCambio(pc,true):_D.text3)+";border-bottom:1px solid "+_D.border+";white-space:nowrap;'>"+(pc!==null?((pc>=0?'+':'')+pc+'%'):'—')+"</td>";
+        });
+        o += "</tr>";
+      });
+      o += "</tbody></table></div>";
+    }
+    if(sinD.length){
+      o += "<div style='font-size:10px;color:"+_D.text3+";margin-top:12px;'>Sin datos esta semana ("+sinD.length+"): "+sinD.map(function(j){ return _semNombreJug(j).replace(/</g,''); }).join(', ')+"</div>";
+    }
+    o += "<div style='font-size:10px;color:"+_D.text3+";margin-top:"+(sinD.length?'6':'12')+"px;'>Promedio semanal por jugador · % vs semana anterior · toca un jugador para ver su detalle</div>";
     o += "</div>";
     return o;
   })();
