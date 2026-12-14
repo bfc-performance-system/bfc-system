@@ -3234,7 +3234,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.100';
+var BFC_APP_VERSION = '20261213.101';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -30822,6 +30822,7 @@ function ciTabSemanas(plantel){
       rpe:  rpes.length  ? Math.round(rpes.reduce(function(a,b){return a+b;},0)/rpes.length*10)/10  : null,
       well: wells.length ? Math.round(wells.reduce(function(a,b){return a+b;},0)/wells.length*10)/10 : null,
       n:    Math.max(rpes.length, wells.length),
+      nUA:  uaValsS.length, nRPE: rpes.length, nWell: wells.length,
       dimCrit: dimCrit!=='—' ? (dimLabels[dimCrit]||dimCrit) : '—'
     });
   });
@@ -30958,6 +30959,78 @@ function ciTabSemanas(plantel){
 
   // v.98: perfil diario de la semana elegida
   h += _ciPerfilDiarioHtml(_selLun, semanas[_selDisp].rng, _vDef);
+
+  // v.101: Posiciones de la semana elegida (barras horizontales como Carga Externa): promedio semanal por posición, ∆% vs semana anterior, registros
+  h += (function(){
+    var _D = GPS_DS;
+    var _pv = window._ciPosVar || 'ua'; if(_pv!=='ua' && _pv!=='rpe' && _pv!=='well') _pv='ua';
+    var _VM = {
+      ua:  {lbl:'⚡ UA',       col:SEM_COL_UA,   max:null, unit:'',    nk:'nUA'},
+      rpe: {lbl:'🔵 RPE',      col:SEM_COL_RPE,  max:10,   unit:'/10', nk:'nRPE'},
+      well:{lbl:'💜 Wellness', col:SEM_COL_WELL, max:10,   unit:'/10', nk:'nWell'}
+    };
+    var vm = _VM[_pv];
+    var jugsP = _vDef.jugs || [];
+    var rowsP = [];
+    POSICIONES_GPS.forEach(function(pg){
+      var pset = {}, nj = 0;
+      jugsP.forEach(function(j){ if(_semPosLabelDe(j)===pg.label){ pset[String(j.id)]=1; nj++; } });
+      if(!nj) return;
+      var wk = _buildSemanas(_ciGrpSem, pset, [_sumDias(_selLun,-7), _selLun]);
+      var cur = wk[1], prv = wk[0];
+      rowsP.push({pos:pg.label, v:cur[_pv], pc:_ciDeltaPct(cur[_pv], prv[_pv]), n:cur[vm.nk]});
+    });
+    rowsP.sort(function(a,b){
+      if(a.v===null && b.v===null) return 0;
+      if(a.v===null) return 1;
+      if(b.v===null) return -1;
+      return b.v-a.v;
+    });
+    var tmP = _buildSemanas(_ciGrpSem, null, [_selLun])[0];
+    var tvP = tmP[_pv];
+    var maxP = vm.max;
+    if(!maxP){
+      maxP = 1;
+      rowsP.forEach(function(r){ if(r.v!==null && r.v>maxP) maxP=r.v; });
+      if(tvP!==null && tvP>maxP) maxP=tvP;
+    }
+    var hasData = rowsP.some(function(r){ return r.v!==null; });
+    var o = "<div style='background:"+_D.card+";border:1px solid "+_D.border+";border-radius:12px;padding:16px;margin-bottom:12px;'>";
+    o += "<div style='display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px;flex-wrap:wrap;'>";
+    o += "<div style='font-size:11px;font-weight:600;letter-spacing:.06em;color:"+_D.text3+";text-transform:uppercase;'>Promedio por posición · "+semanas[_selDisp].rng+"</div>";
+    o += "<div style='display:inline-flex;align-items:center;gap:8px;background:#1a2340;border:1px solid "+_D.border+";border-radius:8px;padding:5px 12px;font-size:12px;color:"+_D.text2+";'>";
+    o += "⌀ Equipo <strong style='color:"+vm.col+";font-size:14px;font-weight:700;'>"+(tvP!==null?tvP:'—')+"</strong><span style='color:"+_D.text3+";font-size:10px;'>"+vm.unit+"</span></div></div>";
+    o += "<div style='display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;'>"
+       + _ciPillBtn(_pv==='ua',   'window._ciPosVar=\"ua\";renderCargaInterna()',   '⚡ UA')
+       + _ciPillBtn(_pv==='rpe',  'window._ciPosVar=\"rpe\";renderCargaInterna()',  '🔵 RPE')
+       + _ciPillBtn(_pv==='well', 'window._ciPosVar=\"well\";renderCargaInterna()', '💜 Wellness')
+       + "</div>";
+    if(!hasData){
+      o += "<div style='text-align:center;padding:20px;font-size:11px;color:"+_D.text3+";'>Sin datos de posiciones esta semana ("+_grpLblS+").</div>";
+    } else {
+      var linePct = (tvP!==null && maxP>0) ? Math.min(100, tvP/maxP*100) : null;
+      o += "<div style='display:flex;flex-direction:column;gap:9px;'>";
+      rowsP.forEach(function(r){
+        var bw = (r.v!==null && maxP>0) ? Math.min(100, r.v/maxP*100) : 0;
+        var pcStr = r.pc!==null ? (r.pc>=0?'+':'')+r.pc+'%' : '—';
+        var pcCol = r.pc!==null ? _semColorCambio(r.pc,true) : _D.text3;
+        o += "<div style='display:flex;align-items:center;gap:10px;'>";
+        o += "<div style='font-size:12px;color:"+_D.text2+";width:90px;flex-shrink:0;'>"+r.pos+"</div>";
+        o += "<div style='flex:1;height:22px;background:#1a2340;border-radius:5px;overflow:hidden;position:relative;'>";
+        if(r.v!==null) o += "<div style='height:100%;width:"+bw+"%;background:"+vm.col+";opacity:.9;border-radius:5px;'></div>";
+        if(linePct!==null) o += "<div style='position:absolute;top:0;bottom:0;width:1px;background:rgba(255,255,255,0.35);left:"+linePct+"%;'></div>";
+        o += "</div>";
+        o += "<div style='width:74px;text-align:right;flex-shrink:0;line-height:1.15;'><div style='font-size:12px;color:"+_D.text1+";'>"+(r.v!==null?r.v:'—')+(r.v!==null&&vm.unit?"<span style='font-size:9px;color:"+_D.text3+";'> "+vm.unit+"</span>":'')+"</div>";
+        o += "<div style='font-size:9px;color:"+_D.text3+";'>"+(r.n>0?r.n+' reg.':'sin registros')+"</div></div>";
+        o += "<div style='font-size:10px;width:46px;text-align:right;flex-shrink:0;color:"+pcCol+";'>"+pcStr+"</div>";
+        o += "</div>";
+      });
+      o += "</div>";
+      o += "<div style='font-size:10px;color:"+_D.text3+";margin-top:12px;'>Promedio de la semana por posición · línea = promedio del equipo ("+_grpLblS+") · % vs semana anterior</div>";
+    }
+    o += "</div>";
+    return o;
+  })();
 
   // Tabla detalle por semana con variación %
   function dStr(v){ if(v===null) return '—'; var c=v>15?'#ef4444':v>5?'#f59e0b':v<-15?'#22c55e':'#94a3b8'; var a=v>0?'↑':'↓'; return "<span style='color:"+c+";font-weight:700;font-size:10px;'>"+a+(v>0?'+':'')+v+"%</span>"; }
