@@ -3234,7 +3234,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.97';
+var BFC_APP_VERSION = '20261213.98';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -29725,19 +29725,8 @@ window.ciDetalleJugador = ciDetalleJugador;
 
 // v.96: tarjeta "Esta sesión vs. las demás" (vista diaria de UA / RPE / Wellness que termina en el día elegido)
 // Mismas fórmulas y gráfico que la vista Diaria de Tendencia; el día elegido queda resaltado.
-function _ciDiariaCardHtml(plantel, endFecha, nDias, _vDef){
-  var h = '';
-  var _ciGrpTend = window._ciGrupoFil || 'campo';
-  var _indV = _vDef.tipo!=='equipo';
-  var _grpEf = _vDef.tipo==='jugador' ? null : _ciGrpTend;
-  var diasArr = [];
-  for(var di2=nDias-1; di2>=0; di2--){
-    var dt=new Date(endFecha+'T12:00:00'); dt.setDate(dt.getDate()-di2);
-    diasArr.push(dt.toISOString().slice(0,10));
-  }
-  var COL_UA='#f97316', COL_WELL='#8b5cf6', COL_RPE='#38bdf8';
-  {
-    function _buildDias(grpX, psetX){ return diasArr.map(function(fecha){
+// v.98: UA / RPE / Wellness por día (UA de hoy recalculada en vivo; días pasados desde CI_DB). Compartido por la tarjeta de Hoy y el perfil diario.
+function _ciDiasData(diasArr, grpX, psetX){ return diasArr.map(function(fecha){
       var regsD = safeArr(BIEN).filter(function(b){ return b.fecha===fecha && _ciEnSet(psetX, b.pid||b.jugadorId); });
       var _hgD = Object.keys(gruposDeSesionPorFecha(fecha)).length > 0;
       var base = (_hgD && grpX) ? regsD.filter(function(b){ return esGrupoEnFecha(b.pid||b.jugadorId, fecha, grpX); }) : regsD;
@@ -29793,7 +29782,145 @@ function _ciDiariaCardHtml(plantel, endFecha, nDias, _vDef){
         well: wells.length ? Math.round(wells.reduce(function(a,v){return a+v;},0)/wells.length*10)/10 : null,
         n: base.length
       };
-    }); }
+}); }
+window._ciDiasData = _ciDiasData;
+
+// ── v.98: Perfil diario de la semana (lunes→domingo): barras UA + líneas RPE y Wellness ──
+function _ciPerfilDiarioHtml(lun, rngTxt, _vDef){
+  var h = '';
+  var _ciGrp = window._ciGrupoFil || 'campo';
+  var _indV = _vDef.tipo!=='equipo';
+  var _grpEf = _vDef.tipo==='jugador' ? null : _ciGrp;
+  var COL_UA='#f97316', COL_WELL='#8b5cf6', COL_RPE='#38bdf8';
+  var DIAS_C = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+  var fechas = [];
+  for(var k=0;k<7;k++){ var dk=new Date(lun+'T12:00:00'); dk.setDate(dk.getDate()+k); fechas.push(dk.toISOString().slice(0,10)); }
+  var todos = _ciDiasData(fechas, _grpEf, _vDef.pids);
+  var refTodos = _indV ? _ciDiasData(fechas, _ciGrp, null) : null; // promedio del equipo (referencia)
+  function _tiene(d){ return d && (d.ua!==null || d.rpe!==null || d.well!==null); }
+  // Solo los días con datos (igual que el perfil diario de Carga Externa)
+  var idx = [];
+  todos.forEach(function(d,i){ if(_tiene(d) || (refTodos && _tiene(refTodos[i]))) idx.push(i); });
+  var dataDias = idx.map(function(i){ return todos[i]; });
+  var refDias  = refTodos ? idx.map(function(i){ return refTodos[i]; }) : null;
+
+  var _D = GPS_DS, _grpLbl = _ciGrupoLbl(_ciGrp);
+  h += "<div style='background:"+_D.card+";border:1px solid "+_D.border+";border-radius:12px;padding:16px;margin-bottom:12px;'>";
+  h += "<div style='font-size:11px;font-weight:600;letter-spacing:.06em;color:"+_D.text3+";text-transform:uppercase;margin-bottom:14px;'>Perfil diario · "+rngTxt+"</div>";
+  h += "<div style='display:flex;gap:16px;margin-bottom:14px;flex-wrap:wrap;align-items:center;'>";
+  h += "<span style='display:flex;align-items:center;gap:5px;font-size:11px;color:#fdba74;'><span style='width:10px;height:10px;border-radius:2px;background:"+COL_UA+";display:inline-block;opacity:.85;'></span>⚡ UA (barras, eje izq.)</span>";
+  h += "<span style='display:flex;align-items:center;gap:5px;font-size:11px;color:#c4b5fd;'><span style='width:16px;height:3px;background:"+COL_WELL+";border-radius:2px;display:inline-block;'></span>💜 Wellness (línea, /10)</span>";
+  h += "<span style='display:flex;align-items:center;gap:5px;font-size:11px;color:#7dd3fc;'><span style='width:16px;height:0;border-top:2px dashed "+COL_RPE+";display:inline-block;'></span>🔵 RPE (línea, /10)</span>";
+  h += _ciVistaSelectorHtml(_vDef, _D);
+  h += "</div>";
+
+  if(!dataDias.length){
+    h += "<div style='text-align:center;padding:30px;color:"+_D.text3+";font-size:12px;'>Sin datos en esta semana.</div></div>";
+    return h;
+  }
+
+  var svgW=_ciChartW(), svgH=240, pL=46, pR=44, pT=18, pB=30;
+  var cW=svgW-pL-pR, cH=svgH-pT-pB;
+  var nD=dataDias.length, bGap=cW/nD, bW=Math.max(10,Math.min(40,Math.floor(bGap*0.5)));
+  var maxUA=100;
+  dataDias.concat(refDias||[]).forEach(function(d){ if(d.ua!==null && d.ua>maxUA) maxUA=d.ua; });
+  var maxUAR=Math.ceil(maxUA/100)*100;
+  var uaV = dataDias.filter(function(d){return d.ua!==null && d.ua>0;}).map(function(d){return d.ua;});
+  var avgUA = uaV.length ? uaV.reduce(function(a,v){return a+v;},0)/uaV.length : 0;
+  var histHigh = avgUA*1.20, histLow = avgUA*0.70;   // misma banda y colores que el perfil diario de Carga Externa
+  var avgUAr = avgUA>0 ? Math.round(avgUA) : null;
+  var sinDatos = dataDias.every(function(d){ return !_tiene(d); });
+
+  function _gd(id,c){ return "<linearGradient id='"+id+"' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='"+c+"' stop-opacity='.95'/><stop offset='1' stop-color='"+c+"' stop-opacity='.32'/></linearGradient>"; }
+  h += "<div style='overflow-x:auto;'><svg viewBox='0 0 "+svgW+" "+svgH+"' style='width:100%;display:block;'>"+_ciDefsSvg()+"<defs>"+_gd('ciPd_red','#FF4757')+_gd('ciPd_amb','#FFB74D')+_gd('ciPd_gry','#4a5c72')+"</defs>";
+  // Cuadrícula y ejes
+  [0.25,0.5,0.75,1].forEach(function(f){
+    var y=pT+cH-f*cH;
+    h+="<line x1='"+pL+"' y1='"+y+"' x2='"+(svgW-pR)+"' y2='"+y+"' stroke='rgba(255,255,255,.05)' stroke-width='1'/>";
+    h+="<text x='"+(pL-5)+"' y='"+(y+3)+"' text-anchor='end' font-size='10' fill='rgba(249,115,22,.5)'>"+Math.round(maxUAR*f)+"</text>";
+  });
+  [2,4,6,8,10].forEach(function(v){
+    var y=pT+cH-(v/10)*cH;
+    h+="<text x='"+(svgW-pR+4)+"' y='"+(y+3)+"' text-anchor='start' font-size='10' fill='rgba(139,92,246,.45)'>"+v+"</text>";
+  });
+  // Banda del promedio de la semana (+20 % / −30 %)
+  if(avgUA>0){
+    var yT=pT+cH-Math.min(histHigh/maxUAR,1)*cH, yB=pT+cH-Math.min(histLow/maxUAR,1)*cH;
+    h+="<rect x='"+pL+"' y='"+yT+"' width='"+cW+"' height='"+(yB-yT)+"' fill='rgba(249,115,22,.05)'/>";
+    h+="<line x1='"+pL+"' y1='"+yT+"' x2='"+(svgW-pR)+"' y2='"+yT+"' stroke='rgba(249,115,22,.22)' stroke-width='1' stroke-dasharray='6,4'/>";
+    h+="<line x1='"+pL+"' y1='"+yB+"' x2='"+(svgW-pR)+"' y2='"+yB+"' stroke='rgba(249,115,22,.22)' stroke-width='1' stroke-dasharray='6,4'/>";
+    var yA=pT+cH-(avgUA/maxUAR)*cH;
+    h+="<line x1='"+pL+"' y1='"+yA+"' x2='"+(svgW-pR)+"' y2='"+yA+"' stroke='rgba(249,115,22,.45)' stroke-width='1' stroke-dasharray='6,4'/>";
+  }
+  // Barras UA (colores por desvío respecto al promedio de la semana, como Carga Externa)
+  dataDias.forEach(function(d,i){
+    if(d.ua===null) return;
+    var cx=pL+i*bGap+bGap/2, bH=(d.ua/maxUAR)*cH, y=pT+cH-bH, x=cx-bW/2;
+    var gid='ciG_ua', colT=COL_UA;
+    if(avgUA>0){
+      if(d.ua>histHigh){ gid='ciPd_red'; colT='#FF4757'; }
+      else if(d.ua>histHigh*0.95){ gid='ciPd_amb'; colT='#FFB74D'; }
+      else if(d.ua>0 && d.ua<histLow){ gid='ciPd_gry'; colT='#94a3b8'; }
+    }
+    var esHoy=(d.fecha===TODAY);
+    h+=_ciBarSvg(x,y,bW,bH,'url(#'+gid+')',(esHoy?1:.82),(esHoy?colT:null));
+    h+=_ciBarTextSvg(cx,y,bH,pT+cH,d.ua,null,colT,esHoy,10);
+    if(_indV && refDias && refDias[i].ua!==null){
+      var ry=Math.min(pT+cH, Math.max(pT, pT+cH-(refDias[i].ua/maxUAR)*cH));
+      h+=_ciRefTick(x,bW,ry);
+    }
+  });
+  // Líneas: Wellness (violeta, valor arriba) y RPE (azul punteada, valor abajo) — escala derecha /10
+  function _linea(key, col, dash, sw, rad, up){
+    var pts=dataDias.map(function(d,i){ return d[key]!==null?{x:pL+i*bGap+bGap/2,y:pT+cH-(d[key]/10)*cH,v:d[key]}:null; }).filter(Boolean);
+    if(pts.length>1) h+="<polyline fill='none' stroke='"+col+"' stroke-width='"+sw+"'"+(dash?" stroke-dasharray='5,3'":"")+" stroke-linecap='round' stroke-linejoin='round' points='"+pts.map(function(p){return p.x+','+p.y;}).join(' ')+"'/>";
+    pts.forEach(function(p){
+      h+="<circle cx='"+p.x+"' cy='"+p.y+"' r='"+rad+"' fill='"+col+"' stroke='"+_D.card+"' stroke-width='1.5'/>";
+      h+="<text x='"+p.x+"' y='"+(up?p.y-8:p.y+15)+"' text-anchor='middle' font-size='9' font-weight='700' fill='"+col+"'>"+p.v+"</text>";
+    });
+  }
+  _linea('well', COL_WELL, false, 2.5, 4, true);
+  _linea('rpe',  COL_RPE,  true,  2,   3.5, false);
+  if(_indV && refDias){
+    refDias.forEach(function(d,i){
+      var cxr=pL+i*bGap+bGap/2;
+      if(d.well!==null) h+=_ciRefRing(cxr, pT+cH-(d.well/10)*cH);
+      if(d.rpe!==null)  h+=_ciRefRing(cxr, pT+cH-(d.rpe/10)*cH);
+    });
+  }
+  // Eje X: día de la semana + fecha
+  dataDias.forEach(function(d,i){
+    var dt=new Date(d.fecha+'T12:00:00'), esHoy=(d.fecha===TODAY);
+    h+="<text x='"+(pL+i*bGap+bGap/2)+"' y='"+(svgH-8)+"' text-anchor='middle' font-size='10' fill='"+(esHoy?_D.accent:'#64748b')+"' font-weight='"+(esHoy?'700':'400')+"'>"+DIAS_C[dt.getDay()]+' '+dt.getDate()+"</text>";
+  });
+  // Detalle al pasar el mouse
+  dataDias.forEach(function(d,i){
+    var dt=new Date(d.fecha+'T12:00:00');
+    var tt=DIAS_C[dt.getDay()]+' '+d.fecha+(d.fecha===TODAY?' (hoy)':'')+'\nUA '+(d.ua!==null?d.ua:'—')+' · RPE '+(d.rpe!==null?d.rpe:'—')+' · Wellness '+(d.well!==null?d.well:'—');
+    if(_indV && refDias){ var rf=refDias[i]; tt+='\nEquipo: UA '+(rf.ua!==null?rf.ua:'—')+' · RPE '+(rf.rpe!==null?rf.rpe:'—')+' · Wellness '+(rf.well!==null?rf.well:'—'); }
+    h+="<rect x='"+(pL+i*bGap)+"' y='"+pT+"' width='"+bGap+"' height='"+cH+"' fill='transparent'><title>"+tt+"</title></rect>";
+  });
+  h += "</svg></div>";
+  h += _ciInfoRowHtml(_D, avgUAr, _vDef, _grpLbl, (_indV && sinDatos), 'Semana', rngTxt, COL_UA);
+  h += "<div style='font-size:10px;color:"+_D.text3+";margin-top:6px;'>Barras: <span style='color:#FF4757;'>rojo</span> si pasan el promedio de la semana +20 % · <span style='color:#FFB74D;'>ámbar</span> cerca de ese límite · <span style='color:#94a3b8;'>gris</span> por debajo del 70 %. Banda = +20 % / −30 % del promedio.</div>";
+  h += "</div>";
+  return h;
+}
+window._ciPerfilDiarioHtml = _ciPerfilDiarioHtml;
+
+function _ciDiariaCardHtml(plantel, endFecha, nDias, _vDef){
+  var h = '';
+  var _ciGrpTend = window._ciGrupoFil || 'campo';
+  var _indV = _vDef.tipo!=='equipo';
+  var _grpEf = _vDef.tipo==='jugador' ? null : _ciGrpTend;
+  var diasArr = [];
+  for(var di2=nDias-1; di2>=0; di2--){
+    var dt=new Date(endFecha+'T12:00:00'); dt.setDate(dt.getDate()-di2);
+    diasArr.push(dt.toISOString().slice(0,10));
+  }
+  var COL_UA='#f97316', COL_WELL='#8b5cf6', COL_RPE='#38bdf8';
+  {
+    function _buildDias(grpX, psetX){ return _ciDiasData(diasArr, grpX, psetX); }
     var dataDias = _buildDias(_grpEf, _vDef.pids);
     var refDias  = _indV ? _buildDias(_ciGrpTend, null) : null; // promedio del equipo (referencia)
 
@@ -30818,6 +30945,9 @@ function ciTabSemanas(plantel){
   h += "</svg></div>";
   h += _ciInfoRowHtml(_DSs, _avgUAs, _vDef, _grpLblS, (_indV && _sinDatS), 'Semana destacada', semanas[_selDisp].rng+(_selLun===_lunHoy?' · esta semana':''), SEM_COL_UA);
   h += "</div>";
+
+  // v.98: perfil diario de la semana elegida
+  h += _ciPerfilDiarioHtml(_selLun, semanas[_selDisp].rng, _vDef);
 
   // Tabla detalle por semana con variación %
   function dStr(v){ if(v===null) return '—'; var c=v>15?'#ef4444':v>5?'#f59e0b':v<-15?'#22c55e':'#94a3b8'; var a=v>0?'↑':'↓'; return "<span style='color:"+c+";font-weight:700;font-size:10px;'>"+a+(v>0?'+':'')+v+"%</span>"; }
