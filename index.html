@@ -3234,7 +3234,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.95';
+var BFC_APP_VERSION = '20261213.96';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -29616,6 +29616,15 @@ function ciTabHoy(plantel){
   }
   h += "</div>";
 
+  // ── v.96: esta sesión frente a las demás (7 / 14 / 30 días que terminan en el día elegido) ──
+  var _hoyPer = window._ciHoyPer || '14';
+  var _DSh = GPS_DS;
+  h += "<div style='font-size:10px;font-weight:700;letter-spacing:.12em;color:"+_DSh.text3+";text-transform:uppercase;margin:28px 0 12px;display:flex;align-items:center;gap:10px;'>Esta sesión vs. las demás<span style='flex:1;height:1px;background:"+_DSh.border+";display:block;'></span>"
+     + "<select onchange='window._ciHoyPer=this.value;renderCargaInterna()' style='background:#1a2340;border:1px solid "+_DSh.border+";border-radius:6px;color:"+_DSh.text1+";padding:4px 24px 4px 8px;font-size:12px;cursor:pointer;outline:none;text-transform:none;letter-spacing:normal;font-weight:400;'>"
+     + [{v:'7',l:'7 días'},{v:'14',l:'14 días'},{v:'30',l:'30 días'}].map(function(op){ return "<option value='"+op.v+"'"+(_hoyPer===op.v?' selected':'')+">"+op.l+"</option>"; }).join('')
+     + "</select></div>";
+  h += _ciDiariaCardHtml(plantel, hoy, parseInt(_hoyPer)||14, _ciVistaDef(plantel));
+
   return h;
 }
 
@@ -29713,6 +29722,228 @@ function ciDetalleJugador(pid){
   showModal(m);
 }
 window.ciDetalleJugador = ciDetalleJugador;
+
+// v.96: tarjeta "Esta sesión vs. las demás" (vista diaria de UA / RPE / Wellness que termina en el día elegido)
+// Mismas fórmulas y gráfico que la vista Diaria de Tendencia; el día elegido queda resaltado.
+function _ciDiariaCardHtml(plantel, endFecha, nDias, _vDef){
+  var h = '';
+  var _ciGrpTend = window._ciGrupoFil || 'campo';
+  var _indV = _vDef.tipo!=='equipo';
+  var _grpEf = _vDef.tipo==='jugador' ? null : _ciGrpTend;
+  var diasArr = [];
+  for(var di2=nDias-1; di2>=0; di2--){
+    var dt=new Date(endFecha+'T12:00:00'); dt.setDate(dt.getDate()-di2);
+    diasArr.push(dt.toISOString().slice(0,10));
+  }
+  var COL_UA='#f97316', COL_WELL='#8b5cf6', COL_RPE='#38bdf8';
+  {
+    function _buildDias(grpX, psetX){ return diasArr.map(function(fecha){
+      var regsD = safeArr(BIEN).filter(function(b){ return b.fecha===fecha && _ciEnSet(psetX, b.pid||b.jugadorId); });
+      var _hgD = Object.keys(gruposDeSesionPorFecha(fecha)).length > 0;
+      var base = (_hgD && grpX) ? regsD.filter(function(b){ return esGrupoEnFecha(b.pid||b.jugadorId, fecha, grpX); }) : regsD;
+      if(!base.length) base = regsD;
+      var rpes  = base.filter(function(b){return b.rpe_post>0;}).map(function(b){return b.rpe_post;});
+      var wells = base.map(function(b){return bienScore6(b);}).filter(function(x){return x!==null;});
+      // UA: para hoy recalcular en tiempo real (RPE × GPS + sala); para días pasados usar CI_DB
+      var uaProm = null;
+      if(fecha === TODAY){
+        // Recálculo en tiempo real igual que el Desglose
+        var _gpsCatHoy = []; try{ var _gd=localStorage.getItem('BFC_GPS_CAT'); if(_gd) _gpsCatHoy=JSON.parse(_gd)||[]; }catch(e){}
+        _gpsCatHoy = _gpsCatHoy.filter(function(r){ return r.fecha===TODAY; });
+        // Tiempo de sala por jugador desde grupos de la sesión de hoy
+        var _salaHoy = {};
+        try{
+          var _fidxH = JSON.parse(localStorage.getItem('BFC_GRUPOS_FECHA_IDX')||'{}') || {};
+          var _sesIdH = _fidxH[TODAY];
+          if(!_sesIdH && window._jornadaSesionActiva && (window._jornadaSesionActiva.fecha||'').startsWith(TODAY))
+            _sesIdH = window._jornadaSesionActiva.id;
+          if(!_sesIdH){ var _bsH=safeArr(BIEN_SESIONES).find(function(s){return (s.fecha||'').startsWith(TODAY);}); if(_bsH) _sesIdH=_bsH.id; }
+          if(_sesIdH){
+            var _tObjH = JSON.parse(localStorage.getItem('BFC_TIEMPOS_'+_sesIdH)||'{}') || {};
+            var _gObjH = JSON.parse(localStorage.getItem('BFC_GRUPOS_'+_sesIdH)||'{}') || {};
+            var _planH = safeArr(JDB).length>0?safeArr(JDB):safeArr(PL);
+            _planH.forEach(function(j){
+              var grp = _gObjH[j.id] || 'campo';
+              _salaHoy[j.id] = (grp==='no_entrena') ? 0 : (parseInt(_tObjH['gym_'+grp])||0);
+            });
+          }
+        }catch(e){}
+        // Calcular UA por jugador que tiene RPE
+        var _uaValsHoy = [];
+        base.filter(function(b){ return b.rpe_post>0; }).forEach(function(b){
+          var pid = b.pid||b.jugadorId;
+          var gpsR = _gpsCatHoy.find(function(r){ return r.pid===pid||r.jugadorId===pid; });
+          var tGPS = gpsR ? (parseInt(gpsR.duracion||gpsR.tiempo)||0) : 0;
+          var tSala = _salaHoy[pid] !== undefined ? _salaHoy[pid] : 0;
+          var tTotal = tGPS + tSala;
+          if(tTotal>0) _uaValsHoy.push(b.rpe_post * tTotal);
+        });
+        uaProm = _uaValsHoy.length ? Math.round(_uaValsHoy.reduce(function(a,v){return a+v;},0)/_uaValsHoy.length) : null;
+      } else {
+        // Días pasados: leer de CI_DB (registro histórico ya cerrado)
+        var ciDia = safeArr(CI_DB).filter(function(r){ return r.fecha===fecha && _ciEnSet(psetX, r.pid||r.jugadorId); });
+        if(_hgD && grpX) ciDia = ciDia.filter(function(r){ return esGrupoEnFecha(r.pid||r.jugadorId, fecha, grpX); });
+        var uaVals = ciDia.map(function(r){ return r.ua||0; }).filter(function(v){ return v>0; });
+        uaProm = uaVals.length ? Math.round(uaVals.reduce(function(a,v){return a+v;},0)/uaVals.length) : null;
+      }
+      return {
+        fecha: fecha,
+        ua:   uaProm,
+        rpe:  rpes.length  ? Math.round(rpes.reduce(function(a,v){return a+v;},0)/rpes.length*10)/10  : null,
+        well: wells.length ? Math.round(wells.reduce(function(a,v){return a+v;},0)/wells.length*10)/10 : null,
+        n: base.length
+      };
+    }); }
+    var dataDias = _buildDias(_grpEf, _vDef.pids);
+    var refDias  = _indV ? _buildDias(_ciGrpTend, null) : null; // promedio del equipo (referencia)
+
+    // Escala eje Y: UA puede ser 0–600+, RPE y Wellness 0–10
+    // Usamos eje izquierdo para UA (0–maxUA), eje derecho implícito para RPE/Wellness (0–10)
+    var maxUA = 0;
+    dataDias.concat(refDias||[]).forEach(function(d){ if(d.ua!==null && d.ua>maxUA) maxUA=d.ua; });
+    maxUA = Math.max(maxUA, 100); // mínimo 100 para que haya escala
+    var maxUAR = Math.ceil(maxUA/100)*100; // redondear al 100 más cercano
+
+    var svgW=_ciChartW(),svgH=240,pL=46,pR=44,pT=18,pB=30;
+    var cW=svgW-pL-pR,cH=svgH-pT-pB;
+    var nD=dataDias.length, bGapD=cW/nD, bWD=Math.max(4,Math.min(32,Math.floor(bGapD*0.55)));
+
+    var _DSd = GPS_DS, _grpLblD = _ciGrupoLbl(_ciGrpTend);
+    var _uaDv = dataDias.filter(function(d){return d.ua!==null;}).map(function(d){return d.ua;});
+    var _avgUAd = _uaDv.length ? Math.round(_uaDv.reduce(function(a,v){return a+v;},0)/_uaDv.length) : null;
+    var _sinDatD = dataDias.every(function(d){ return d.ua===null && d.rpe===null && d.well===null; });
+    var _showPctD = bGapD>=30;
+    var _fsD = 10;
+
+    h += "<div style='background:"+_DSd.card+";border:1px solid "+_DSd.border+";border-radius:12px;padding:16px;margin-bottom:12px;'>";
+    h += "<div style='font-size:11px;font-weight:600;letter-spacing:.06em;color:"+_DSd.text3+";text-transform:uppercase;margin-bottom:14px;'>"+(_indV?"📈 Esta sesión vs. las demás":"📈 Esta sesión vs. las demás · equipo")+"</div>";
+    // Leyenda (izquierda) + selector Ver (derecha), como en Carga Externa
+    h += "<div style='display:flex;gap:16px;margin-bottom:14px;flex-wrap:wrap;align-items:center;'>";
+    h += "<div style='display:flex;align-items:center;gap:6px;'><div style='width:14px;height:9px;background:"+COL_UA+";border-radius:2px;opacity:.8;'></div><span style='font-size:11px;color:"+_DSd.text2+";'>⚡ UA"+(_indV?"":" equipo")+" (barras, eje izq.)</span></div>";
+    h += "<div style='display:flex;align-items:center;gap:6px;'><div style='width:16px;height:3px;background:"+COL_WELL+";border-radius:2px;'></div><span style='font-size:11px;color:"+_DSd.text2+";'>💜 Wellness (línea, eje der. /10)</span></div>";
+    h += "<div style='display:flex;align-items:center;gap:6px;'><div style='width:16px;height:2px;background:"+COL_RPE+";border-radius:2px;border-top:1px dashed "+COL_RPE+";opacity:.9;'></div><span style='font-size:11px;color:"+_DSd.text2+";'>🔵 RPE (punteado, eje der. /10)</span></div>";
+    h += _ciVistaSelectorHtml(_vDef, _DSd);
+    h += "</div>";
+    h += "<div style='overflow-x:auto;'><svg viewBox='0 0 "+svgW+" "+svgH+"' style='width:100%;display:block;'>"+_ciDefsSvg();
+
+    // Líneas de cuadrícula UA (eje izquierdo)
+    [0.25,0.5,0.75,1].forEach(function(f){
+      var v=Math.round(maxUAR*f);
+      var y=pT+cH-(f)*cH;
+      h+="<line x1='"+pL+"' y1='"+y+"' x2='"+(svgW-pR)+"' y2='"+y+"' stroke='rgba(255,255,255,.05)' stroke-width='1'/>";
+      h+="<text x='"+(pL-5)+"' y='"+(y+3)+"' text-anchor='end' font-size='10' fill='#475569'>"+v+"</text>";
+    });
+    // Etiquetas eje derecho (RPE/Wellness escala 0–10)
+    [2,4,6,8,10].forEach(function(v){
+      var y=pT+cH-(v/10)*cH;
+      h+="<text x='"+(svgW-pR+4)+"' y='"+(y+3)+"' text-anchor='start' font-size='10' fill='rgba(139,92,246,.5)'>"+v+"</text>";
+    });
+    // Título ejes
+    h+="<text x='"+(pL-30)+"' y='"+(pT+cH/2)+"' text-anchor='middle' font-size='10' fill='"+COL_UA+"' transform='rotate(-90,"+(pL-30)+","+(pT+cH/2)+")'>UA</text>";
+    h+="<text x='"+(svgW-pR+28)+"' y='"+(pT+cH/2)+"' text-anchor='middle' font-size='10' fill='"+COL_WELL+"' transform='rotate(90,"+(svgW-pR+28)+","+(pT+cH/2)+")'>RPE / Wellness</text>";
+
+    // Línea punteada: promedio de UA del periodo
+    if(_avgUAd!==null){
+      var _avgYd = pT+cH-(_avgUAd/maxUAR)*cH;
+      h+="<line x1='"+pL+"' y1='"+_avgYd+"' x2='"+(svgW-pR)+"' y2='"+_avgYd+"' stroke='rgba(249,115,22,.45)' stroke-width='1' stroke-dasharray='6,4'/>";
+    }
+
+    // Barras UA (naranja, degradado) + valor + % de cambio vs día anterior
+    dataDias.forEach(function(d,i){
+      if(d.ua===null) return;
+      var cx=pL+i*bGapD+bGapD/2, bH=(d.ua/maxUAR)*cH, y=pT+cH-bH, x=cx-bWD/2;
+      var esHoyD=(d.fecha===endFecha);
+      h+=_ciBarSvg(x,y,bWD,bH,'url(#ciG_ua)',(esHoyD?1:.72),(esHoyD?COL_UA:null));
+      var _pD = (_showPctD && i>0) ? _ciDeltaPct(d.ua, dataDias[i-1].ua) : null;
+      h+=_ciBarTextSvg(cx,y,bH,pT+cH,d.ua,_pD,COL_UA,esHoyD,_fsD);
+      if(_indV && refDias && refDias[i].ua!==null){
+        var ryD = Math.min(pT+cH, Math.max(pT, pT+cH-(refDias[i].ua/maxUAR)*cH));
+        h+=_ciRefTick(x,bWD,ryD);
+      }
+    });
+
+    // Línea Wellness (violeta sólida) — escala derecha /10
+    var wPtsDi=dataDias.map(function(d,i){ return d.well!==null?{x:pL+i*bGapD+bGapD/2,y:pT+cH-(d.well/10)*cH,v:d.well}:null; }).filter(Boolean);
+    if(wPtsDi.length>1) h+="<polyline fill='none' stroke='"+COL_WELL+"' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' points='"+wPtsDi.map(function(p){return p.x+','+p.y;}).join(' ')+"'/>";
+    wPtsDi.forEach(function(p){ h+="<circle cx='"+p.x+"' cy='"+p.y+"' r='4' fill='"+COL_WELL+"' stroke='"+_DSd.card+"' stroke-width='1.5'/>"; });
+
+    // Línea RPE (azul punteada) — escala derecha /10
+    var rPtsDi=dataDias.map(function(d,i){ return d.rpe!==null?{x:pL+i*bGapD+bGapD/2,y:pT+cH-(d.rpe/10)*cH,v:d.rpe}:null; }).filter(Boolean);
+    if(rPtsDi.length>1) h+="<polyline fill='none' stroke='"+COL_RPE+"' stroke-width='2' stroke-dasharray='5,3' stroke-linecap='round' points='"+rPtsDi.map(function(p){return p.x+','+p.y;}).join(' ')+"'/>";
+    rPtsDi.forEach(function(p){ h+="<circle cx='"+p.x+"' cy='"+p.y+"' r='3.5' fill='"+COL_RPE+"' stroke='"+_DSd.card+"' stroke-width='1.5'/>"; });
+
+    // Referencia del equipo en RPE y Wellness (anillos blancos) cuando se mira una posición o un jugador
+    if(_indV && refDias){
+      refDias.forEach(function(d,i){
+        var cxr=pL+i*bGapD+bGapD/2;
+        if(d.well!==null) h+=_ciRefRing(cxr, pT+cH-(d.well/10)*cH);
+        if(d.rpe!==null)  h+=_ciRefRing(cxr, pT+cH-(d.rpe/10)*cH);
+      });
+    }
+
+    // Etiquetas eje X
+    dataDias.forEach(function(d,i){
+      var esHoyD2=(d.fecha===endFecha);
+      if(i%2===0||i===nD-1||esHoyD2){
+        var xL=pL+i*bGapD+bGapD/2;
+        var dl=new Date(d.fecha+'T12:00:00').toLocaleDateString('es-CO',{day:'numeric',month:'numeric'});
+        h+="<text x='"+xL+"' y='"+(svgH-4)+"' text-anchor='middle' font-size='10' fill='"+(esHoyD2?_DSd.accent:'#475569')+"' font-weight='"+(esHoyD2?'800':'400')+"'>"+dl+"</text>";
+      }
+    });
+
+    // Detalle al pasar el mouse (una zona por día)
+    dataDias.forEach(function(d,i){
+      var dl2=new Date(d.fecha+'T12:00:00').toLocaleDateString('es-CO',{day:'numeric',month:'numeric'});
+      var tt=dl2+(d.fecha===endFecha?(endFecha===TODAY?' (hoy)':' (día elegido)'):'')+'\nUA '+(d.ua!==null?d.ua:'—')+' · RPE '+(d.rpe!==null?d.rpe:'—')+' · Wellness '+(d.well!==null?d.well:'—');
+      if(_indV && refDias){ var rf=refDias[i]; tt+='\nEquipo: UA '+(rf.ua!==null?rf.ua:'—')+' · RPE '+(rf.rpe!==null?rf.rpe:'—')+' · Wellness '+(rf.well!==null?rf.well:'—'); }
+      h+="<rect x='"+(pL+i*bGapD)+"' y='"+pT+"' width='"+bGapD+"' height='"+cH+"' fill='transparent'><title>"+tt+"</title></rect>";
+    });
+    h += "</svg></div>";
+    h += _ciInfoRowHtml(_DSd, _avgUAd, _vDef, _grpLblD, (_indV && _sinDatD), 'Día destacado', (endFecha===TODAY?'Hoy':endFecha), COL_UA);
+    h += "</div>";
+
+    // ── Tabla diaria con ∆% día a día ──
+    h += "<div style='background:var(--bg-card);border:1px solid var(--border);border-radius:12px;overflow:hidden;'>";
+    h += "<div style='padding:12px 16px;border-bottom:1px solid var(--border);font-size:10px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em;'>Detalle diario</div>";
+    h += "<div style='overflow-x:auto;'><table style='width:100%;border-collapse:collapse;font-size:11px;'>";
+    h += "<thead><tr style='background:rgba(255,255,255,.04);'>";
+    ['Fecha','⚡ UA','∆ UA','🔵 RPE','∆ RPE','💜 Wellness','∆ Well','Estado'].forEach(function(col){
+      h += "<th style='padding:8px 12px;text-align:left;font-size:9px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap;'>"+col+"</th>";
+    });
+    h += "</tr></thead><tbody>";
+    function deltaStr2(v){ if(v===null) return '—'; var c=v>10?'#ef4444':v>5?'#f59e0b':v<-10?'#22c55e':'#94a3b8'; var a=v>0?'↑':'↓'; return "<span style='color:"+c+";font-weight:700;'>"+a+(v>0?'+':'')+v+"%</span>"; }
+    dataDias.slice().reverse().forEach(function(d,i,arr){
+      var prev = arr[i+1];
+      var dUA  = (d.ua!==null&&prev&&prev.ua!==null)   ? Math.round((d.ua-prev.ua)/prev.ua*100)     : null;
+      var dRpe = (d.rpe!==null&&prev&&prev.rpe!==null)  ? Math.round((d.rpe-prev.rpe)/prev.rpe*100)   : null;
+      var dWell= (d.well!==null&&prev&&prev.well!==null)? Math.round((d.well-prev.well)/prev.well*100): null;
+      var uaCol2 = d.ua===null?'#475569':d.ua>=400?'#ef4444':d.ua>=250?'#f59e0b':'#22c55e';
+      var rpeCol2= d.rpe===null?'#475569':''+COL_RPE;
+      var wCol2  = d.well===null?'#475569':''+COL_WELL;
+      var est='—',estCol='#64748b';
+      if(d.rpe!==null||d.well!==null){
+        if((d.rpe!==null&&d.rpe>=8)||(d.well!==null&&d.well<4)){ est='🔴 Alerta'; estCol='#ef4444'; }
+        else if((d.rpe!==null&&d.rpe>=6)||(d.well!==null&&d.well<7)){ est='🟡 Precaución'; estCol='#f59e0b'; }
+        else { est='🟢 OK'; estCol='#22c55e'; }
+      }
+      var esHoyRow=(d.fecha===endFecha);
+      h += "<tr style='border-top:1px solid var(--border);"+(esHoyRow?'background:rgba(255,255,255,.025);':'')+";'>";
+      h += "<td style='padding:8px 12px;color:"+(esHoyRow?'#e2e8f0':'#94a3b8')+";font-weight:"+(esHoyRow?'800':'400')+";white-space:nowrap;'>"+d.fecha+(esHoyRow?" <span style='font-size:8px;color:#818cf8;'>"+(endFecha===TODAY?'(hoy)':'(día elegido)')+"</span>":"")+"</td>";
+      h += "<td style='padding:8px 12px;font-weight:800;color:"+uaCol2+";'>"+(d.ua!==null?d.ua:'—')+"</td>";
+      h += "<td style='padding:8px 12px;'>"+deltaStr2(dUA)+"</td>";
+      h += "<td style='padding:8px 12px;font-weight:800;color:"+rpeCol2+";'>"+(d.rpe!==null?d.rpe:'—')+"</td>";
+      h += "<td style='padding:8px 12px;'>"+deltaStr2(dRpe)+"</td>";
+      h += "<td style='padding:8px 12px;font-weight:800;color:"+wCol2+";'>"+(d.well!==null?d.well:'—')+"</td>";
+      h += "<td style='padding:8px 12px;'>"+deltaStr2(dWell)+"</td>";
+      h += "<td style='padding:8px 12px;color:"+estCol+";font-weight:700;'>"+est+"</td>";
+      h += "</tr>";
+    });
+    h += "</tbody></table></div></div>";
+
+  }
+  return h;
+}
+window._ciDiariaCardHtml = _ciDiariaCardHtml;
 
 // ── TAB 2: TENDENCIA ─────────────────────────────────────────────
 // Sub-vistas: 'diaria' (RPE+Wellness día a día con ∆%), 'ua' (UA por jugador — absorbe Historial)
