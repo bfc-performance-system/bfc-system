@@ -3245,7 +3245,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.103';
+var BFC_APP_VERSION = '20261213.104';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -30115,6 +30115,9 @@ function ciTabJugador(plantel){
 
   var ciAll  = safeArr(CI_DB);
   var bAll   = safeArr(BIEN);
+  // v.104: regla única de grupo (esGrupoEnFecha), igual que Hoy y Tendencia: solo cuentan los días en que el jugador estuvo en el grupo elegido
+  var _grpJ = window._ciGrupoFil || 'campo';
+  function enGrp(pid, f){ return esGrupoEnFecha(pid, f, _grpJ); }
   var evalPreAllI = {};
   try{ var epI=localStorage.getItem('BFC_EVAL_PRE'); if(epI) evalPreAllI=JSON.parse(epI)||{}; }catch(e){}
 
@@ -30164,17 +30167,25 @@ function ciTabJugador(plantel){
   var dMinObj = new Date(TODAY+'T12:00:00'); dMinObj.setDate(dMinObj.getDate()-diasAtras);
   var dMinS2 = selPer==='365'?'2000-01-01':dMinObj.toISOString().slice(0,10);
 
+  // v.104: en Diferenciado/Rehab solo aparecen jugadores con datos en ese grupo dentro del periodo (Campo: todos, como antes)
+  function visibleEnGrupo(j){
+    if(_grpJ==='campo') return true;
+    var pid=j.id;
+    return bAll.some(function(b){ return (b.pid===pid||b.jugadorId===pid)&&b.fecha>=dMinS2&&enGrp(pid,b.fecha); })
+        || ciAll.some(function(r){ return (r.pid===pid||r.jugadorId===pid)&&r.fecha>=dMinS2&&(r.ua||0)>0&&enGrp(pid,r.fecha); });
+  }
+
   // Helpers de métricas
   function getWellAvg(pid){
-    var ws=bAll.filter(function(b){return (b.pid===pid||b.jugadorId===pid)&&b.fecha>=dMinS2;}).map(function(b){return bienScore6(b);}).filter(function(v){return v!==null;});
+    var ws=bAll.filter(function(b){return (b.pid===pid||b.jugadorId===pid)&&b.fecha>=dMinS2&&enGrp(pid,b.fecha);}).map(function(b){return bienScore6(b);}).filter(function(v){return v!==null;});
     return ws.length?Math.round(ws.reduce(function(a,v){return a+v;},0)/ws.length*10)/10:null;
   }
   function getRpeAvg(pid){
-    var rs=bAll.filter(function(b){return (b.pid===pid||b.jugadorId===pid)&&b.fecha>=dMinS2&&b.rpe_post>0;}).map(function(b){return b.rpe_post;});
+    var rs=bAll.filter(function(b){return (b.pid===pid||b.jugadorId===pid)&&b.fecha>=dMinS2&&b.rpe_post>0&&enGrp(pid,b.fecha);}).map(function(b){return b.rpe_post;});
     return rs.length?Math.round(rs.reduce(function(a,v){return a+v;},0)/rs.length*10)/10:null;
   }
   function getUAAvg(pid){
-    var us=ciAll.filter(function(r){return (r.pid===pid||r.jugadorId===pid)&&r.fecha>=dMinS2&&r.ua>0;});
+    var us=ciAll.filter(function(r){return (r.pid===pid||r.jugadorId===pid)&&r.fecha>=dMinS2&&r.ua>0&&enGrp(pid,r.fecha);});
     return us.length?Math.round(us.reduce(function(a,r){return a+r.ua;},0)/us.length):null;
   }
   function getCMJUlt(pid){
@@ -30201,13 +30212,19 @@ function ciTabJugador(plantel){
     // Selector jugador
     h += "<select onchange='window._ciJugSel=this.value;renderCargaInterna()' style='padding:7px 10px;border:1px solid var(--border-b);border-radius:8px;font-size:11px;background:var(--bg-card);color:#e2e8f0;min-width:180px;'>";
     h += "<option value=''>Selecciona jugador</option>";
-    plantel.forEach(function(j){
+    plantel.filter(visibleEnGrupo).forEach(function(j){
       var n=((j.apellido||j.nombre||'').toUpperCase())+' | '+(j.pos||j.posicion||'—');
       h += "<option value='"+j.id+"'"+(j.id===selId?' selected':'')+">"+n+"</option>";
     });
     h += "</select>";
   }
   h += "</div>";
+  // v.104: filtro de grupo (mismo estado global que Hoy y Tendencia; sin 'No entrena')
+  h += "<div style='margin-bottom:14px;'>"+htmlSelectorGrupo('_ciGrupoFil', 'renderCargaInterna', _grpJ, ['no_entrena'], 'pill')+"</div>";
+  try{
+    var _fechasJ = {}; bAll.forEach(function(b){ if(b.fecha>=dMinS2) _fechasJ[b.fecha]=1; }); ciAll.forEach(function(r){ if(r.fecha>=dMinS2&&(r.ua||0)>0) _fechasJ[r.fecha]=1; });
+    h += _ciSinGruposNota(Object.keys(_fechasJ).sort());
+  }catch(e){}
 
   // ════════════════════════════════════════════
   // VISTA POR POSICIÓN — 6 macro-grupos con multi-selección
@@ -30221,7 +30238,7 @@ function ciTabJugador(plantel){
     MACRO_GRUPOS.forEach(function(mg){
       var activo = selGrupos.indexOf(mg.k)>=0;
       // Contar jugadores en este grupo
-      var nJug = plantel.filter(function(j){ return getMacroGrupo(j.pos||j.posicion||'')===mg.k; }).length;
+      var nJug = plantel.filter(function(j){ return getMacroGrupo(j.pos||j.posicion||'')===mg.k && visibleEnGrupo(j); }).length;
       h += "<button onclick='"+toggleGrupoJS(mg.k)+"' style='display:flex;align-items:center;gap:5px;padding:7px 13px;border:2px solid "+(activo?mg.color:'rgba(255,255,255,.1)')+";border-radius:10px;cursor:pointer;font-size:11px;font-weight:700;background:"+(activo?'rgba('+hexToRgb(mg.color)+',.15)':'rgba(255,255,255,.03)')+";color:"+(activo?mg.color:'#64748b')+";transition:all .15s;'>";
       h += "<span>"+mg.icon+"</span><span>"+mg.lbl+"</span><span style='font-size:9px;opacity:.7;background:rgba(255,255,255,.08);border-radius:4px;padding:1px 5px;'>"+nJug+"</span>";
       h += "</button>";
@@ -30239,9 +30256,9 @@ function ciTabJugador(plantel){
     selGrupos.forEach(function(gk){
       var mg = MACRO_GRUPOS.find(function(m){ return m.k===gk; });
       if(!mg) return;
-      var jugGrupo = plantel.filter(function(j){ return getMacroGrupo(j.pos||j.posicion||'')===gk; });
+      var jugGrupo = plantel.filter(function(j){ return getMacroGrupo(j.pos||j.posicion||'')===gk && visibleEnGrupo(j); });
       if(!jugGrupo.length){
-        h += "<div style='background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:20px;margin-bottom:16px;text-align:center;color:#64748b;'>"+mg.icon+" "+mg.lbl+" — Sin jugadores registrados</div>";
+        h += "<div style='background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:20px;margin-bottom:16px;text-align:center;color:#64748b;'>"+mg.icon+" "+mg.lbl+(_grpJ==='campo'?" — Sin jugadores registrados":" — Sin jugadores en este grupo en el periodo")+"</div>";
         return;
       }
 
@@ -30261,7 +30278,7 @@ function ciTabJugador(plantel){
         var rpeAvg  = getRpeAvg(pid);
         var wellAvg = getWellAvg(pid);
         var cmjUlt  = getCMJUlt(pid);
-        var uaSesions = ciAll.filter(function(r){ return (r.pid===pid||r.jugadorId===pid)&&r.fecha>=dMinS2&&r.ua>0; }).sort(function(a,b){ return a.fecha.localeCompare(b.fecha); }).slice(-8);
+        var uaSesions = ciAll.filter(function(r){ return (r.pid===pid||r.jugadorId===pid)&&r.fecha>=dMinS2&&r.ua>0&&enGrp(pid,r.fecha); }).sort(function(a,b){ return a.fecha.localeCompare(b.fecha); }).slice(-8);
 
         var uaCol  = uaAvg===null?'#475569':uaAvg>=400?'#ef4444':uaAvg>=250?'#f59e0b':'#22c55e';
         var rpeCol = rpeAvg===null?'#475569':rpeAvg>=8?'#ef4444':rpeAvg>=6?'#f59e0b':'#22c55e';
@@ -30316,13 +30333,13 @@ function ciTabJugador(plantel){
   var nom2  = jug2?(jug2.nombre+' '+(jug2.apellido||'')).trim():'Jugador';
   var pos2  = jug2?(jug2.pos||jug2.posicion||''):'';
 
-  var bRegs2    = bAll.filter(function(b){ return (b.pid===selId||b.jugadorId===selId); }).sort(function(a,b){ return a.fecha.localeCompare(b.fecha); });
+  var bRegs2    = bAll.filter(function(b){ return (b.pid===selId||b.jugadorId===selId)&&enGrp(selId,b.fecha); }).sort(function(a,b){ return a.fecha.localeCompare(b.fecha); });
   var ultimas   = bRegs2.filter(function(b){ return b.fecha>=dMinS2; });
-  var ciRegs2   = ciAll.filter(function(r){ return (r.pid===selId||r.jugadorId===selId)&&r.fecha>=dMinS2; }).sort(function(a,b){ return a.fecha.localeCompare(b.fecha); });
+  var ciRegs2   = ciAll.filter(function(r){ return (r.pid===selId||r.jugadorId===selId)&&r.fecha>=dMinS2&&enGrp(selId,r.fecha); }).sort(function(a,b){ return a.fecha.localeCompare(b.fecha); });
 
   if(!bRegs2.length && !ciRegs2.length){
     h += "<div style='text-align:center;padding:50px;color:#9ca3af;background:var(--bg-card);border-radius:12px;border:1px solid var(--border);'>";
-    h += "<div style='font-size:36px;'>📋</div><div style='font-size:13px;font-weight:600;margin-top:10px;'>Sin datos para "+escHtml(nom2)+"</div></div>";
+    h += "<div style='font-size:36px;'>📋</div><div style='font-size:13px;font-weight:600;margin-top:10px;'>Sin datos para "+escHtml(nom2)+" en "+escHtml(_grpJ==='campo'?'Campo':_grpJ==='diferenciado'?'Diferenciado':'Rehab')+"</div></div>";
     return h;
   }
 
