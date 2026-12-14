@@ -3245,7 +3245,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.104';
+var BFC_APP_VERSION = '20261213.105';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -29025,6 +29025,33 @@ function ciColorACWR(v){
   if(v<=1.5)  return {color:'#d97706', label:'Precaución', zona:'⚠ Precaución'};
   return       {color:'#e53e3e', label:'Riesgo lesión', zona:'🚨 Riesgo'};
 }
+
+// v.105: ACWR de UA "confiable" (no reemplaza a ciACWR, que sigue igual para el resto de pantallas).
+// Agudo = suma de UA de los últimos 7 días. Crónico = promedio semanal de los últimos N días (N = días de historia del jugador, tope 28).
+// Días sin registro cuentan como 0. Con menos de 28 días de historia el valor es PROVISIONAL (no debe generar alertas).
+// Con menos de 7 días de historia no se calcula.
+function ciACWRConfiable(pid, fecha){
+  var regs = safeArr(CI_DB).filter(function(r){ return (r.pid===pid||r.jugadorId===pid) && (r.ua||0)>0 && r.fecha; });
+  if(!regs.length) return null;
+  var primero = regs.reduce(function(m,r){ return r.fecha<m?r.fecha:m; }, regs[0].fecha);
+  var fin = new Date(fecha+'T12:00:00'), ini = new Date(primero+'T12:00:00');
+  var hist = Math.round((fin-ini)/864e5)+1;
+  if(hist<1) return null;
+  var porDia = {};
+  regs.forEach(function(r){ porDia[r.fecha] = (porDia[r.fecha]||0) + (r.ua||0); });
+  var N = Math.min(28, hist), sumA = 0, sumC = 0;
+  for(var i=0;i<N;i++){
+    var d = new Date(fin); d.setDate(d.getDate()-i);
+    var u = porDia[d.toISOString().slice(0,10)] || 0;
+    sumC += u; if(i<7) sumA += u;
+  }
+  var cronSem = sumC/N*7;
+  var out = { hist:hist, aguda:Math.round(sumA), cronica:Math.round(cronSem), provisional: hist<28, acwr:null };
+  if(hist>=7 && cronSem>0) out.acwr = Math.round(sumA/cronSem*100)/100;
+  return out;
+}
+window.ciACWRConfiable = ciACWRConfiable;
+
 function ciColorMono(v){
   if(v<1.5) return '#38a169';
   if(v<2.0) return '#d97706';
@@ -31124,6 +31151,87 @@ function ciTabSemanas(plantel){
       o += "<div style='font-size:10px;color:"+_D.text3+";margin-top:12px;'>Sin datos esta semana ("+sinD.length+"): "+sinD.map(function(j){ return _semNombreJug(j).replace(/</g,''); }).join(', ')+"</div>";
     }
     o += "<div style='font-size:10px;color:"+_D.text3+";margin-top:"+(sinD.length?'6':'12')+"px;'>Promedio semanal por jugador · % vs semana anterior · toca un jugador para ver su detalle</div>";
+    o += "</div>";
+    return o;
+  })();
+
+  // v.105: ACWR de UA por jugador (agudo 7d / crónico semanal de hasta 28d). Provisional (gris, *) hasta tener 28 días de historia.
+  h += (function(){
+    var _D = GPS_DS;
+    var _fin = _sumDias(_selLun, 6); if(_fin > TODAY) _fin = TODAY;
+    var _finLbl = _fin.slice(8,10)+'/'+_fin.slice(5,7);
+    var _zona = function(v){
+      if(v===null) return {c:_D.text3, l:'—'};
+      if(v<0.8)   return {c:'#3b82f6', l:'Carga baja'};
+      if(v<=1.3)  return {c:'#22c55e', l:'Óptima'};
+      if(v<=1.5)  return {c:'#f59e0b', l:'Precaución'};
+      return {c:'#ef4444', l:'Riesgo'};
+    };
+    var _diasSem = []; for(var _k=0;_k<7;_k++){ var _f=_sumDias(_selLun,_k); if(_f<=TODAY) _diasSem.push(_f); }
+    var rows = [], sinH = [];
+    (_vDef.jugs || []).forEach(function(j){
+      var pid = j.id;
+      var enSem = _diasSem.some(function(f){
+        if(!esGrupoEnFecha(pid, f, _ciGrpSem)) return false;
+        return safeArr(CI_DB).some(function(r){ return (r.pid===pid||r.jugadorId===pid) && r.fecha===f && (r.ua||0)>0; })
+            || safeArr(BIEN).some(function(b){ return (b.pid===pid||b.jugadorId===pid) && b.fecha===f; });
+      });
+      if(!enSem) return;
+      var a = ciACWRConfiable(pid, _fin);
+      if(!a || a.acwr===null){ sinH.push(j); return; }
+      rows.push({j:j, a:a});
+    });
+    rows.sort(function(x,y){ return (y.a.acwr-x.a.acwr) || _semNombreJug(x.j).localeCompare(_semNombreJug(y.j),'es'); });
+    var nConf = rows.filter(function(r){ return !r.a.provisional; }).length;
+    var media = rows.length ? Math.round(rows.reduce(function(a,r){ return a+r.a.acwr; },0)/rows.length*100)/100 : null;
+    var zc = {baja:0,opt:0,prec:0,riesgo:0};
+    rows.forEach(function(r){ if(r.a.provisional) return; var v=r.a.acwr; if(v<0.8)zc.baja++; else if(v<=1.3)zc.opt++; else if(v<=1.5)zc.prec++; else zc.riesgo++; });
+    var o = "<div style='background:"+_D.card+";border:1px solid "+_D.border+";border-radius:12px;padding:16px;margin-bottom:12px;'>";
+    o += "<div style='display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px;flex-wrap:wrap;'>";
+    o += "<div style='font-size:11px;font-weight:600;letter-spacing:.06em;color:"+_D.text3+";text-transform:uppercase;'>ACWR · UA · al "+_finLbl+"</div>";
+    o += "<div style='font-size:11px;color:"+_D.text3+";'>"+rows.length+" jugador"+(rows.length===1?'':'es')+" · "+_grpLblS+"</div></div>";
+    if(!rows.length){
+      o += "<div style='text-align:center;padding:20px;font-size:11px;color:"+_D.text3+";'>Sin jugadores con historial suficiente (mínimo 7 días con carga) en "+_grpLblS+".</div>";
+    } else {
+      var mProv = nConf < rows.length;
+      var mz = _zona(mProv ? null : media);
+      o += "<div style='display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:12px;'>";
+      o += "<div><div style='font-size:10px;color:"+_D.text3+";text-transform:uppercase;letter-spacing:.06em;'>ACWR equipo (promedio)</div>";
+      o += "<div style='font-size:24px;font-weight:700;color:"+(mProv?_D.text3:mz.c)+";line-height:1.2;'>"+media.toFixed(2)+(mProv?'*':'')+"</div></div>";
+      if(nConf>0){
+        o += "<div style='display:flex;gap:6px;flex-wrap:wrap;font-size:11px;'>"
+          + "<span style='color:#3b82f6;'>↓ Baja "+zc.baja+"</span><span style='color:#22c55e;'>✓ Óptima "+zc.opt+"</span>"
+          + "<span style='color:#f59e0b;'>⚠ Precaución "+zc.prec+"</span><span style='color:#ef4444;'>🚨 Riesgo "+zc.riesgo+"</span></div>";
+      }
+      o += "<div style='font-size:11px;color:"+_D.text3+";'>"+nConf+" de "+rows.length+" con 28 días de historia</div>";
+      o += "</div>";
+      if(nConf<rows.length){
+        o += "<div style='font-size:11px;color:"+_D.text2+";background:rgba(255,255,255,.03);border-radius:8px;padding:8px 10px;margin-bottom:12px;'>* Provisional: el jugador tiene menos de 28 días de historia de carga. Se calcula con los días disponibles y no se clasifica por zona hasta completar 28 días.</div>";
+      }
+      o += "<div style='overflow-x:auto;'><table style='width:100%;border-collapse:collapse;font-size:12px;'><thead><tr>";
+      [['Jugador','left'],['Pos.','left'],['Agudo (7 d)','right'],['Crónico (sem.)','right'],['ACWR','right'],['Zona','left'],['Historia','right']].forEach(function(c){
+        o += "<th style='text-align:"+c[1]+";padding:6px 8px;font-size:10px;font-weight:600;color:"+_D.text3+";text-transform:uppercase;letter-spacing:.06em;border-bottom:1px solid "+_D.border+";white-space:nowrap;'>"+c[0]+"</th>";
+      });
+      o += "</tr></thead><tbody>";
+      rows.forEach(function(r){
+        var pidS = String(r.j.id).replace(/["'<>\\]/g,'');
+        var z = r.a.provisional ? {c:_D.text3, l:'Provisional'} : _zona(r.a.acwr);
+        o += "<tr onclick='ciDetalleJugador(\""+pidS+"\")' style='cursor:pointer;'>";
+        o += "<td style='padding:7px 8px;color:"+_D.text1+";font-weight:600;border-bottom:1px solid "+_D.border+";white-space:nowrap;'>"+_semNombreJug(r.j).replace(/</g,'')+"</td>";
+        o += "<td style='padding:7px 8px;color:"+_D.text3+";border-bottom:1px solid "+_D.border+";'>"+_semPosLabelDe(r.j)+"</td>";
+        o += "<td style='padding:7px 8px;text-align:right;color:"+_D.text1+";border-bottom:1px solid "+_D.border+";'>"+r.a.aguda+"</td>";
+        o += "<td style='padding:7px 8px;text-align:right;color:"+_D.text1+";border-bottom:1px solid "+_D.border+";'>"+r.a.cronica+"</td>";
+        o += "<td style='padding:7px 8px;text-align:right;font-weight:700;color:"+z.c+";border-bottom:1px solid "+_D.border+";'>"+r.a.acwr.toFixed(2)+(r.a.provisional?'*':'')+"</td>";
+        o += "<td style='padding:7px 8px;color:"+z.c+";border-bottom:1px solid "+_D.border+";white-space:nowrap;'>"+z.l+"</td>";
+        o += "<td style='padding:7px 8px;text-align:right;font-size:10px;color:"+_D.text3+";border-bottom:1px solid "+_D.border+";white-space:nowrap;'>"+Math.min(r.a.hist,28)+"/28 d</td>";
+        o += "</tr>";
+      });
+      o += "</tbody></table></div>";
+    }
+    if(sinH.length){
+      o += "<div style='font-size:10px;color:"+_D.text3+";margin-top:12px;'>Sin historial suficiente, menos de 7 días con carga ("+sinH.length+"): "+sinH.map(function(j){ return _semNombreJug(j).replace(/</g,''); }).join(', ')+"</div>";
+    }
+    o += "<div style='font-size:10px;color:"+_D.text3+";margin-top:12px;'>ACWR = UA de los últimos 7 días ÷ promedio semanal de UA de los últimos 28 días (días sin registro = 0) · zonas: &lt;0.8 baja · 0.8–1.3 óptima · 1.3–1.5 precaución · &gt;1.5 riesgo · toca un jugador para ver su detalle</div>";
     o += "</div>";
     return o;
   })();
