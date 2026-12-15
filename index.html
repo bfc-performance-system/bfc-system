@@ -3318,7 +3318,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.106';
+var BFC_APP_VERSION = '20261213.107';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -17784,16 +17784,20 @@ function kioskoGuardarRpe(){
     var _ua = ciUA(_kioskoRpe, _tiempoTotal);
     // Eliminar entrada previa auto-generada del mismo jugador/sesión para no duplicar
     var _fechaCI = (_sesIdRpe && window._jornadaSesionActiva && window._jornadaSesionActiva.fecha) ? window._jornadaSesionActiva.fecha : TODAY;
+    var _ciIdNuevoKi = 'ci_kiosko_'+_fechaCI+'_'+(_sesIdRpe||'sin')+'_'+_kioskoJugId;
+    var _ciViejosKi = [];
     CI_DB = safeArr(CI_DB).filter(function(r){
       if(!((r.pid===_kioskoJugId||r.jugadorId===_kioskoJugId) && r.fuente==='kiosko_auto')) return true;
-      if(_sesIdRpe && r.sesId) return r.sesId !== _sesIdRpe;
-      return !(!r.sesId && r.fecha===_fechaCI);
+      var _mant = (_sesIdRpe && r.sesId) ? (r.sesId !== _sesIdRpe) : !(!r.sesId && r.fecha===_fechaCI);
+      if(!_mant && r.id && r.id!==_ciIdNuevoKi) _ciViejosKi.push(r.id);
+      return _mant;
     });
+    ciBorrarEnFirebase(_ciViejosKi); // v.107
     var _notaUA = _sinGPS
       ? 'Sin GPS: RPE Kiosko × (' + _tiempoSesionSinGPS + ' min sesión' + (_tiempoSalaGrupo>0 ? ' + ' + _tiempoSalaGrupo + ' min sala' : '') + ')'
       : ('RPE Kiosko × (' + _tiempoBase + ' min GPS' + (_tiempoSalaGrupo>0 ? ' + ' + _tiempoSalaGrupo + ' min sala' : '') + ')');
     CI_DB.push({
-      id: 'ci_kiosko_'+_fechaCI+'_'+(_sesIdRpe||'sin')+'_'+_kioskoJugId, // v.106: id fijo por jugador/sesión (antes Date.now() → duplicados)
+      id: _ciIdNuevoKi, // v.106: id fijo por jugador/sesión (antes Date.now() → duplicados)
       pid: _kioskoJugId,
       jugadorId: _kioskoJugId,
       fecha: _fechaCI,
@@ -29101,6 +29105,16 @@ function ciColorACWR(v){
   return       {color:'#e53e3e', label:'Riesgo lesión', zona:'🚨 Riesgo'};
 }
 
+// v.107: borra en Firebase registros de ci_db que el sistema acaba de reemplazar (antes solo se quitaban de memoria y volvían con el listener)
+function ciBorrarEnFirebase(ids){
+  try{
+    if(!window.fbDB || !ids || !ids.length) return;
+    var upd = {}; ids.forEach(function(id){ if(id && typeof id==='string') upd['bfc/ci_db/'+id] = null; });
+    if(Object.keys(upd).length) window.fbDB.ref().update(upd).catch(function(e){ console.warn('[BFC] ci_db borrar reemplazados err:', e.message); });
+  }catch(e){}
+}
+window.ciBorrarEnFirebase = ciBorrarEnFirebase;
+
 // v.105: ACWR de UA "confiable" (no reemplaza a ciACWR, que sigue igual para el resto de pantallas).
 // Agudo = suma de UA de los últimos 7 días. Crónico = promedio semanal de los últimos N días (N = días de historia del jugador, tope 28).
 // Días sin registro cuentan como 0. Con menos de 28 días de historia el valor es PROVISIONAL (no debe generar alertas).
@@ -29112,8 +29126,18 @@ function ciACWRConfiable(pid, fecha){
   var fin = new Date(fecha+'T12:00:00'), ini = new Date(primero+'T12:00:00');
   var hist = Math.round((fin-ini)/864e5)+1;
   if(hist<1) return null;
+  // v.107: un solo registro por jugador y día (prefiere el recálculo; si no, el más reciente). Antes sumaba todos y los duplicados inflaban la carga.
+  var _porDiaReg = {};
+  regs.forEach(function(r){
+    var a = _porDiaReg[r.fecha];
+    var rec = r.fuente==='recalculo_manual', arec = a && a.fuente==='recalculo_manual';
+    // id fijo de la v.106+ (ci_recalc_<fecha>_<pid>) = el más nuevo; los ids antiguos con milisegundos se ordenan por ese número
+    var _fijo = function(x){ return /^ci_recalc_\d{4}-\d{2}-\d{2}_/.test(String(x.id||'')) ? 9e15 : (String((x.id||'')).match(/(\d{12,})/)||[0,0])[1]*1; };
+    var tsr = _fijo(r), tsa = a ? _fijo(a) : 0;
+    if(!a || (rec && !arec) || (rec===arec && tsr>tsa)) _porDiaReg[r.fecha] = r;
+  });
   var porDia = {};
-  regs.forEach(function(r){ porDia[r.fecha] = (porDia[r.fecha]||0) + (r.ua||0); });
+  Object.keys(_porDiaReg).forEach(function(f){ porDia[f] = _porDiaReg[f].ua||0; });
   var N = Math.min(28, hist), sumA = 0, sumC = 0;
   for(var i=0;i<N;i++){
     var d = new Date(fin); d.setDate(d.getDate()-i);
@@ -29212,11 +29236,16 @@ function ciRecalcularUA(fecha, silencioso){
     var ua = ciUA(rpe, tiempoTotal);
 
     // Eliminar registro previo de CI_DB para ese jugador/fecha
+    var _ciIdNuevoRc = 'ci_recalc_'+fecha+'_'+j.id;
+    var _ciViejosRc = safeArr(CI_DB).filter(function(r){
+      return ((r.pid===j.id||r.jugadorId===j.id) && r.fecha===fecha) && r.id && r.id!==_ciIdNuevoRc;
+    }).map(function(r){ return r.id; });
     CI_DB = safeArr(CI_DB).filter(function(r){
       return !((r.pid===j.id||r.jugadorId===j.id) && r.fecha===fecha);
     });
+    ciBorrarEnFirebase(_ciViejosRc); // v.107: también en Firebase (antes volvían como duplicados)
     CI_DB.push({
-      id: 'ci_recalc_'+fecha+'_'+j.id, // v.106: id fijo por jugador/fecha (antes Date.now() → un registro nuevo por cada recálculo)
+      id: _ciIdNuevoRc, // v.106: id fijo por jugador/fecha (antes Date.now() → un registro nuevo por cada recálculo)
       pid: j.id, jugadorId: j.id, fecha: fecha,
       tipo: 'MD', tipoEvt: 'Sesión',
       rpe: rpe, tiempo: tiempoGPS, tiempoExtra: sala, ua: ua,
