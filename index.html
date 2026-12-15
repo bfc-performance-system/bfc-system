@@ -3318,7 +3318,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.109';
+var BFC_APP_VERSION = '20261213.110';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -5699,7 +5699,7 @@ function plantillaGuardarEdicion(jid){
 // CONVOCATORIA — Selector + presentación exportable
 // ================================================
 var _convSeleccionados = {};
-var _convCampos = {nombre:true, dorsal:true, pos:true, doc:false, fechaNac:false, edad:false, sangre:false, eps:false, correo:false, telefono:false, extra:false};
+var _convCampos = {conteo:true, nombre:true, dorsal:true, pos:true, doc:false, fechaNac:false, edad:false, sangre:false, eps:false, correo:false, telefono:false, extra:false};
 var _convExtraLabel = '';
 var _convTitulo = 'Convocatoria';
 var _convSubtitulo = '';
@@ -5770,7 +5770,7 @@ function convocatoriaRenderModal(plantelAll){
   h += "<div style='font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:10px;'>Datos a mostrar en la tabla</div>";
   h += "<div style='display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;'>";
   var _camposOpts = [
-    {k:'nombre',l:'Nombre'},{k:'dorsal',l:'Dorsal'},
+    {k:'conteo',l:'N° (conteo)'},{k:'nombre',l:'Nombre'},{k:'dorsal',l:'Dorsal'},
     {k:'pos',l:'Posición'},{k:'doc',l:'Cédula'},
     {k:'fechaNac',l:'Fecha Nac.'},{k:'edad',l:'Edad'},
     {k:'sangre',l:'Sangre'},{k:'eps',l:'EPS'},
@@ -5854,13 +5854,15 @@ function _cvPrevisualizar(){
   prev = document.createElement('div');
   prev.id = '_cvPrevModal';
   prev.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:20px;overflow:auto;';
-  prev.innerHTML = '<div style="width:100%;max-width:900px;">'
+  var _pvEsc = Math.min(1, (Math.min(window.innerWidth, 1160) - 40) / 1100); // v.110: escala según el ancho disponible (antes fija en 0.72)
+  if(!(_pvEsc>0.3)) _pvEsc = 0.3;
+  prev.innerHTML = '<div style="width:100%;max-width:1160px;">'
     +'<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">'
     +'<span style="color:#a5b4fc;font-size:15px;font-weight:800;">👁 Vista previa</span>'
     +'<button onclick="document.getElementById(&quot;_cvPrevModal&quot;).remove();" style="background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);color:#94a3b8;border-radius:8px;padding:6px 14px;font-size:13px;cursor:pointer;">✕ Cerrar</button>'
     +'</div>'
     +'<div style="background:#0f1117;border-radius:16px;border:1px solid rgba(99,102,241,.25);overflow:hidden;transform-origin:top left;">'
-    +'<div style="transform:scale(0.72);transform-origin:top left;width:138.9%;pointer-events:none;">'
+    +'<div style="transform:scale('+_pvEsc+');transform-origin:top left;width:'+(100/_pvEsc)+'%;pointer-events:none;">'
     + html
     +'</div></div></div>';
   document.body.appendChild(prev);
@@ -5869,7 +5871,7 @@ function _cvPrevisualizar(){
   var scaled = inner2 ? inner2.querySelector('div') : null;
   if(scaled){
     setTimeout(function(){
-      var h = scaled.scrollHeight * 0.72;
+      var h = scaled.scrollHeight * _pvEsc;
       inner2.style.height = h + 'px';
     }, 50);
   }
@@ -5998,12 +6000,12 @@ function convocatoriaGenerar(){
     '.cv-linea{margin-bottom:10px;}',
     '.cv-lhd{display:flex;align-items:center;gap:7px;margin-bottom:5px;}',
     '.cv-ldot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}',
-    '.cv-llbl{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;}',
-    '.cv-lcnt{font-size:10px;color:#334155;margin-left:2px;}',
+    '.cv-llbl{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;}',
+    '.cv-lcnt{font-size:12px;color:#475569;margin-left:2px;}',
     'table{width:100%;border-collapse:collapse;}',
     'thead tr{background:rgba(255,255,255,.03);}',
-    'th{font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#475569;padding:4px 5px;text-align:left;overflow:hidden;}',
-    'td{font-size:11px;padding:3px 5px;border-bottom:1px solid rgba(255,255,255,.04);vertical-align:middle;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}',
+    'th{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#475569;padding:4px 5px;text-align:left;overflow:hidden;}',
+    'td{font-size:13px;padding:4px 6px;border-bottom:1px solid rgba(255,255,255,.04);vertical-align:middle;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}',
     'tbody tr:last-child td{border-bottom:none;}',
     '.cv-dorsal{display:inline-block;min-width:28px;text-align:center;background:rgba(99,102,241,.17);border:1px solid rgba(99,102,241,.28);color:#a5b4fc;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:900;}',
     '.cv-av{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:900;vertical-align:middle;margin-right:7px;color:#fff;}',
@@ -6436,6 +6438,8 @@ function convocatoriaGenerar(){
   function buildTablaHtml(orden){
     // Reconstruir cols en cada llamada para incluir columnas custom recién añadidas
     var cols = [];
+    if(_convCampos.conteo!==false) cols.push({k:'__n', l:'N°'}); // v.110: conteo de personas (1..N) en la primera columna
+    var _cvContador = 0;
     if(_convCampos.dorsal)   cols.push({k:'dorsal',   l:'#'});
     if(_convCampos.nombre)   cols.push({k:'nombre',   l:'Jugador'});
     if(_convCampos.pos)      cols.push({k:'pos',      l:'Posición'});
@@ -6472,7 +6476,7 @@ function convocatoriaGenerar(){
         +'</div>'
       : '';
 
-    var inpStyTabla = 'background:transparent;border:none;border-bottom:1px solid rgba(255,255,255,.10);color:#e2e8f0;font-size:11px;outline:none;width:100%;padding:0 2px;min-width:0;box-sizing:border-box;';
+    var inpStyTabla = 'background:transparent;border:none;border-bottom:1px solid rgba(255,255,255,.10);color:#e2e8f0;font-size:13px;outline:none;width:100%;padding:0 2px;min-width:0;box-sizing:border-box;';
 
     // Mapa global para onclick inline: índice numérico → id real
     window._cvIdMap = window._cvIdMap || [];
@@ -6515,10 +6519,11 @@ function convocatoriaGenerar(){
       list.forEach(function(j){
         out += '<tr>';
         cols.forEach(function(c){
+          if(c.k==='__n'){ out+='<td class="cv-n" style="text-align:center;font-weight:800;color:#64748b;font-size:13px;padding-left:2px;padding-right:2px;white-space:nowrap;overflow:visible;">'+(++_cvContador)+'</td>'; return; }
           var v = getVal(j,c.k);
           if(c.k==='dorsal') out+='<td style="padding-left:2px;padding-right:2px;"><input value="'+escHtml(String(v))+'" data-jcell="'+j.id+'_dorsal" style="'+inpStyTabla+'width:30px;font-weight:900;color:#a5b4fc;text-align:center;"></td>';
           else if(c.k==='nombre'){ out+='<td class="cv-nom"><input value="'+escHtml(String(v))+'" data-jcell="'+j.id+'_nombre" style="'+inpStyTabla+'font-weight:700;color:#f1f5f9;"></td>'; }
-          else if(c.k==='pos') out+='<td><input value="'+escHtml(String(v))+'" data-jcell="'+j.id+'_pos" style="'+inpStyTabla+'color:'+linea.col+';font-weight:700;font-size:11px;"></td>';
+          else if(c.k==='pos') out+='<td><input value="'+escHtml(String(v))+'" data-jcell="'+j.id+'_pos" style="'+inpStyTabla+'color:'+linea.col+';font-weight:700;font-size:13px;"></td>';
           else if(c.k==='extra') out+='<td class="cv-extra-cell"><input data-jcell="'+j.id+'_extra" style="'+inpStyTabla+'min-width:80px;" placeholder="—"></td>';
           else if(c.k.indexOf('__cc_')===0){
             if(c._dbField){
@@ -6574,6 +6579,7 @@ function convocatoriaGenerar(){
       rows.forEach(function(mr){
         out += '<tr data-manual-row="'+mr.id+'" style="background:'+color+'09;border-left:2px solid '+color+'44;">';
         cols.forEach(function(c){
+          if(c.k==='__n'){ out += '<td class="cv-n" style="text-align:center;font-weight:800;color:#64748b;font-size:13px;padding-left:2px;padding-right:2px;white-space:nowrap;overflow:visible;">'+(++_cvContador)+'</td>'; return; }
           if(c.k.indexOf('__cc_')===0){
             var ccVal = _cvCustomData[(mr.campos['_jid']||mr.id)+'__'+c._ccId]||mr.campos[c.k]||'';
             out += '<td><input value="'+escHtml(ccVal)+'" data-manual-col="'+c.k+'" style="'+inpStyTabla+'color:#a7f3d0;" placeholder="—"></td>';
@@ -6614,7 +6620,7 @@ function convocatoriaGenerar(){
     var accionesBar = '<div class="cv-no-print" style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;padding:0 2px;">'
       +'<button onclick="_cvAgregarJugadorModal()" style="background:rgba(99,102,241,.18);border:1px solid rgba(99,102,241,.45);color:#a5b4fc;border-radius:8px;padding:5px 13px;font-size:11px;font-weight:700;cursor:pointer;">⚽ + Jugador</button>'
       +'<button onclick="_cvAgregarManual(\'jugador\')" style="background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.2);color:#818cf8;border-radius:8px;padding:5px 13px;font-size:11px;font-weight:700;cursor:pointer;">🎽 + Manual</button>'
-      +'<button onclick="_cvAgregarManual(\'staff\')" style="background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.3);color:#fcd34d;border-radius:8px;padding:5px 13px;font-size:11px;font-weight:700;cursor:pointer;">👤 + Staff</button>'
+      +'<button onclick="_cvAgregarStaffModal()" style="background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.3);color:#fcd34d;border-radius:8px;padding:5px 13px;font-size:11px;font-weight:700;cursor:pointer;">👤 + Staff</button>'
       +'<button onclick="_cvAddCustomCol()" style="background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.3);color:#6ee7b7;border-radius:8px;padding:5px 13px;font-size:11px;font-weight:700;cursor:pointer;">＋ Columna</button>'
       +'<div style="flex:1;"></div>'
       +'<span style="font-size:10px;color:#334155;">'+(jugsOrdenados.length+_cvManualRows.length)+' personas · '
@@ -6633,7 +6639,7 @@ function convocatoriaGenerar(){
         tablaHtml += '<div class="cv-linea"><div class="cv-lhd"><div class="cv-ldot" style="background:'+linea.col+'"></div><span class="cv-llbl" style="color:'+linea.col+'">'+linea.label+'</span><span class="cv-lcnt">('+jugsL.length+')</span></div>';
         var cg2='<colgroup>';
         cols.forEach(function(c){
-          if(c.k==='dorsal') cg2+='<col style="width:36px;">';
+          if(c.k==='dorsal'||c.k==='__n') cg2+='<col style="width:'+(c.k==='__n'?'44':'36')+'px;">';
           else if(c.k==='nombre') cg2+='<col style="width:52%;">';
           else if(c.k==='pos') cg2+='<col style="width:auto;">';
           else cg2+='<col style="width:auto;">';
@@ -6648,7 +6654,7 @@ function convocatoriaGenerar(){
         tablaHtml += '<div class="cv-linea"><div class="cv-lhd"><div class="cv-ldot" style="background:#94a3b8"></div><span class="cv-llbl" style="color:#94a3b8">Otros</span><span class="cv-lcnt">('+jugsOtroGen.length+')</span></div>';
         var cgOtro='<colgroup>';
         cols.forEach(function(c){
-          if(c.k==='dorsal') cgOtro+='<col style="width:36px;">';
+          if(c.k==='dorsal'||c.k==='__n') cgOtro+='<col style="width:'+(c.k==='__n'?'44':'36')+'px;">';
           else if(c.k==='nombre') cgOtro+='<col style="width:52%;">';
           else cgOtro+='<col style="width:auto;">';
         });
@@ -6663,7 +6669,7 @@ function convocatoriaGenerar(){
       // Una sola tabla sin agrupación + manuales al final + staff aparte
       var colgroup = '<colgroup>';
       cols.forEach(function(c){
-        if(c.k==='dorsal') colgroup+='<col style="width:36px;">';
+        if(c.k==='dorsal'||c.k==='__n') colgroup+='<col style="width:'+(c.k==='__n'?'44':'36')+'px;">';
         else if(c.k==='nombre') colgroup+='<col style="width:52%;">';
         else if(c.k==='pos') colgroup+='<col style="width:auto;">';
         else colgroup+='<col style="width:auto;">';
@@ -6709,8 +6715,7 @@ function convocatoriaGenerar(){
   window._cvAgregarManual = function(tipo){
     _cvGuardarManualDOM();
     _cvPushHistorial();
-    var campos = {};
-    cols.forEach(function(c){ campos[c.k]=''; });
+    var campos = {}; // v.110: la fila nace vacía; al dibujarla cada campo vacío se muestra en blanco (antes fallaba: 'cols is not defined')
     _cvManualRows.push({id:'mr_'+(++_cvManualSeq), tipo: tipo||'jugador', campos:campos});
     var inn=document.getElementById('_cvInner'); if(!inn) return;
     inn.innerHTML = buildTablaHtml(_cvOrden);
@@ -6882,6 +6887,71 @@ function convocatoriaGenerar(){
       sinp.addEventListener('input', function(){ renderLista(sinp.value); });
       setTimeout(function(){ sinp.focus(); }, 80);
     }
+  };
+
+  // v.110: agregar una persona del staff desde la base de datos (Jugadores y Staff), con sus datos ya llenos
+  window._cvAgregarStaffModal = function(){
+    var existing = document.getElementById('_cvModalStaff'); if(existing) existing.remove();
+    var yaIds = {}; _cvManualRows.forEach(function(r){ if(r.campos && r.campos._sid) yaIds[r.campos._sid]=true; });
+    var disponibles = safeArr(SDB).filter(function(x){ return x && x.id && !yaIds[x.id]; });
+    var overlay = document.createElement('div');
+    overlay.id = '_cvModalStaff';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:99999;display:flex;align-items:center;justify-content:center;';
+    var modal = document.createElement('div');
+    modal.style.cssText = 'background:#0f172a;border:1px solid rgba(251,191,36,.35);border-radius:14px;padding:20px;width:420px;max-width:94vw;max-height:76vh;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 60px rgba(0,0,0,.6);';
+    var hdr = document.createElement('div');
+    hdr.style.cssText = 'display:flex;align-items:center;justify-content:space-between;';
+    hdr.innerHTML = '<span style="font-size:13px;font-weight:800;color:#fcd34d;text-transform:uppercase;letter-spacing:.08em;">👤 Agregar Staff</span>'
+      +'<button id="_cvStaffClose" style="background:none;border:none;color:#475569;cursor:pointer;font-size:18px;line-height:1;padding:2px 6px;" title="Cerrar">✕</button>';
+    var barra = document.createElement('div');
+    barra.style.cssText = 'display:flex;gap:8px;align-items:center;';
+    barra.innerHTML = '<input id="_cvStaffSearch" placeholder="Buscar por nombre o cargo..." style="flex:1;background:rgba(255,255,255,.06);border:1px solid rgba(251,191,36,.25);border-radius:8px;padding:7px 10px;color:#f1f5f9;font-size:12px;outline:none;">'
+      +'<button id="_cvStaffBlanco" title="Agregar una fila en blanco para escribir a mano" style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.15);color:#cbd5e1;border-radius:8px;padding:7px 10px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">+ En blanco</button>';
+    var listWrap = document.createElement('div');
+    listWrap.style.cssText = 'overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:3px;max-height:400px;';
+    function nomStaff(x){ return ((x.nombre||'')+' '+(x.apellido||'')).replace(/\s+/g,' ').trim(); }
+    function renderLista(filtro){
+      listWrap.innerHTML = '';
+      var fil = (filtro||'').toLowerCase();
+      var mostrar = fil ? disponibles.filter(function(x){ return nomStaff(x).toLowerCase().indexOf(fil)>-1 || (x.cargo||'').toLowerCase().indexOf(fil)>-1; }) : disponibles;
+      if(!mostrar.length){
+        listWrap.innerHTML = '<div style="color:#475569;font-size:11px;text-align:center;padding:20px;">'+(disponibles.length?'Sin resultados':'Todo el staff ya está en la convocatoria')+'</div>';
+        return;
+      }
+      mostrar.forEach(function(x){
+        var row = document.createElement('div');
+        row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;transition:background .15s;';
+        row.innerHTML = '<span style="font-size:12px;color:#f1f5f9;font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+escHtml(nomStaff(x)||'Sin nombre')+'</span>'
+          +'<span style="font-size:10px;color:#fbbf24;font-weight:700;background:rgba(251,191,36,.13);padding:2px 7px;border-radius:4px;white-space:nowrap;">'+escHtml(x.cargo||'Staff')+'</span>';
+        row.addEventListener('mouseenter', function(){ row.style.background='rgba(251,191,36,.12)'; });
+        row.addEventListener('mouseleave', function(){ row.style.background=''; });
+        row.addEventListener('click', function(){
+          _cvGuardarManualDOM();
+          _cvPushHistorial();
+          var ad = { nombre:x.nombre, apellido:x.apellido, pos:x.cargo, doc:x.doc, fechaNac:x.fechaNac, sangre:x.sangre, eps:x.eps, correo:x.correo, telefono:x.telefono };
+          var campos = {};
+          ['nombre','pos','doc','fechaNac','edad','sangre','eps','correo','telefono'].forEach(function(k){
+            var v = getVal(ad, k); campos[k] = (v==='—' || v==null) ? '' : String(v);
+          });
+          campos._sid = x.id; campos._jid = 'sdb_'+x.id;
+          _cvManualRows.push({id:'mr_'+(++_cvManualSeq), tipo:'staff', campos:campos});
+          disponibles = disponibles.filter(function(y){ return y.id!==x.id; });
+          var inn=document.getElementById('_cvInner'); if(inn) inn.innerHTML = buildTablaHtml(_cvOrden);
+          var si=document.getElementById('_cvStaffSearch');
+          renderLista(si ? si.value : '');
+          if(!disponibles.length) overlay.remove();
+        });
+        listWrap.appendChild(row);
+      });
+    }
+    renderLista('');
+    modal.appendChild(hdr); modal.appendChild(barra); modal.appendChild(listWrap);
+    overlay.appendChild(modal); document.body.appendChild(overlay);
+    document.getElementById('_cvStaffClose').addEventListener('click', function(){ overlay.remove(); });
+    document.getElementById('_cvStaffBlanco').addEventListener('click', function(){ overlay.remove(); window._cvAgregarManual('staff'); });
+    overlay.addEventListener('click', function(e){ if(e.target===overlay) overlay.remove(); });
+    var sinp = document.getElementById('_cvStaffSearch');
+    if(sinp){ sinp.addEventListener('input', function(){ renderLista(sinp.value); }); setTimeout(function(){ sinp.focus(); }, 80); }
   };
 
   window._cvToggleStats = function(){
@@ -35549,11 +35619,65 @@ function infTabPartidos(){
     h += "<button data-pkey='"+key+"' data-rival='"+escHtml(rival)+"' data-fecha='"+escHtml(p.fecha||'')+"' data-lugar='"+escHtml(p.lugar||'')+"' onclick='infAbrirOverlay(this)' style='padding:8px 16px;background:#6366f1;color:#fff;border:none;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;'>📋 Convocatoria / MD</button>";
     // Botón Post Partido
     h += "<button data-pkey='"+key+"' data-rival='"+escHtml(rival)+"' data-fecha='"+escHtml(p.fecha||'')+"' data-lugar='"+escHtml(p.lugar||'')+"' onclick='infAbrirPostPartido(this)' style='padding:8px 14px;background:"+(pp?'#059669':'var(--bg-elevated)')+";color:"+(pp?'#fff':'var(--text-2)')+";border:1px solid "+(pp?'#059669':'var(--border)')+";border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;'>📝 Post Partido</button>";
+    // v.110: eliminar partido (con confirmación y respaldo)
+    h += "<button data-evid='"+escHtml(p.id||'')+"' data-pkey='"+key+"' data-titulo='"+escHtml(p.titulo||('BFC vs '+rival))+"' data-fecha='"+escHtml(p.fecha||'')+"' onclick='infEliminarPartido(this)' title='Eliminar este partido' style='padding:8px 11px;background:rgba(239,68,68,.10);border:1px solid rgba(239,68,68,.35);color:#f87171;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;'>🗑</button>";
     h += "</div></div></div>";
   });
   h += "</div>";
   return h;
 }
+
+// ─── v.110: eliminar un partido de Informes ─────────────────────────────────
+function infEliminarPartido(btn){
+  var ctx = { id: btn.dataset.evid||'', key: btn.dataset.pkey||'', titulo: btn.dataset.titulo||'', fecha: btn.dataset.fecha||'' };
+  if(!ctx.id){ if(typeof toast==='function') toast('⚠️ Este partido no tiene identificador; no se puede eliminar'); return; }
+  window._infDelCtx = ctx;
+  var pps = safeArr(PP_DB).filter(function(r){ return r.key===ctx.key; });
+  var aviso = pps.length
+    ? "<div style='background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);border-radius:8px;padding:8px 10px;margin:10px 0;font-size:11px;color:#fca5a5;text-align:left;'>⚠️ Este partido tiene un <b>análisis post-partido guardado</b>. También se eliminará.</div>"
+    : "";
+  showModal("<div style='padding:20px 24px;max-width:360px;text-align:center;'><div style='font-size:34px;margin-bottom:10px;'>🗑️</div>"
+    +"<div style='color:#f1f5f9;font-weight:800;font-size:14px;margin-bottom:6px;'>¿Eliminar este partido?</div>"
+    +"<div style='color:#e2e8f0;font-size:12px;font-weight:700;'>"+escHtml(ctx.titulo)+"</div>"
+    +"<div style='color:#94a3b8;font-size:11px;margin-bottom:4px;'>"+escHtml(ctx.fecha)+"</div>"
+    +aviso
+    +"<div style='color:#94a3b8;font-size:11px;margin-bottom:14px;'>Desaparece de Informes, del calendario y de Programación. Se guarda una copia de respaldo.</div>"
+    +"<div style='display:flex;gap:8px;justify-content:center;'>"
+    +"<button class='btn' onclick='closeModal()'>Cancelar</button>"
+    +"<button class='btn' style='background:#ef4444;border-color:#ef4444;color:#fff;font-weight:700;' onclick='infEliminarPartidoOk()'>Eliminar</button>"
+    +"</div></div>");
+}
+window.infEliminarPartido = infEliminarPartido;
+
+function infEliminarPartidoOk(){
+  var ctx = window._infDelCtx; if(!ctx || !ctx.id) return;
+  var ev  = safeArr(EVS).find(function(e){ return e.id===ctx.id; }) || null;
+  var pps = safeArr(PP_DB).filter(function(r){ return r.key===ctx.key; });
+  function limpiarLocal(){
+    EVS = safeArr(EVS).filter(function(e){ return e.id!==ctx.id; });
+    PP_DB = safeArr(PP_DB).filter(function(r){ return r.key!==ctx.key; });
+    try{ localStorage.setItem(BFC_PP_KEY, JSON.stringify(PP_DB)); }catch(e){}
+    try{ localStorage.removeItem('BFC_CONV_'+ctx.key); }catch(e){}
+    guardar();
+    fbAuditLog('informes','Partido eliminado: '+ctx.titulo+' ('+ctx.fecha+')'+(pps.length?' + post-partido':''));
+    window._infDelCtx = null;
+    closeModal();
+    if(typeof toast==='function') toast('🗑 Partido eliminado');
+    renderInformes();
+  }
+  if(!window.fbDB){ limpiarLocal(); return; }
+  var kBk = String(ctx.id).replace(/[.#$\/\[\]]/g,'_');
+  // 1) respaldo  2) borrar en Firebase  3) limpiar local
+  window.fbDB.ref('bfc_backup/informes_eliminados/'+kBk).set({ ts:Date.now(), titulo:ctx.titulo, fecha:ctx.fecha, evento:ev, postPartido:pps })
+    .then(function(){
+      var upd = {}; upd['bfc/evs/'+ctx.id] = null;
+      pps.forEach(function(r){ if(r && r.id) upd['bfc/pp_db/'+r.id] = null; });
+      return window.fbDB.ref().update(upd);
+    })
+    .then(limpiarLocal)
+    .catch(function(e){ if(typeof toast==='function') toast('⚠️ No se pudo eliminar: '+(e&&e.message?e.message:'sin conexión')); });
+}
+window.infEliminarPartidoOk = infEliminarPartidoOk;
 
 // ─── Abrir overlay existente (Convocatoria / Habitaciones / Match Day) ──────
 function infAbrirOverlay(btn){
