@@ -3318,7 +3318,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.107';
+var BFC_APP_VERSION = '20261213.108';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -8995,6 +8995,7 @@ function jornadaEliminarSesion(sesId){
   // Capturar IDs antes de filtrar — necesarios para borrar en Firebase
   var _bienIdsElim = safeArr(BIEN).filter(function(b){ return b.fecha===ses.fecha && b.id; }).map(function(b){ return b.id; });
   var _cargaIdsElim = safeArr(CARGA).filter(function(r){ return r.fecha===ses.fecha && r.id; }).map(function(r){ return r.id; });
+  var _ciIdsElimSes = safeArr(CI_DB).filter(function(r){ return r.fecha===ses.fecha && r.id; }).map(function(r){ return r.id; }); // v.108
   // Eliminar datos de wellness y RPE de esa fecha
   BIEN = safeArr(BIEN).filter(function(b){ return b.fecha!==ses.fecha; });
   // Eliminar también registros de Carga Interna (UA/RPE) de esa fecha
@@ -9029,6 +9030,8 @@ function jornadaEliminarSesion(sesId){
     window.fbDB.ref('bfc/bien_sesiones/'+sesId).remove().catch(function(e){ console.warn('[BFC] Error al eliminar bien_sesiones/'+sesId+':', e.message); });
     // Borrar registros de wellness/RPE de esa fecha
     _bienIdsElim.forEach(function(bid){ window.fbDB.ref('bfc/bien/'+bid).remove().catch(function(e){ console.warn('[BFC] Error al eliminar bien/'+bid+':', e.message); }); });
+    // v.108: borrar también la carga interna (UA) de esa fecha — antes solo se quitaba de memoria y volvía
+    ciBorrarEnFirebase(_ciIdsElimSes);
     // Borrar carga externa (GPS) de esa fecha
     _cargaIdsElim.forEach(function(rid){ window.fbDB.ref('bfc/carga/'+rid).remove().catch(function(e){ console.warn('[BFC] Error al eliminar carga/'+rid+':', e.message); }); });
   }
@@ -29105,6 +29108,19 @@ function ciColorACWR(v){
   return       {color:'#e53e3e', label:'Riesgo lesión', zona:'🚨 Riesgo'};
 }
 
+// v.108: wellness y RPE de un jugador en una fecha, tomados por separado.
+// Wellness = el ÚLTIMO registro con score (si llenó dos veces, vale el más reciente). RPE = el último registro que lo tenga, esté donde esté.
+function bienResumenJugadorFecha(lista){
+  var tsDe = function(r){ var m=String((r&&r.id)||'').match(/(\d{12,})/); return m ? +m[1] : 0; };
+  var orden = safeArr(lista).map(function(r,i){ return {r:r,i:i,t:tsDe(r)}; })
+    .sort(function(a,b){ return (a.t-b.t) || ((a.r.hora||'')<(b.r.hora||'')?-1:(a.r.hora||'')>(b.r.hora||'')?1:0) || (a.i-b.i); })
+    .map(function(x){ return x.r; });
+  var well = null, rpe = 0;
+  orden.forEach(function(r){ if(bienScore6(r)!==null) well = r; if((r.rpe_post||0)>0) rpe = r.rpe_post; });
+  return { well: well, score: well ? bienScore6(well) : null, rpe: rpe, ultimo: orden.length ? orden[orden.length-1] : null };
+}
+window.bienResumenJugadorFecha = bienResumenJugadorFecha;
+
 // v.107: borra en Firebase registros de ci_db que el sistema acaba de reemplazar (antes solo se quitaban de memoria y volvían con el listener)
 function ciBorrarEnFirebase(ids){
   try{
@@ -29603,9 +29619,10 @@ function ciTabHoy(plantel){
   // ── Semáforo plantel ─────────────────────────────────────────
   var grupos = {alerta:[],precaucion:[],listos:[],sinDatos:[]};
   plantelGrupo.forEach(function(j){
-    var bJ = bHoy.find(function(b){ return (b.pid===j.id||b.jugadorId===j.id); });
-    var score = bJ ? bienScore6(bJ) : null;
-    var rpe   = bJ ? (bJ.rpe_post||0) : 0;
+    // v.108: wellness = último registro; RPE = el registro que lo tenga (antes leía solo el primer registro del día)
+    var resJ  = bienResumenJugadorFecha(bHoy.filter(function(b){ return (b.pid===j.id||b.jugadorId===j.id); }));
+    var score = resJ.score;
+    var rpe   = resJ.rpe;
     var evalJ = evalPreHoy[j.id]||{};
     var cmjJ  = evalJ.cmj||0;
     if(score===null && rpe===0){ grupos.sinDatos.push(j); return; }
@@ -29630,7 +29647,8 @@ function ciTabHoy(plantel){
     items.forEach(function(it){
       var nom = (it.j.apellido||it.j.nombre||'').split(' ')[0].toUpperCase();
       // Flags de dimensiones (Cambio 5)
-      var bJ = safeArr(BIEN).filter(function(b){ return (b.pid===it.j.id||b.jugadorId===it.j.id)&&b.fecha===hoy; }).slice(-1)[0];
+      var _resF = bienResumenJugadorFecha(safeArr(BIEN).filter(function(b){ return (b.pid===it.j.id||b.jugadorId===it.j.id)&&b.fecha===hoy; }));
+      var bJ = _resF.well || _resF.ultimo; // v.108: banderas del último wellness
       var flags = '';
       if(bJ){
         if((bJ.sueno||0)<=2)   flags += '😴';
