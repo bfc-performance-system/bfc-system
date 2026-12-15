@@ -2165,6 +2165,17 @@ function fbEscucharSubnodos(){
     _fbRenderPaginaActiva();
   }, function(e){ console.warn('[BFC-SYNC] pp_db err:', e.message); });
 
+  // bfc/listados — listados guardados (v.111). Un null = no hay listados (NO se ignora, para que los borrados no reaparezcan)
+  window.fbDB.ref('bfc/listados').on('value', function(snap){
+    var v = snap.val(); var arr = [];
+    if(v){ Object.keys(v).forEach(function(k){ if(v[k] && v[k].id) arr.push(v[k]); }); }
+    if(JSON.stringify(arr)===JSON.stringify(LISTADOS)) return;
+    LISTADOS = arr;
+    try{ localStorage.setItem('BFC_LISTADOS', JSON.stringify(LISTADOS)); }catch(e){}
+    console.log('[BFC-SYNC] listados actualizado:', LISTADOS.length);
+    if(window._infTab==='listados') _fbRenderPaginaActiva();
+  }, function(e){ console.warn('[BFC-SYNC] listados err:', e.message); });
+
   // bfc/ip_db — informe de partido (R2: listener para sincronización real-time entre dispositivos)
   window.fbDB.ref('bfc/ip_db').on('value', function(snap){
     var v = snap.val();
@@ -3318,7 +3329,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.110';
+var BFC_APP_VERSION = '20261213.111';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -5745,6 +5756,7 @@ function convocatoriaAbrir(){
 }
 
 function convocatoriaRenderModal(plantelAll){
+  window._listadoActivoId = null;
   var _LINEAS_CONV = [
     {label:'Porteros',   col:'#818cf8', codes:['POR']},
     {label:'Defensores', col:'#60a5fa', codes:['LD','LI','CD','CI']},
@@ -8036,7 +8048,7 @@ function convocatoriaGenerar(){
       +'<div style="display:flex;gap:6px;align-items:center;">'
       +'<button onclick="_cvDeshacer()" title="Deshacer último cambio" style="'+btnBase+'background:'+(canUndo?'rgba(251,191,36,.12)':'rgba(255,255,255,.04)')+';border:1px solid '+(canUndo?'rgba(251,191,36,.3)':'rgba(255,255,255,.07)')+';color:'+(canUndo?'#fcd34d':'#334155')+';'+(canUndo?'':'cursor:not-allowed;')+'">↩ Deshacer'+(canUndo?' ('+_cvHistorial.length+')':'')+' </button>'
       +'<button onclick="_cvReiniciar()" style="'+btnBase+'background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);color:#f87171;">⟳ Reiniciar</button>'
-      +'<button onclick="(function(){var o=document.getElementById(\'_convOverlay\');if(o)o.parentNode.removeChild(o);if(window._infDesdeInformes){window._infDesdeInformes=false;window._infTab=\'partido\';renderInformes();}})()" style="'+btnBase+'background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);color:#94a3b8;">✕ Cerrar</button>'
+      +'<button onclick="listadoCerrarOverlay()" style="'+btnBase+'background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);color:#94a3b8;">✕ Cerrar</button>'
       +'</div>'
       +'</div>'
       +'<div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 18px 10px;">'
@@ -8054,6 +8066,7 @@ function convocatoriaGenerar(){
       +'<span style="flex:1;"></span>'
       +'<button onclick="_cvPrevisualizar()" style="'+btnBase+'background:rgba(99,102,241,.13);border:1px solid rgba(99,102,241,.35);color:#a5b4fc;padding:6px 13px;">👁 Previsualizar</button>'
       +'<button onclick="_cvDescargarImagen()" style="'+btnBase+'background:rgba(16,185,129,.13);border:1px solid rgba(16,185,129,.32);color:#6ee7b7;padding:6px 13px;">📲 WhatsApp</button>'
+      +(window._infPartidoActivo ? '' : '<button onclick="listadoGuardar()" title="Guardar este listado en la base de datos para que todos lo vean" style="'+btnBase+'background:rgba(245,158,11,.16);border:1px solid rgba(245,158,11,.45);color:#fcd34d;padding:6px 13px;font-weight:800;">💾 Guardar listado</button>')
       +'<button onclick="mdGuardarDesdeConvocatoria()" style="'+btnBase+'background:rgba(5,150,105,.18);border:1px solid rgba(5,150,105,.4);color:#6ee7b7;padding:6px 13px;">💾 Guardar MD</button>'
       +'<button onclick="if(_cvVista===\'hotel\'){_habGuardarDOM();}else if(_cvVista===\'tabla\'){_cvGuardarManualDOM();}window.print();" style="'+btnBase+'background:linear-gradient(135deg,#6366f1,#8b5cf6);border:none;color:#fff;padding:6px 15px;font-weight:800;">🖨 PDF</button>'
       +'</div>';
@@ -35499,7 +35512,7 @@ function renderInformes(){
   // Tabs sólo cuando no estamos viendo un partido individual
   if(tab !== 'postpartido'){
     h += "<div style='display:flex;gap:4px;margin-bottom:20px;flex-wrap:wrap;'>";
-    [{k:'partidos',l:'⚽ Partidos'},{k:'dashboard',l:'📊 Dashboard'}].forEach(function(t){
+    [{k:'partidos',l:'⚽ Partidos'},{k:'listados',l:'📑 Listados'},{k:'dashboard',l:'📊 Dashboard'}].forEach(function(t){
       var act = tab===t.k;
       h += "<button onclick='window._infTab=\""+t.k+"\";renderInformes()' style='padding:8px 18px;border:none;border-radius:8px;font-size:12px;font-weight:"+(act?'800':'600')+";cursor:pointer;background:"+(act?'#6366f1':'var(--bg-elevated)')+";color:"+(act?'#fff':'var(--text-2)')+";'>"+t.l+"</button>";
     });
@@ -35508,6 +35521,7 @@ function renderInformes(){
 
   if(tab==='partidos')    h += infTabPartidos();
   if(tab==='postpartido') h += infTabPostPartido();
+  if(tab==='listados')    h += infTabListados();
   if(tab==='dashboard')   h += infTabDashboard();
 
   h += "</div>";
@@ -35515,8 +35529,181 @@ function renderInformes(){
 }
 window.renderInformes = renderInformes;
 
+
+// ════════════════════════════════════════════════════════════════════════════
+// v.111 — LISTADOS: convocatorias generales guardadas en Firebase (bfc/listados)
+// Un registro por listado (id propio). El estado interno va como texto JSON para
+// que Firebase no altere arreglos vacíos ni claves. No se guardan fotos ni logos.
+// ════════════════════════════════════════════════════════════════════════════
+var LISTADOS = (function(){ try{ var d=localStorage.getItem('BFC_LISTADOS'); var a=d?JSON.parse(d):[]; return Array.isArray(a)?a:[]; }catch(e){ return []; } })();
+var _LST_CAMPOS_DEF = {conteo:true, nombre:true, dorsal:true, pos:true, doc:false, fechaNac:false, edad:false, sangre:false, eps:false, correo:false, telefono:false, extra:false};
+
+function _lstFecha(ts){
+  try{ return new Date(ts).toLocaleString('es-CO',{timeZone:'America/Bogota',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; }
+}
+function _lstToast(m){ if(typeof toast==='function') toast(m); else alert(m); }
+function _lstSinConexion(){ return !window.fbDB || (typeof FB_ONLINE!=='undefined' && !FB_ONLINE); }
+
+function infTabListados(){
+  var lista = safeArr(LISTADOS).slice().sort(function(a,b){ return (b.modTs||0)-(a.modTs||0); });
+  if(!lista.length){
+    return "<div style='background:rgba(99,102,241,.08);border:1.5px solid rgba(99,102,241,.3);border-radius:14px;padding:20px 22px;'>"
+      +"<div style='font-size:13px;font-weight:800;color:#a5b4fc;margin-bottom:10px;'>Listados guardados</div>"
+      +"<div style='font-size:11px;color:var(--text-2);line-height:1.8;'>Aquí quedan los listados que no son de un partido: reuniones, concentraciones, citaciones…<br>"
+      +"Créalo con <b style='color:var(--text-1);'>+ Nueva Convocatoria</b> y pulsa <b style='color:var(--text-1);'>💾 Guardar listado</b>. Todos los profes lo ven desde cualquier dispositivo.</div></div>";
+  }
+  var h = "<div style='display:flex;flex-direction:column;gap:10px;'>";
+  lista.forEach(function(r){
+    var sub = (r.titulo && r.titulo!==r.nombre ? escHtml(r.titulo)+' · ' : '') + (r.total||0)+' personas';
+    h += "<div style='display:flex;align-items:center;gap:12px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:12px;padding:12px 14px;'>";
+    h += "<div style='font-size:22px;'>📑</div>";
+    h += "<div style='flex:1;min-width:0;'><div style='font-size:13px;font-weight:800;color:var(--text-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'>"+escHtml(r.nombre||'Listado')+"</div>";
+    h += "<div style='font-size:11px;color:var(--text-2);margin-top:2px;'>"+sub+"</div>";
+    h += "<div style='font-size:10px;color:#64748b;margin-top:2px;'>Guardado por "+escHtml(r.modPor||'—')+" · "+_lstFecha(r.modTs)+"</div></div>";
+    h += "<button data-id='"+escHtml(r.id)+"' onclick='listadoAbrir(this.dataset.id)' style='padding:8px 14px;background:#6366f1;border:none;border-radius:8px;color:#fff;font-size:11px;font-weight:800;cursor:pointer;'>✏️ Abrir</button>";
+    h += "<button data-id='"+escHtml(r.id)+"' onclick='listadoEliminar(this.dataset.id)' title='Eliminar listado' style='padding:8px 10px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);border-radius:8px;color:#f87171;font-size:12px;cursor:pointer;'>🗑</button>";
+    h += "</div>";
+  });
+  h += "</div>";
+  return h;
+}
+window.infTabListados = infTabListados;
+
+function listadoColectarEstado(){
+  if(typeof window._cvObtenerEstado!=='function') return null;
+  var cv = window._cvObtenerEstado(); if(!cv) return null;
+  ['mdFormacion','mdEquipoLocal','mdEquipoVisit','mdFecha','mdHora','mdLugar','mdEsLocal','mdCompetencia','mdTitulares','mdSuplentes'].forEach(function(k){ delete cv[k]; });
+  var sel = Object.keys(_convSeleccionados||{}).filter(function(k){ return _convSeleccionados[k]; });
+  return { v:1, sel:sel, titulo:_convTitulo||'', subtitulo:_convSubtitulo||'', extra:_convExtraLabel||'', campos:JSON.parse(JSON.stringify(_convCampos||{})), cv:cv };
+}
+
+function listadoPedirNombre(sugerido, cb){
+  var viejo = document.getElementById('_lstNomModal'); if(viejo) viejo.remove();
+  var d = document.createElement('div'); d.id='_lstNomModal';
+  d.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147483000;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;';
+  d.innerHTML = "<div style='background:#151522;border:1px solid rgba(99,102,241,.4);border-radius:14px;padding:20px 22px;width:360px;max-width:92vw;'>"
+    +"<div style='font-size:15px;font-weight:900;color:#fff;margin-bottom:4px;'>💾 Guardar listado</div>"
+    +"<div style='font-size:11px;color:#94a3b8;margin-bottom:12px;'>Ponle un nombre para encontrarlo después. Lo verán todos los profes.</div>"
+    +"<input id='_lstNomInp' maxlength='80' style='width:100%;box-sizing:border-box;padding:10px 12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.15);border-radius:8px;color:#fff;font-size:13px;outline:none;'>"
+    +"<div style='display:flex;gap:8px;justify-content:flex-end;margin-top:14px;'>"
+    +"<button id='_lstNomCancel' style='padding:8px 16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;color:#94a3b8;font-size:12px;font-weight:700;cursor:pointer;'>Cancelar</button>"
+    +"<button id='_lstNomOk' style='padding:8px 18px;background:#6366f1;border:none;border-radius:8px;color:#fff;font-size:12px;font-weight:800;cursor:pointer;'>Guardar</button></div></div>";
+  document.body.appendChild(d);
+  var inp = document.getElementById('_lstNomInp'); inp.value = sugerido||''; inp.focus(); inp.select();
+  function cerrar(){ var m=document.getElementById('_lstNomModal'); if(m) m.remove(); }
+  function ok(){ var n=(inp.value||'').trim(); if(!n){ inp.style.borderColor='#ef4444'; return; } cerrar(); cb(n); }
+  document.getElementById('_lstNomOk').addEventListener('click', ok);
+  document.getElementById('_lstNomCancel').addEventListener('click', cerrar);
+  inp.addEventListener('keydown', function(e){ if(e.key==='Enter') ok(); if(e.key==='Escape') cerrar(); });
+}
+
+function listadoGuardar(){
+  var st = listadoColectarEstado();
+  if(!st){ _lstToast('⚠️ No se pudo leer el listado'); return; }
+  var json = JSON.stringify(st);
+  if(json.length > 400000){ _lstToast('⚠️ El listado es demasiado grande para guardarlo'); return; }
+  var total = st.sel.length + safeArr(st.cv && st.cv.cvManualRows).length;
+  var prev = window._listadoActivoId ? safeArr(LISTADOS).find(function(r){ return r.id===window._listadoActivoId; }) : null;
+  if(prev){ listadoPersistir(prev.id, prev.nombre, json, total, prev); return; }
+  var sug = (_convTitulo||'Listado') + (_convSubtitulo ? ' · '+_convSubtitulo : '');
+  listadoPedirNombre(sug, function(nombre){
+    var id = 'lst_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    listadoPersistir(id, nombre, json, total, null);
+  });
+}
+window.listadoGuardar = listadoGuardar;
+
+function listadoPersistir(id, nombre, json, total, prev){
+  if(_lstSinConexion()){ _lstToast('⚠️ Sin conexión a la base de datos: no se pudo guardar'); return; }
+  // ¿Otra persona lo guardó mientras este estaba abierto?
+  if(prev && window._listadoActivoMod && (prev.modTs||0) > window._listadoActivoMod){
+    if(!confirm((prev.modPor||'Otra persona')+' guardó este listado ('+_lstFecha(prev.modTs)+') mientras lo tenías abierto.\n\n¿Sobrescribir con tus cambios?')) return;
+  }
+  var ahora = Date.now();
+  var rec = { id:id, nombre:nombre, titulo:_convTitulo||'', subtitulo:_convSubtitulo||'', total:total,
+              creadoPor: prev ? (prev.creadoPor||BFC_USER_NAME) : BFC_USER_NAME, creadoTs: prev ? (prev.creadoTs||ahora) : ahora,
+              modPor: BFC_USER_NAME, modTs: ahora, estado: json };
+  var respondio = false;
+  var t = setTimeout(function(){ if(!respondio) _lstToast('⏳ Guardando… si no confirma, revisa tu conexión'); }, 6000);
+  window.fbDB.ref('bfc/listados/'+id).set(rec).then(function(){
+    respondio = true; clearTimeout(t);
+    var i = safeArr(LISTADOS).findIndex(function(r){ return r.id===id; });
+    LISTADOS = safeArr(LISTADOS).slice(); if(i>=0) LISTADOS[i]=rec; else LISTADOS.push(rec);
+    try{ localStorage.setItem('BFC_LISTADOS', JSON.stringify(LISTADOS)); }catch(e){}
+    window._listadoActivoId = id; window._listadoActivoMod = ahora;
+    window._infDesdeInformes = true; window._infTabVolver = 'listados';
+    fbAuditLog('informes','Listado guardado: '+nombre+' ('+total+' personas)');
+    _lstToast('✅ Listado guardado: '+nombre);
+  }).catch(function(e){
+    respondio = true; clearTimeout(t);
+    _lstToast('⚠️ No se pudo guardar: '+(e&&e.message?e.message:'sin conexión'));
+  });
+}
+
+function listadoAbrir(id){
+  var rec = safeArr(LISTADOS).find(function(r){ return r.id===id; });
+  if(!rec){ _lstToast('⚠️ No se encontró el listado'); return; }
+  var st; try{ st = JSON.parse(rec.estado); }catch(e){ _lstToast('⚠️ El listado está dañado y no se puede abrir'); return; }
+  var plantel = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
+  var existe = {}; plantel.forEach(function(j){ existe[j.id]=true; });
+  _convSeleccionados = {}; var perdidos = 0;
+  safeArr(st.sel).forEach(function(jid){ if(existe[jid]) _convSeleccionados[jid]=true; else perdidos++; });
+  _convTitulo = st.titulo || 'Convocatoria'; _convSubtitulo = st.subtitulo || ''; _convExtraLabel = st.extra || '';
+  Object.keys(_convCampos).forEach(function(k){ delete _convCampos[k]; });
+  Object.assign(_convCampos, _LST_CAMPOS_DEF, st.campos||{});
+  window._infDesdeInformes = true; window._infTabVolver = 'listados'; window._infPartidoActivo = null;
+  window._listadoActivoId = id; window._listadoActivoMod = rec.modTs||0;
+  window._cvEstado = st.cv || null;
+  convocatoriaGenerar();
+  window._cvEstado = null;
+  if(perdidos) _lstToast('ℹ️ '+perdidos+' jugador(es) de este listado ya no están en la plantilla');
+}
+window.listadoAbrir = listadoAbrir;
+
+function listadoCerrarOverlay(){
+  var o = document.getElementById('_convOverlay'); if(o) o.parentNode.removeChild(o);
+  var vol = window._infTabVolver;
+  window._listadoActivoId = null; window._infTabVolver = null;
+  if(window._infDesdeInformes){
+    window._infDesdeInformes = false; window._infTab = vol || 'partidos'; renderInformes();
+  } else {
+    var pg = document.getElementById('page-informes');
+    if(pg && pg.classList.contains('on')) renderInformes();
+  }
+}
+window.listadoCerrarOverlay = listadoCerrarOverlay;
+
+function listadoEliminar(id){
+  var rec = safeArr(LISTADOS).find(function(r){ return r.id===id; }); if(!rec) return;
+  window._lstDelId = id;
+  showModal("<div style='padding:20px 24px;max-width:360px;text-align:center;'><div style='font-size:34px;margin-bottom:10px;'>🗑️</div>"
+    +"<div style='color:#f1f5f9;font-weight:800;font-size:14px;margin-bottom:6px;'>¿Eliminar este listado?</div>"
+    +"<div style='color:#e2e8f0;font-size:12px;font-weight:700;'>"+escHtml(rec.nombre||'')+"</div>"
+    +"<div style='color:#94a3b8;font-size:11px;margin-bottom:14px;'>Desaparece para todos los profes. Se guarda una copia de respaldo.</div>"
+    +"<div style='display:flex;gap:8px;justify-content:center;'><button class='btn' onclick='closeModal()'>Cancelar</button>"
+    +"<button class='btn' style='background:#ef4444;border-color:#ef4444;color:#fff;font-weight:700;' onclick='listadoEliminarOk()'>Eliminar</button></div></div>");
+}
+window.listadoEliminar = listadoEliminar;
+
+function listadoEliminarOk(){
+  var id = window._lstDelId; if(!id) return;
+  var rec = safeArr(LISTADOS).find(function(r){ return r.id===id; }); if(!rec) return;
+  if(_lstSinConexion()){ _lstToast('⚠️ Sin conexión a la base de datos: no se pudo eliminar'); return; }
+  window.fbDB.ref('bfc_backup/listados_eliminados/'+id).set({ ts:Date.now(), por:BFC_USER_NAME, listado:rec })
+    .then(function(){ return window.fbDB.ref('bfc/listados/'+id).remove(); })
+    .then(function(){
+      LISTADOS = safeArr(LISTADOS).filter(function(r){ return r.id!==id; });
+      try{ localStorage.setItem('BFC_LISTADOS', JSON.stringify(LISTADOS)); }catch(e){}
+      fbAuditLog('informes','Listado eliminado: '+(rec.nombre||id));
+      window._lstDelId = null; closeModal(); _lstToast('🗑 Listado eliminado'); renderInformes();
+    })
+    .catch(function(e){ _lstToast('⚠️ No se pudo eliminar: '+(e&&e.message?e.message:'sin conexión')); });
+}
+window.listadoEliminarOk = listadoEliminarOk;
+
 // ─── Nueva Convocatoria Libre (sin partido de Microciclo) ───────────────────
 function infNuevaConvocatoriaLibre(){
+  window._listadoActivoId = null; window._infTabVolver = null;
   // Resetear selección y campos para convocatoria nueva
   var plantelAll = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   _convSeleccionados = {};
@@ -35688,6 +35875,7 @@ function infAbrirOverlay(btn){
 
   // Guardar contexto para volver a Informes al cerrar
   window._infDesdeInformes  = true;
+  window._listadoActivoId = null; window._infTabVolver = null;
   window._infPartidoActivo  = { key:key, fecha:fecha, rival:rival, lugar:lugar };
 
   // Pre-seleccionar todos los jugadores (o restaurar selección guardada)
