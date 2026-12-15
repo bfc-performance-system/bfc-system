@@ -3318,7 +3318,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.108';
+var BFC_APP_VERSION = '20261213.109';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -4778,8 +4778,12 @@ function renderPlantilla(){
     var linea = plantillaLinea(j.pos||j.posicion||'');
     var lineaLabel = _LINEA_LABELS[linea]||abrevPos(j.pos||j.posicion||'—');
     var bHoy = safeArr(BIEN).filter(function(b){ return (b.pid===j.id||b.jugadorId===j.id)&&b.fecha===hoy; });
-    var sc = bHoy.length ? bienScore6(bHoy[bHoy.length-1]) : null;
-    var rpe = bHoy.length ? (bHoy[bHoy.length-1].rpe_post||0) : 0;
+    // v.109: último dato disponible (hasta 7 días) con su fecha; el de hoy se ve normal, el anterior en gris con etiqueta
+    var _udPl = bienUltimoDatoJugador(j.id, hoy, 7);
+    var sc = _udPl.well ? _udPl.well.score : null;
+    var scEtq = _udPl.well ? plEtiquetaFechaDato(_udPl.well.fecha, hoy) : '';
+    var rpe = _udPl.rpe ? _udPl.rpe.valor : 0;
+    var rpeEtq = _udPl.rpe ? plEtiquetaFechaDato(_udPl.rpe.fecha, hoy) : '';
     var acwrObj = calcACWR(j.id);
     var acwr = acwrObj ? acwrObj.acwr : null;
     var acwrCol = !acwr?'#64748b':acwr>1.5?'#ef4444':acwr>1.3?'#f97316':acwr>=0.8?'#22c55e':'#3b82f6';
@@ -4802,12 +4806,12 @@ function renderPlantilla(){
     h += "<span style='font-size:12px;font-weight:700;color:#e2e8f0;'>"+escHtml(nombre)+"</span></div></td>";
     // Wellness
     h += "<td style='padding:9px 12px;text-align:center;'>";
-    if(sc!==null){ var c=sc>=7?'#22c55e':sc>=5?'#f59e0b':'#ef4444'; h+="<b style='color:"+c+";'>"+sc+"</b><span style='font-size:9px;color:#475569;'>/10</span>"; }
+    if(sc!==null){ var c=scEtq?'#64748b':(sc>=7?'#22c55e':sc>=5?'#f59e0b':'#ef4444'); h+="<b style='color:"+c+";'>"+sc+"</b><span style='font-size:9px;color:#475569;'>/10</span>"+(scEtq?"<div style='font-size:8px;color:#64748b;line-height:1;margin-top:2px;'>"+scEtq+"</div>":""); }
     else h+="<span style='color:#334155;'>—</span>";
     h += "</td>";
     // RPE
     h += "<td style='padding:9px 12px;text-align:center;'>";
-    if(rpe){ var rc=rpe>=8?'#ef4444':rpe>=6?'#f97316':rpe>=4?'#f59e0b':'#22c55e'; h+="<b style='color:"+rc+";'>"+rpe+"</b><span style='font-size:9px;color:#475569;'>/10</span>"; }
+    if(rpe){ var rc=rpeEtq?'#64748b':(rpe>=8?'#ef4444':rpe>=6?'#f97316':rpe>=4?'#f59e0b':'#22c55e'); h+="<b style='color:"+rc+";'>"+rpe+"</b><span style='font-size:9px;color:#475569;'>/10</span>"+(rpeEtq?"<div style='font-size:8px;color:#64748b;line-height:1;margin-top:2px;'>"+rpeEtq+"</div>":""); }
     else h+="<span style='color:#334155;'>—</span>";
     h += "</td>";
     // ACWR
@@ -29120,6 +29124,37 @@ function bienResumenJugadorFecha(lista){
   return { well: well, score: well ? bienScore6(well) : null, rpe: rpe, ultimo: orden.length ? orden[orden.length-1] : null };
 }
 window.bienResumenJugadorFecha = bienResumenJugadorFecha;
+
+// v.109: último wellness y último RPE disponibles de un jugador (cada uno con su fecha), hasta maxDias hacia atrás desde 'hoy'.
+// Sirve para que la tabla de Plantilla no quede vacía cuando todavía no hay datos de hoy (fines de semana, antes del entrenamiento).
+function bienUltimoDatoJugador(pid, hoy, maxDias){
+  var base = new Date(hoy+'T12:00:00').getTime();
+  var porFecha = {};
+  safeArr(BIEN).forEach(function(b){
+    if(!b || !(b.pid===pid||b.jugadorId===pid) || !b.fecha || b.fecha>hoy) return;
+    var dd = Math.round((base-new Date(b.fecha+'T12:00:00').getTime())/864e5);
+    if(!(dd>=0 && dd<=maxDias)) return;
+    (porFecha[b.fecha]=porFecha[b.fecha]||[]).push(b);
+  });
+  var fechas = Object.keys(porFecha).sort().reverse();
+  var out = { well:null, rpe:null };
+  for(var i=0;i<fechas.length && (!out.well || !out.rpe);i++){
+    var res = bienResumenJugadorFecha(porFecha[fechas[i]]);
+    if(!out.well && res.score!==null) out.well = { score:res.score, fecha:fechas[i] };
+    if(!out.rpe && res.rpe>0)         out.rpe  = { valor:res.rpe,  fecha:fechas[i] };
+  }
+  return out;
+}
+window.bienUltimoDatoJugador = bienUltimoDatoJugador;
+// Etiqueta corta de antigüedad: '' si es de hoy; 'ayer'; día de la semana (2-6 días); 'hace 7 d'
+function plEtiquetaFechaDato(fecha, hoy){
+  if(!fecha || fecha===hoy) return '';
+  var dd = Math.round((new Date(hoy+'T12:00:00')-new Date(fecha+'T12:00:00'))/864e5);
+  if(dd<=1) return 'ayer';
+  if(dd<=6) return ['dom','lun','mar','mié','jue','vie','sáb'][new Date(fecha+'T12:00:00').getDay()];
+  return 'hace '+dd+' d';
+}
+window.plEtiquetaFechaDato = plEtiquetaFechaDato;
 
 // v.107: borra en Firebase registros de ci_db que el sistema acaba de reemplazar (antes solo se quitaban de memoria y volvían con el listener)
 function ciBorrarEnFirebase(ids){
