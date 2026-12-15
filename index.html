@@ -2012,32 +2012,18 @@ function fbEscucharSubnodos(){
   // registros recién guardados en el iPad.
   window.fbDB.ref('bfc/bien').on('value', function(snap){
     var v = snap.val();
-    if(!v) return;
+    if(!v){ if(_bienFbCache===null) _bienFbCache = {}; return; }
     var arrFb = Array.isArray(v) ? v : safeArr(v);
+    bfcBienRegistrarSnapshot(arrFb); // v.106: lo que Firebase tiene hoy (y alerta si un RPE desaparece)
     if(JSON.stringify(arrFb)===JSON.stringify(BIEN)) return;
-    // Merge: construir un mapa de IDs que ya existen en Firebase
-    var fbIds = {};
-    arrFb.forEach(function(r){ if(r && r.id) fbIds[r.id] = true; });
-    // Registros locales que Firebase aún no conoce (no sobreescribir)
-    var soloLocales = safeArr(BIEN).filter(function(r){ return r && r.id && !fbIds[r.id]; });
-    if(soloLocales.length > 0){
-      // Hay datos locales nuevos — merge en vez de reemplazar
-      BIEN = arrFb.concat(soloLocales);
-      console.log('[BFC-SYNC] bien MERGE: '+arrFb.length+' de Firebase + '+soloLocales.length+' locales nuevos preservados');
-      // Reenviar a Firebase para que quede sincronizado
+    // v.106: fusión campo a campo (antes solo se conservaban registros completos que Firebase no conocía)
+    var _fus = bfcBienFusionar(arrFb, BIEN);
+    BIEN = _fus.lista;
+    if(_fus.hayLocales){
+      console.log('[BFC-SYNC] bien MERGE: '+arrFb.length+' de Firebase + datos locales aún no subidos preservados');
       clearTimeout(window._bienMergeRetryT);
-      window._bienMergeRetryT = setTimeout(function(){
-        try{
-          if(fbDB && BIEN && BIEN.length>0){
-            var _bReUp = {};
-            safeArr(BIEN).forEach(function(b){ if(b && b.id) _bReUp[b.id] = b; });
-            if(Object.keys(_bReUp).length > 0) fbDB.ref('bfc/bien').update(_bReUp).catch(function(e){ console.warn('[BFC-SYNC] bien merge re-upload err:', e.message); });
-          }
-        }catch(e2){}
-      }, 1500);
+      window._bienMergeRetryT = setTimeout(function(){ try{ bfcBienSubir(BIEN).catch(function(e){ console.warn('[BFC-SYNC] bien merge re-upload err:', e.message); }); }catch(e2){} }, 1500);
     } else {
-      // Firebase tiene todo lo local — reemplazo seguro
-      BIEN = arrFb;
       console.log('[BFC-SYNC] bien actualizado:', BIEN.length);
     }
     try{ localStorage.setItem('bfc_bien', JSON.stringify(BIEN)); }catch(e){}
@@ -2663,6 +2649,93 @@ function fbGuardarPlantillaDisp() {
   }, 600);
 }
 
+// ════════════════════════════════════════════════════════════════════
+// v.106 — PROTECCIÓN DE WELLNESS / RPE CONTRA SOBRESCRITURAS ENTRE DISPOSITIVOS
+// Problema que corrige: cada guardado subía TODOS los registros de bienestar completos; un dispositivo con una
+// copia vieja (sin el RPE que otro agregó después) los pisaba y el RPE desaparecía. Además, al llegar un snapshot
+// de Firebase, el RPE aún no subido del kiosko podía perderse en memoria.
+// Regla nueva: (1) solo se suben los CAMPOS que difieren de lo que Firebase tiene y que este dispositivo sí tiene;
+// jamás se sube un campo vacío ni un rpe_post vacío. (2) al recibir datos de Firebase se fusionan campo a campo:
+// gana Firebase en lo que ya tiene, y lo que solo existe aquí se conserva y se sube. (3) alerta si un RPE desaparece.
+// ════════════════════════════════════════════════════════════════════
+var _bienFbCache = null;          // id → registro tal como Firebase lo tiene (null = aún no se ha leído)
+var _bienCachePromesa = null;
+var _bienPerdidasAvisadas = {};
+function bfcBienMapa(arr){ var m={}; safeArr(arr).forEach(function(r){ if(r && r.id) m[r.id]=r; }); return m; }
+function bfcBienRegistrarSnapshot(arrFb){
+  var nuevo = bfcBienMapa(arrFb);
+  if(_bienFbCache){
+    Object.keys(_bienFbCache).forEach(function(id){
+      var a=_bienFbCache[id], b=nuevo[id];
+      if(a && b && a.rpe_post>0 && !(b.rpe_post>0) && !_bienPerdidasAvisadas[id]){
+        _bienPerdidasAvisadas[id]=1;
+        try{ console.warn('[BFC-DATOS] RPE desaparecido en bien/'+id); fbAuditLog('alerta-datos','RPE perdido en bienestar '+id+' (jugador '+(a.pid||a.jugadorId||'?')+', '+(a.fecha||'?')+') — visto por este dispositivo; se intenta restaurar'); }catch(e){}
+      }
+    });
+  }
+  _bienFbCache = nuevo;
+}
+function bfcBienAsegurarCache(){
+  if(_bienFbCache) return Promise.resolve(_bienFbCache);
+  if(_bienCachePromesa) return _bienCachePromesa;
+  _bienCachePromesa = fbDB.ref('bfc/bien').once('value').then(function(snap){
+    var v = snap.val();
+    if(!_bienFbCache){ if(v) bfcBienRegistrarSnapshot(Array.isArray(v)?v:safeArr(v)); else _bienFbCache = {}; }
+    _bienCachePromesa = null; return _bienFbCache;
+  }, function(e){ _bienCachePromesa = null; throw e; });
+  return _bienCachePromesa;
+}
+// Rutas 'id/campo' → valor solo para lo que este dispositivo tiene y Firebase no (o tiene distinto)
+function bfcBienDiff(arr, cache){
+  var upd = {}, n = 0;
+  safeArr(arr).forEach(function(r){
+    if(!r || !r.id) return;
+    var remoto = cache[r.id];
+    Object.keys(r).forEach(function(k){
+      var v = r[k];
+      if(v===undefined || v===null) return;
+      if(k==='rpe_post' && !(v>0)) return;
+      if(remoto && JSON.stringify(remoto[k])===JSON.stringify(v)) return;
+      upd[r.id+'/'+k] = v; n++;
+    });
+  });
+  return n ? upd : null;
+}
+function bfcBienSubir(arr){
+  if(!window.fbDB) return Promise.resolve(false);
+  return bfcBienAsegurarCache().then(function(cache){
+    var upd = bfcBienDiff(arr, cache);
+    if(!upd) return true;
+    return fbDB.ref('bfc/bien').update(upd).then(function(){
+      Object.keys(upd).forEach(function(pth){ var i=pth.indexOf('/'); var id=pth.slice(0,i), k=pth.slice(i+1); if(!_bienFbCache[id]) _bienFbCache[id]={id:id}; _bienFbCache[id][k]=upd[pth]; });
+      return true;
+    });
+  });
+}
+// Fusión campo a campo: Firebase manda en lo que ya tiene; lo que solo existe localmente (p. ej. un RPE aún no subido) se conserva
+function bfcBienFusionar(arrFb, local){
+  var fb = safeArr(arrFb), loc = safeArr(local);
+  var locPorId = bfcBienMapa(loc), fbIds = {}, hayLocales = false;
+  var lista = fb.map(function(r){
+    if(!r || !r.id) return r;
+    fbIds[r.id] = 1;
+    var l = locPorId[r.id]; if(!l) return r;
+    var copia = null;
+    Object.keys(l).forEach(function(k){
+      var lv = l[k]; if(lv===undefined || lv===null) return;
+      var rv = r[k];
+      if(rv===undefined || rv===null || (k==='rpe_post' && !(rv>0) && lv>0)){
+        if(!copia) copia = Object.assign({}, r);
+        copia[k] = lv; hayLocales = true;
+      }
+    });
+    return copia || r;
+  });
+  loc.forEach(function(l){ if(l && l.id && !fbIds[l.id]){ lista.push(l); hayLocales = true; } });
+  return { lista: lista, hayLocales: hayLocales };
+}
+window.bfcBienSubir = bfcBienSubir; window.bfcBienFusionar = bfcBienFusionar; window.bfcBienDiff = bfcBienDiff;
+
 // Guardar en Firebase (debounced 800ms para no saturar escrituras)
 // NOTA: disp_db y plantilla_disp NO van aquí — tienen sus propias funciones
 // de escritura aislada (fbGuardarDisp / fbGuardarPlantillaDisp) para evitar
@@ -2727,7 +2800,7 @@ function fbGuardar() {
       //    se escriben con .update() por ID individual abajo — ninguno va aquí
     };
     // ✅ bien: escritura por ID — nunca borra registros de wellness de otros dispositivos
-    if(safeArr(BIEN).length>0){ var _bienUpd={}; safeArr(BIEN).forEach(function(r){ if(r&&r.id) _bienUpd[r.id]=r; }); if(Object.keys(_bienUpd).length>0) fbDB.ref('bfc/bien').update(_bienUpd).catch(function(e){ console.warn('[BFC-SYNC] bien err:',e.message); }); }
+    if(safeArr(BIEN).length>0){ bfcBienSubir(BIEN).catch(function(e){ console.warn('[BFC-SYNC] bien err:',e.message); }); } // v.106: solo campos que difieren
     // ✅ pl: escritura por ID — plantel, nunca destructivo
     if(safeArr(PL).length>0){ var _plUpd={}; safeArr(PL).forEach(function(r){ if(r&&r.id&&!_fbElim[r.id]) _plUpd[r.id]=r; }); if(Object.keys(_plUpd).length>0) fbDB.ref('bfc/pl').update(_plUpd).catch(function(e){ console.warn('[BFC-SYNC] pl err:',e.message); }); }
     // ✅ sdb: escritura por ID — staff, nunca destructivo (filtra eliminados)
@@ -2925,7 +2998,7 @@ function fbForzarSync() {
     // ✅ bien_extra: escritura por ID — no destructivo
     if(safeArr(BIEN_EXTRA||[]).length>0){ var _forzBeUp={}; safeArr(BIEN_EXTRA||[]).forEach(function(r){ if(r&&r.id) _forzBeUp[r.id]=r; }); if(Object.keys(_forzBeUp).length>0) fbDB.ref('bfc/bien_extra').update(_forzBeUp).catch(function(e){ console.warn('[BFC-SYNC] forzar bien_extra err:',e.message); }); }
     // ✅ bien: escritura por ID — no destructiva
-    if(safeArr(BIEN).length > 0){ var _forzBienUp={}; safeArr(BIEN).forEach(function(b){ if(b&&b.id) _forzBienUp[b.id]=b; }); if(Object.keys(_forzBienUp).length>0) fbDB.ref('bfc/bien').update(_forzBienUp).catch(function(e){ console.warn('[BFC-SYNC] forzar bien err:',e.message); }); }
+    if(safeArr(BIEN).length > 0){ bfcBienSubir(BIEN).catch(function(e){ console.warn('[BFC-SYNC] forzar bien err:',e.message); }); } // v.106
     // ✅ bien_sesiones: escritura por ID — no destructiva
     if(safeArr(BIEN_SESIONES).length > 0){
       var _forzBsUp = {};
@@ -2969,7 +3042,7 @@ function fbForzarSync() {
         else { PL = {}; Object.keys(d.pl).forEach(function(k){ if(!_elimR[k]) PL[k] = d.pl[k]; }); }
       }
       if (d.carga) CARGA = d.carga;
-      if (d.bien)  BIEN  = safeArr(d.bien);
+      if (d.bien){ var _fb0 = safeArr(d.bien); bfcBienRegistrarSnapshot(_fb0); BIEN = bfcBienFusionar(_fb0, BIEN).lista; } // v.106
       if (d.neuro) NEURO = d.neuro;
       if (d.evs)   EVS   = d.evs;
       if (d.jdb) {
@@ -3245,7 +3318,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.105';
+var BFC_APP_VERSION = '20261213.106';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -8106,7 +8179,11 @@ function jornadaIniciarListener(){
     // Actualizar BIEN en memoria con los datos remotos
     var arr = Array.isArray(data) ? data : Object.values(data);
     if(arr && arr.length > 0){
-      BIEN = safeArr(arr);
+      // v.106: fusión campo a campo (antes BIEN = snapshot completo, que podía borrar un RPE local aún no subido)
+      bfcBienRegistrarSnapshot(safeArr(arr));
+      var _fusJ = bfcBienFusionar(safeArr(arr), BIEN);
+      BIEN = _fusJ.lista;
+      if(_fusJ.hayLocales){ clearTimeout(window._bienMergeRetryT); window._bienMergeRetryT = setTimeout(function(){ try{ bfcBienSubir(BIEN).catch(function(){}); }catch(e2){} }, 1500); }
       // Refrescar panel monitor si jornada está activa
       var panelEl = document.getElementById('jornada-monitor-panel');
       if(panelEl){
@@ -9059,9 +9136,7 @@ function jornadaCerrarConfirmado(){
     }
     // Guardar bien (wellness + RPE) — .update() por ID para no borrar otras sesiones
     if(safeArr(BIEN).length > 0){
-      var _bCierre = {};
-      safeArr(BIEN).forEach(function(b){ if(b && b.id) _bCierre[b.id] = b; });
-      if(Object.keys(_bCierre).length > 0) window.fbDB.ref('bfc/bien').update(_bCierre).catch(function(){});
+      bfcBienSubir(BIEN).catch(function(){}); // v.106: solo campos que difieren (antes subía todos los registros completos)
     }
   }
   // Persistir en localStorage también
@@ -17718,7 +17793,7 @@ function kioskoGuardarRpe(){
       ? 'Sin GPS: RPE Kiosko × (' + _tiempoSesionSinGPS + ' min sesión' + (_tiempoSalaGrupo>0 ? ' + ' + _tiempoSalaGrupo + ' min sala' : '') + ')'
       : ('RPE Kiosko × (' + _tiempoBase + ' min GPS' + (_tiempoSalaGrupo>0 ? ' + ' + _tiempoSalaGrupo + ' min sala' : '') + ')');
     CI_DB.push({
-      id: 'ci_kiosko_'+Date.now()+'_'+_kioskoJugId,
+      id: 'ci_kiosko_'+_fechaCI+'_'+(_sesIdRpe||'sin')+'_'+_kioskoJugId, // v.106: id fijo por jugador/sesión (antes Date.now() → duplicados)
       pid: _kioskoJugId,
       jugadorId: _kioskoJugId,
       fecha: _fechaCI,
@@ -29141,7 +29216,7 @@ function ciRecalcularUA(fecha, silencioso){
       return !((r.pid===j.id||r.jugadorId===j.id) && r.fecha===fecha);
     });
     CI_DB.push({
-      id: 'ci_recalc_'+Date.now()+'_'+j.id,
+      id: 'ci_recalc_'+fecha+'_'+j.id, // v.106: id fijo por jugador/fecha (antes Date.now() → un registro nuevo por cada recálculo)
       pid: j.id, jugadorId: j.id, fecha: fecha,
       tipo: 'MD', tipoEvt: 'Sesión',
       rpe: rpe, tiempo: tiempoGPS, tiempoExtra: sala, ua: ua,
