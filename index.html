@@ -3329,7 +3329,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.113';
+var BFC_APP_VERSION = '20261213.116';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -6595,10 +6595,10 @@ function convocatoriaGenerar(){
         else if(c.k==='nombre') cgM+='<col style="width:'+_nomW+';">';
         else cgM+='<col style="width:auto;">';
       });
-      cgM += '<col class="cv-no-print" style="width:28px;"></colgroup>';
+      cgM += '<col class="cv-no-print" style="width:58px;"></colgroup>';
       out += cgM+'<thead><tr>';
       out += buildThCols();
-      out += '<th class="cv-no-print" style="width:28px;padding:0;"></th></tr></thead><tbody>';
+      out += '<th class="cv-no-print" style="width:58px;padding:0;"></th></tr></thead><tbody>';
       rows.forEach(function(mr){
         out += '<tr data-manual-row="'+mr.id+'" style="background:'+color+'09;border-left:2px solid '+color+'44;">';
         cols.forEach(function(c){
@@ -6667,8 +6667,8 @@ function convocatoriaGenerar(){
           else if(c.k==='pos') cg2+='<col style="width:auto;">';
           else cg2+='<col style="width:auto;">';
         });
-        cg2+='<col class="cv-no-print" style="width:28px;"></colgroup>';
-        tablaHtml += '<table style="table-layout:fixed;">'+cg2+'<thead><tr>'+buildThCols()+'<th class="cv-no-print" style="width:28px;padding:0;"></th></tr></thead><tbody>'+buildRows(jugsL,linea)+'</tbody></table></div>';
+        cg2+='<col class="cv-no-print" style="width:58px;"></colgroup>';
+        tablaHtml += '<table style="table-layout:fixed;">'+cg2+'<thead><tr>'+buildThCols()+'<th class="cv-no-print" style="width:58px;padding:0;"></th></tr></thead><tbody>'+buildRows(jugsL,linea)+'</tbody></table></div>';
       });
       // jugadores con posición no reconocida (OTRO)
       var _codigosGen = ['POR','LD','LI','CD','CI','MCD','VD','VI','MCO','ED','EI','DC'];
@@ -6681,8 +6681,8 @@ function convocatoriaGenerar(){
           else if(c.k==='nombre') cgOtro+='<col style="width:'+_nomW+';">';
           else cgOtro+='<col style="width:auto;">';
         });
-        cgOtro+='<col class="cv-no-print" style="width:28px;"></colgroup>';
-        tablaHtml += '<table style="table-layout:fixed;">'+cgOtro+'<thead><tr>'+buildThCols()+'<th class="cv-no-print" style="width:28px;padding:0;"></th></tr></thead><tbody>'+buildRows(jugsOtroGen,{col:'#94a3b8',bg:'rgba(148,163,184,.1)'})+'</tbody></table></div>';
+        cgOtro+='<col class="cv-no-print" style="width:58px;"></colgroup>';
+        tablaHtml += '<table style="table-layout:fixed;">'+cgOtro+'<thead><tr>'+buildThCols()+'<th class="cv-no-print" style="width:58px;padding:0;"></th></tr></thead><tbody>'+buildRows(jugsOtroGen,{col:'#94a3b8',bg:'rgba(148,163,184,.1)'})+'</tbody></table></div>';
       }
       // jugadores manuales adicionales
       tablaHtml += buildManualSection(manualJugs, '#6366f1', 'Jugadores adicionales');
@@ -6697,8 +6697,8 @@ function convocatoriaGenerar(){
         else if(c.k==='pos') colgroup+='<col style="width:auto;">';
         else colgroup+='<col style="width:auto;">';
       });
-      colgroup+='<col class="cv-no-print" style="width:28px;"></colgroup>';
-      var theadCols = colgroup+'<thead><tr>'+buildThCols()+'<th class="cv-no-print" style="width:28px;padding:0;"></th></tr></thead>';
+      colgroup+='<col class="cv-no-print" style="width:58px;"></colgroup>';
+      var theadCols = colgroup+'<thead><tr>'+buildThCols()+'<th class="cv-no-print" style="width:58px;padding:0;"></th></tr></thead>';
       tablaHtml += '<div class="cv-linea"><table>'+theadCols+'<tbody>'
         +buildRows(jugsOrdenados,{col:'#6366f1',bg:'rgba(99,102,241,.1)'})
         +'</tbody></table></div>';
@@ -8080,7 +8080,7 @@ function convocatoriaGenerar(){
         : '<button onclick="listadoGuardar()" title="Guardar este listado en la base de datos para que todos lo vean" style="'+btnBase+'background:rgba(245,158,11,.16);border:1px solid rgba(245,158,11,.45);color:#fcd34d;padding:6px 13px;font-weight:800;">💾 Guardar</button>')
       +'<button onclick="_cvPrevisualizar()" style="'+btnBase+'background:rgba(99,102,241,.13);border:1px solid rgba(99,102,241,.35);color:#a5b4fc;padding:6px 13px;">👁 Previsualizar</button>'
       +'<button onclick="_cvDescargarImagen()" style="'+btnBase+'background:rgba(16,185,129,.13);border:1px solid rgba(16,185,129,.32);color:#6ee7b7;padding:6px 13px;">🖼 PNG</button>'
-      +'<button onclick="if(_cvVista===\'hotel\'){_habGuardarDOM();}else if(_cvVista===\'tabla\'){_cvGuardarManualDOM();}window.print();" style="'+btnBase+'background:linear-gradient(135deg,#6366f1,#8b5cf6);border:none;color:#fff;padding:6px 15px;font-weight:800;">🖨 PDF</button>'
+      +'<button onclick="_cvDescargarImagen(\'pdf\')" title="Descargar como PDF" style="'+btnBase+'background:linear-gradient(135deg,#6366f1,#8b5cf6);border:none;color:#fff;padding:6px 15px;font-weight:800;">📄 PDF</button>'
       +'</div>';
   }
 
@@ -8145,13 +8145,14 @@ function convocatoriaGenerar(){
   window._cvSetOrden = _cvSetOrden;
 
   // ── Descarga como imagen PNG ──
-  function _cvDescargarImagen(){
+  function _cvDescargarImagen(modo){
+    var esPdf = (modo==='pdf');
     if(_cvVista==='hotel') _habGuardarDOM();
     if(_cvVista==='tabla') _cvGuardarManualDOM();
     var target=document.getElementById('_cvInner');
     if(!target){ alert('No hay contenido para capturar.'); return; }
     function doCapture(){
-      var btn=document.querySelector('button[onclick="_cvDescargarImagen()"]');
+      var btn=document.querySelector(esPdf ? 'button[onclick="_cvDescargarImagen(\'pdf\')"]' : 'button[onclick="_cvDescargarImagen()"]');
       if(btn){ btn.textContent='⏳...'; btn.disabled=true; }
       // 1. Ocultar elementos no imprimibles
       var noprint = target.querySelectorAll('.cv-no-print');
@@ -8191,27 +8192,117 @@ function convocatoriaGenerar(){
       // Footer con marca
       var ftrDiv = document.createElement('div');
       ftrDiv.style.cssText = 'background:#050c1a;border-top:1px solid rgba(255,255,255,.06);padding:8px 22px;text-align:right;';
-      ftrDiv.innerHTML = '<span style="font-size:9px;color:#334155;font-weight:700;letter-spacing:1px;text-transform:uppercase;">BFC Performance System</span>';
+      ftrDiv.innerHTML = '<span style="font-size:12px;color:#7a8aa3;font-weight:700;letter-spacing:1px;text-transform:uppercase;">BFC Performance System</span>';
       // Clonar contenido
       var clone = target.cloneNode(true);
       // Ancho según la cantidad de columnas visibles: con pocas columnas la imagen sale más angosta y legible
       var _nth = 0; try{ var _t1 = clone.querySelector('table thead tr'); if(_t1) _nth = [].filter.call(_t1.children, function(th){ return !th.classList.contains('cv-no-print'); }).length; }catch(e){}
       var _capW = target.scrollWidth;
-      if(_nth>0) _capW = Math.max(760, Math.min(target.scrollWidth, 200 + 240*_nth));
+      // Imagen/PDF pensados para leerse en el celular (WhatsApp): menos ancho y letra más grande
+      var _m = _nth<=4 ? 1.4 : (_nth===5 ? 1.35 : (_nth===6 ? 1.25 : 1.15));
+      var _anchos = {1:640, 2:640, 3:740, 4:860, 5:1030, 6:1140, 7:1260};
+      if(_nth>0) _capW = _anchos[_nth] || 1400;
       clone.style.cssText = 'width:'+_capW+'px;padding:0;';
+      if(_nth>0 && _nth<=4){ [].forEach.call(clone.querySelectorAll('col'), function(c){ if(/%/.test(c.style.width||'')) c.style.width = (_nth<=3 ? '60%' : '50%'); }); }
+      function _px(n){ return Math.round(n*_m*10)/10+'px'; }
+      var capCss = document.createElement('style');
+      capCss.textContent =
+        '.cvx td{font-size:'+_px(13)+'!important;padding:7px 8px!important;}'
+       +'.cvx td *{font-size:'+_px(13)+'!important;}'
+       +'.cvx .cv-pos{font-size:'+_px(10)+'!important;padding:3px 9px!important;}'
+       +'.cvx .cv-dorsal{font-size:'+_px(11)+'!important;}'
+       +'.cvx th{font-size:'+_px(10)+'!important;color:#8b9bb4!important;padding:6px 8px!important;}'
+       +'.cvx .cv-llbl{font-size:'+_px(12)+'!important;}'
+       +'.cvx .cv-lcnt{font-size:'+_px(12)+'!important;color:#8b9bb4!important;}'
+       +'.cvx .cv-titulo{font-size:'+_px(26)+'!important;line-height:1.1!important;}'
+       +'.cvx .cv-sub{font-size:'+_px(12)+'!important;}'
+       +'.cvx .cv-header div[style*="letter-spacing:.16em"]{font-size:'+_px(10)+'!important;}'
+       +'.cvx .cv-header{padding:'+_px(16)+' 18px '+_px(14)+'!important;margin-bottom:18px!important;}'
+       +'.cvx .cv-clubx{font-size:'+_px(10)+'!important;font-weight:900;color:#a5b4fc;letter-spacing:.16em;text-transform:uppercase;margin-top:8px;}'
+       +'.cvx .cv-stats{display:inline-flex!important;margin-top:12px!important;}'
+       +'.cvx .cv-stat-num{font-size:'+_px(20)+'!important;}'
+       +'.cvx .cv-stat-lbl{font-size:'+_px(8.5)+'!important;color:#8b9bb4!important;}'
+       +'.cvx div[style*="gap:18px;padding:10px 16px"] span{font-size:'+_px(12)+'!important;}'
+       +'.cvx .cv-footer{font-size:'+_px(10)+'!important;color:#7a8aa3!important;}';
+      // Encabezado simple y centrado para la exportación (el motor de imágenes no maneja bien el diseño en columnas)
+      try{
+        var _hdr = clone.querySelector('.cv-header');
+        if(_hdr){
+          var _st = clone.querySelector('.cv-stats'), _tt = clone.querySelector('.cv-titulo'), _ss = clone.querySelector('.cv-sub');
+          var _ttx = _tt ? _tt.textContent : (titulo||''), _ssx = _ss ? _ss.textContent : '';
+          _hdr.removeAttribute('style');
+          _hdr.innerHTML = (_cvLogoSrc ? '<img src="'+_cvLogoSrc+'" style="width:'+_px(46)+';height:'+_px(46)+';object-fit:contain;display:inline-block;filter:drop-shadow(0 0 12px rgba(99,102,241,.6));">' : '')
+            +'<div class="cv-clubx">Barranquilla FC</div>'
+            +'<div class="cv-titulo" style="margin:4px 0 0;">'+escHtml(_ttx)+'</div>'
+            +(_ssx ? '<div class="cv-sub" style="margin:6px 0 0;">'+escHtml(_ssx)+'</div>' : '')
+            +(_st ? _st.outerHTML : '');
+        }
+      }catch(e){}
+      wrapper.className = 'cvx';
+      wrapper.appendChild(capCss);
       wrapper.appendChild(clone);
       wrapper.appendChild(ftrDiv);
       document.body.appendChild(wrapper);
+      // Puntos donde se puede cortar una página del PDF sin partir una fila (px CSS relativos al wrapper)
+      var _cortes = [], _wTop = wrapper.getBoundingClientRect().top;
+      if(esPdf){
+        try{
+          [].forEach.call(wrapper.querySelectorAll('tbody tr, .cv-header, .cv-linea, .cv-resumen'), function(el){
+            var b = el.getBoundingClientRect().bottom - _wTop; if(b>0) _cortes.push(b);
+          });
+          _cortes.sort(function(a,b){ return a-b; });
+        }catch(e){}
+      }
       // 4. Capturar el wrapper completo
-      var _esc = (wrapper.scrollHeight>3600) ? 2 : 3;
+      var _esc = Math.min(esPdf ? 2 : 3, Math.max(1.4, Math.floor(Math.sqrt(14000000/(wrapper.scrollWidth*wrapper.scrollHeight))*10)/10));
       html2canvas(wrapper,{backgroundColor:'#050c1a',scale:_esc,useCORS:true,allowTaint:true,logging:false,width:wrapper.scrollWidth,height:wrapper.scrollHeight,windowWidth:wrapper.scrollWidth})
       .then(function(canvas){
         // Limpiar
         document.body.removeChild(wrapper);
         inputData.forEach(function(d){ d.inp.style.display=''; d.span.remove(); });
         noprint.forEach(function(el){ el.style.display=''; });
+        var nombreBase=(titulo||'convocatoria').replace(/[^a-z0-9áéíóúñ]/gi,'_')+'_BFC';
+        if(esPdf){
+          try{
+            var J = window.jspdf && window.jspdf.jsPDF;
+            var PW=210, PH=297, M=8, CW=PW-2*M;
+            var kmm = CW / (canvas.width/_esc);              // mm por px CSS
+            var pageHpx = (PH-2*M-6) / kmm;                   // alto útil por página en px CSS
+            var totalH = canvas.height/_esc;
+            var trozos = [], y0 = 0;
+            while(y0 < totalH-1){
+              var objetivo = y0 + pageHpx, y1;
+              if(objetivo >= totalH){ y1 = totalH; }
+              else {
+                y1 = 0;
+                for(var ci=0; ci<_cortes.length; ci++){ if(_cortes[ci]>y0+pageHpx*0.45 && _cortes[ci]<=objetivo) y1=_cortes[ci]; }
+                if(!y1) y1 = objetivo;
+              }
+              trozos.push([y0,y1]); y0 = y1;
+            }
+            var pdf = new J({orientation:'portrait',unit:'mm',format:'a4',compress:true});
+            trozos.forEach(function(t,i){
+              if(i>0) pdf.addPage();
+              pdf.setFillColor(5,12,26); pdf.rect(0,0,PW,PH,'F');
+              var hpx = t[1]-t[0];
+              var c2 = document.createElement('canvas'); c2.width = canvas.width; c2.height = Math.max(1,Math.round(hpx*_esc));
+              var g = c2.getContext('2d'); g.fillStyle='#050c1a'; g.fillRect(0,0,c2.width,c2.height);
+              g.drawImage(canvas, 0, Math.round(t[0]*_esc), canvas.width, c2.height, 0, 0, c2.width, c2.height);
+              pdf.addImage(c2.toDataURL('image/jpeg',0.92),'JPEG',M,M,CW,hpx*kmm);
+              pdf.setFontSize(7); pdf.setTextColor(100,116,139);
+              pdf.text('BFC Performance System  ·  Pág. '+(i+1)+' de '+trozos.length, PW/2, PH-4, {align:'center'});
+            });
+            pdf.save(nombreBase+'.pdf');
+            if(btn){ btn.innerHTML='📄 PDF'; btn.disabled=false; }
+            toast('✅ PDF descargado', true);
+          }catch(e){
+            alert('No se pudo generar el PDF: '+e.message);
+            if(btn){ btn.innerHTML='📄 PDF'; btn.disabled=false; }
+          }
+          return;
+        }
         var a=document.createElement('a');
-        a.download=(titulo||'convocatoria').replace(/[^a-z0-9áéíóúñ]/gi,'_')+'_BFC.png';
+        a.download=nombreBase+'.png';
         a.href=canvas.toDataURL('image/png'); a.click();
         if(btn){ btn.innerHTML='🖼 PNG'; btn.disabled=false; }
         toast('✅ Imagen PNG descargada', true);
@@ -8219,16 +8310,17 @@ function convocatoriaGenerar(){
         if(document.body.contains(wrapper)) document.body.removeChild(wrapper);
         inputData.forEach(function(d){ d.inp.style.display=''; d.span.remove(); });
         noprint.forEach(function(el){ el.style.display=''; });
-        alert('Error al generar imagen: '+e.message);
-        if(btn){ btn.innerHTML='🖼 PNG'; btn.disabled=false; }
+        alert('Error al generar '+(esPdf?'el PDF':'la imagen')+': '+e.message);
+        if(btn){ btn.innerHTML=(esPdf?'📄 PDF':'🖼 PNG'); btn.disabled=false; }
       });
     }
-    if(window.html2canvas){ doCapture(); return; }
-    var s=document.createElement('script');
-    s.src='https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
-    s.onload=doCapture;
-    s.onerror=function(){ alert('No se pudo cargar el módulo de imagen. Verifica tu conexión.'); };
-    document.head.appendChild(s);
+    function cargarJs(src, ok, fallo){ var sc=document.createElement('script'); sc.src=src; sc.onload=ok; sc.onerror=fallo; document.head.appendChild(sc); }
+    function conPdf(){
+      if(!esPdf || (window.jspdf && window.jspdf.jsPDF)){ doCapture(); return; }
+      cargarJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', doCapture, function(){ alert('No se pudo cargar el módulo de PDF. Verifica tu conexión.'); });
+    }
+    if(window.html2canvas){ conPdf(); return; }
+    cargarJs('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', conPdf, function(){ alert('No se pudo cargar el módulo de imagen. Verifica tu conexión.'); });
   }
   window._cvDescargarImagen = _cvDescargarImagen;
 
