@@ -3359,7 +3359,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.119';
+var BFC_APP_VERSION = '20261213.121';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -15086,8 +15086,14 @@ function _semRenderCompCanvas(canvasId, infoRowId, semanas, semActualIdx, cargaF
 
   var W = canvas.parentElement ? canvas.parentElement.clientWidth - 32 : 600;
   var H = 200;
-  canvas.width = W; canvas.height = H;
+  // v.120: dibujar a la resolución real de la pantalla (nítido en pantallas con escala/retina/zoom).
+  // Todo el dibujo sigue en coordenadas CSS (W×H); solo cambia la densidad del bitmap.
+  var dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+  canvas.width = Math.round(W*dpr); canvas.height = Math.round(H*dpr);
+  canvas.style.height = H+'px';
   var ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.textBaseline = 'alphabetic'; ctx.lineCap = 'round';
   ctx.clearRect(0,0,W,H);
 
   var PAD_TOP=28, PAD_BOTTOM=24, PAD_H=12;
@@ -15108,6 +15114,7 @@ function _semRenderCompCanvas(canvasId, infoRowId, semanas, semActualIdx, cargaF
   var maxB    = rawMaxB;
   var rangeB  = maxB - floorB || 1;
 
+  var _obst = []; // v.121: cajas de texto ocupadas, para ubicar la etiqueta "prom." sin pisar nada
   // Líneas de referencia Y
   for (var i=1; i<=3; i++) {
     var val  = floorB + (rangeB/3)*i;
@@ -15115,16 +15122,15 @@ function _semRenderCompCanvas(canvasId, infoRowId, semanas, semActualIdx, cargaF
     ctx.strokeStyle='rgba(255,255,255,0.05)'; ctx.lineWidth=1; ctx.setLineDash([]);
     ctx.beginPath(); ctx.moveTo(PAD_H,lineY); ctx.lineTo(PAD_H+totalW,lineY); ctx.stroke();
     var lStr = val>=1000?(val/1000).toFixed(1)+'k':Math.round(val).toLocaleString('es-CO');
-    ctx.fillStyle='rgba(255,255,255,0.18)'; ctx.font='8px system-ui,sans-serif'; ctx.textAlign='right';
+    ctx.fillStyle='rgba(255,255,255,0.32)'; ctx.font='9px system-ui,sans-serif'; ctx.textAlign='right';
     ctx.fillText(lStr, PAD_H+totalW-2, lineY-3);
+    var _lw = ctx.measureText(lStr).width; _obst.push({x:PAD_H+totalW-2-_lw, y:lineY-3-9, w:_lw, h:11});
   }
   // Línea promedio
   var avgY = PAD_TOP+CHART_H-((avgB-floorB)/rangeB)*CHART_H;
   ctx.strokeStyle='rgba(0,212,255,0.25)'; ctx.lineWidth=1; ctx.setLineDash([6,4]);
   ctx.beginPath(); ctx.moveTo(PAD_H,avgY); ctx.lineTo(PAD_H+totalW,avgY); ctx.stroke(); ctx.setLineDash([]);
   var avgStr = _semFmtDec(avgB, bk, avgB>=1000?(avgB/1000).toFixed(1)+'k':Math.round(avgB).toLocaleString('es-CO'));
-  ctx.fillStyle='rgba(0,212,255,0.5)'; ctx.font='9px system-ui,sans-serif'; ctx.textAlign='left';
-  ctx.fillText('prom. '+avgStr, PAD_H+2, avgY-4);
 
   var linePoints = [];
   datos.forEach(function(d, i) {
@@ -15144,9 +15150,10 @@ function _semRenderCompCanvas(canvasId, infoRowId, semanas, semActualIdx, cargaF
     // Valor dentro de barra
     var valStr = _semFmtDec(d.bVal, bk, d.bVal>=1000?(d.bVal/1000).toFixed(1)+'k':d.bVal.toLocaleString('es-CO'));
     if (hPx>18) {
-      ctx.fillStyle=d.esActual?'rgba(255,255,255,0.85)':'rgba(255,255,255,0.4)';
-      ctx.font='bold 10px system-ui,sans-serif'; ctx.textAlign='center';
+      ctx.fillStyle=d.esActual?'rgba(255,255,255,0.95)':'rgba(255,255,255,0.62)';
+      ctx.font='bold '+(colW>=70?11:10)+'px system-ui,sans-serif'; ctx.textAlign='center';
       ctx.fillText(valStr, x+barW/2, PAD_TOP+CHART_H-7);
+      var _vw = ctx.measureText(valStr).width; _obst.push({x:x+barW/2-_vw/2, y:PAD_TOP+CHART_H-7-9, w:_vw, h:11});
     }
     // % cambio barra
     var pctLData = null;
@@ -15154,10 +15161,12 @@ function _semRenderCompCanvas(canvasId, infoRowId, semanas, semActualIdx, cargaF
       var prev=datos[i-1];
       var pctB = prev.bVal>0 ? ((d.bVal-prev.bVal)/prev.bVal)*100 : 0;
       var pctBStr = (pctB>=0?'+':'')+pctB.toFixed(1)+'%';
-      ctx.font=(d.esActual?'bold ':'')+' 9px system-ui,sans-serif'; ctx.textAlign='center';
-      ctx.fillStyle=d.esActual?_semColorCambio(pctB,true):'rgba(255,255,255,0.2)';
-      var pctBY = Math.max(y+14, PAD_TOP+CHART_H-22);
+      ctx.font=(d.esActual?'bold ':'')+' 10px system-ui,sans-serif'; ctx.textAlign='center';
+      ctx.fillStyle=d.esActual?_semColorCambio(pctB,true):'rgba(255,255,255,0.42)';
+      // v.121: con valor dentro de la barra, el % queda arriba de él; con barra casi vacía, queda sobre la base (nunca sobre la etiqueta de semana)
+      var pctBY = (hPx>18) ? Math.min(Math.max(y+14, PAD_TOP+CHART_H-22), PAD_TOP+CHART_H-20) : PAD_TOP+CHART_H-5;
       ctx.fillText(pctBStr, x+barW/2, pctBY);
+      var _pw = ctx.measureText(pctBStr).width; _obst.push({x:x+barW/2-_pw/2, y:pctBY-9, w:_pw, h:11});
       pctLData = prev.lVal>0 ? ((d.lVal-prev.lVal)/prev.lVal)*100 : 0;
     }
     // v.88: marca del promedio del equipo sobre la barra
@@ -15168,8 +15177,8 @@ function _semRenderCompCanvas(canvasId, infoRowId, semanas, semActualIdx, cargaF
     }
     if (_ind) refPtsC.push({x:x+barW/2, y:(maxL>0 ? PAD_TOP+CHART_H-(d.rL/maxL)*CHART_H : PAD_TOP+CHART_H), v:d.rL});
     // Etiqueta semana
-    ctx.fillStyle=d.esActual?'#00D4FF':'#4a5c72';
-    ctx.font=(d.esActual?'bold ':'')+' 10px system-ui,sans-serif'; ctx.textAlign='center';
+    ctx.fillStyle=d.esActual?'#00D4FF':'#7d8ca3';
+    ctx.font=(d.esActual?'bold ':'')+' 11px system-ui,sans-serif'; ctx.textAlign='center';
     ctx.fillText(d.sem.num||d.sem.label, x+barW/2, H-6);
     // Punto línea
     var lY = maxL>0 ? PAD_TOP+CHART_H-(d.lVal/maxL)*CHART_H : PAD_TOP+CHART_H;
@@ -15183,7 +15192,7 @@ function _semRenderCompCanvas(canvasId, infoRowId, semanas, semActualIdx, cargaF
       var prv=linePoints[pi-1], cur=linePoints[pi], cpX=(prv.x+cur.x)/2;
       ctx.bezierCurveTo(cpX,prv.y,cpX,cur.y,cur.x,cur.y);
     }
-    ctx.strokeStyle='#00D4FF'; ctx.lineWidth=1.5; ctx.lineJoin='round'; ctx.stroke();
+    ctx.strokeStyle='#00D4FF'; ctx.lineWidth=2; ctx.lineJoin='round'; ctx.stroke();
   }
   if (_ind) _semDibujarRefLinea(ctx, refPtsC);
   // Puntos + valores + % línea
@@ -15192,16 +15201,35 @@ function _semRenderCompCanvas(canvasId, infoRowId, semanas, semActualIdx, cargaF
     ctx.fillStyle=p.esActual?'#00D4FF':'rgba(0,212,255,0.5)'; ctx.fill();
     ctx.strokeStyle=DS.card||'#141b2e'; ctx.lineWidth=1.5; ctx.stroke();
     var lValStr = _semFmtDec(p.lVal, lk, p.lVal>=1000?(p.lVal/1000).toFixed(1)+'k':p.lVal.toLocaleString('es-CO'));
-    ctx.fillStyle=p.esActual?'#00D4FF':'rgba(0,212,255,0.5)';
-    ctx.font='9px system-ui,sans-serif'; ctx.textAlign='center';
-    if (p.lVal>0) ctx.fillText(lValStr, p.x, p.y-8);
+    ctx.fillStyle=p.esActual?'#00D4FF':'rgba(0,212,255,0.8)';
+    ctx.font=(p.esActual?'bold ':'')+'10px system-ui,sans-serif'; ctx.textAlign='center';
+    if (p.lVal>0) { ctx.fillText(lValStr, p.x, p.y-8); var _lvw=ctx.measureText(lValStr).width; _obst.push({x:p.x-_lvw/2, y:p.y-8-9, w:_lvw, h:11}); }
     if (p.pctL!==null && p.pctL!==undefined) {
       var pctLStr=(p.pctL>=0?'+':'')+p.pctL.toFixed(1)+'%';
-      ctx.fillStyle=p.esActual?_semColorCambio(p.pctL,true):'rgba(0,212,255,0.3)';
-      ctx.font=(p.esActual?'bold ':'')+' 8px system-ui,sans-serif';
+      ctx.fillStyle=p.esActual?_semColorCambio(p.pctL,true):'rgba(0,212,255,0.55)';
+      ctx.font=(p.esActual?'bold ':'')+' 9px system-ui,sans-serif';
       ctx.fillText(pctLStr, p.x, p.y-19);
+      var _lpw=ctx.measureText(pctLStr).width; _obst.push({x:p.x-_lpw/2, y:p.y-19-8, w:_lpw, h:10});
     }
   });
+  // v.121: etiqueta "prom." — primera posición libre (izquierda/derecha, sobre/bajo la línea)
+  (function(){
+    var txt = 'prom. '+avgStr;
+    ctx.font='10px system-ui,sans-serif'; ctx.textAlign='left';
+    var tw = ctx.measureText(txt).width;
+    var cands = [ {x:PAD_H+2, b:avgY-4}, {x:PAD_H+2, b:avgY+12}, {x:PAD_H+totalW-tw-2, b:avgY-4}, {x:PAD_H+totalW-tw-2, b:avgY+12} ];
+    function choca(c){
+      var bx = {x:c.x-2, y:c.b-9, w:tw+4, h:11};
+      for (var k=0; k<_obst.length; k++){
+        var o=_obst[k];
+        if (bx.x < o.x+o.w && bx.x+bx.w > o.x && bx.y < o.y+o.h && bx.y+bx.h > o.y) return true;
+      }
+      return false;
+    }
+    var elegido = cands[0];
+    for (var ci=0; ci<cands.length; ci++){ if(!choca(cands[ci])){ elegido=cands[ci]; break; } }
+    ctx.fillStyle='rgba(0,212,255,0.75)'; ctx.fillText(txt, elegido.x, elegido.b);
+  })();
   // Fila informativa
   var semAct = semanas[semActualIdx];
   var lAvg = linePoints.reduce(function(s,p){return s+p.lVal;},0)/Math.max(linePoints.length,1);
@@ -15239,8 +15267,13 @@ function _semRenderPerfilCanvas(canvasId, infoRowId, cargaFil, plantelPids, fech
 
   var W = canvas.parentElement ? canvas.parentElement.clientWidth - 32 : 600;
   var H = 200;
-  canvas.width=W; canvas.height=H;
+  // v.120: dibujar a la resolución real de la pantalla (ver Comparación semanal)
+  var dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+  canvas.width = Math.round(W*dpr); canvas.height = Math.round(H*dpr);
+  canvas.style.height = H+'px';
   var ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.textBaseline = 'alphabetic'; ctx.lineCap = 'round';
   ctx.clearRect(0,0,W,H);
 
   var PAD_TOP=28, PAD_BOTTOM=24, PAD_H=12;
@@ -15286,7 +15319,7 @@ function _semRenderPerfilCanvas(canvasId, infoRowId, cargaFil, plantelPids, fech
     ctx.quadraticCurveTo(x,y,x+r,y); ctx.closePath(); ctx.fill();
     if (hPx>18) {
       var valStr=_semFmtDec(d.bVal, bk, d.bVal>=1000?(d.bVal/1000).toFixed(1)+'k':Math.round(d.bVal).toLocaleString('es-CO'));
-      ctx.fillStyle='rgba(255,255,255,0.75)'; ctx.font='bold 10px system-ui,sans-serif'; ctx.textAlign='center';
+      ctx.fillStyle='rgba(255,255,255,0.92)'; ctx.font='bold '+(colW>=70?11:10)+'px system-ui,sans-serif'; ctx.textAlign='center';
       ctx.fillText(d.bVal>0?valStr:'—', x+barW/2, PAD_TOP+CHART_H-7);
     }
     // v.88: marca del promedio del equipo sobre la barra
@@ -15296,7 +15329,7 @@ function _semRenderPerfilCanvas(canvasId, infoRowId, cargaFil, plantelPids, fech
       ctx.beginPath(); ctx.moveTo(x-4,ryP); ctx.lineTo(x+barW+4,ryP); ctx.stroke();
     }
     if (_ind) refPtsP.push({x:x+barW/2, y:(maxL>0?PAD_TOP+CHART_H-(d.rL/maxL)*CHART_H:PAD_TOP+CHART_H), v:d.rL});
-    ctx.fillStyle='#4a5c72'; ctx.font='10px system-ui,sans-serif'; ctx.textAlign='center';
+    ctx.fillStyle='#7d8ca3'; ctx.font='11px system-ui,sans-serif'; ctx.textAlign='center';
     ctx.fillText(d.dia, x+barW/2, H-6);
     var lY=maxL>0?PAD_TOP+CHART_H-(d.lVal/maxL)*CHART_H:PAD_TOP+CHART_H;
     linePoints.push({x:x+barW/2, y:lY, lVal:d.lVal});
@@ -15318,13 +15351,13 @@ function _semRenderPerfilCanvas(canvasId, infoRowId, cargaFil, plantelPids, fech
       var pv3=linePoints[pi3-1], cu3=linePoints[pi3], cp3=(pv3.x+cu3.x)/2;
       ctx.bezierCurveTo(cp3,pv3.y,cp3,cu3.y,cu3.x,cu3.y);
     }
-    ctx.strokeStyle='#00D4FF'; ctx.lineWidth=1.5; ctx.lineJoin='round'; ctx.stroke();
+    ctx.strokeStyle='#00D4FF'; ctx.lineWidth=2; ctx.lineJoin='round'; ctx.stroke();
     if (_ind) _semDibujarRefLinea(ctx, refPtsP);
     linePoints.forEach(function(p) {
       ctx.beginPath(); ctx.arc(p.x,p.y,3,0,Math.PI*2); ctx.fillStyle='#00D4FF'; ctx.fill();
       ctx.strokeStyle=DS.card||'#141b2e'; ctx.lineWidth=1.5; ctx.stroke();
       var lValStr=_semFmtDec(p.lVal, lk, p.lVal>=1000?(p.lVal/1000).toFixed(1)+'k':Math.round(p.lVal).toLocaleString('es-CO'));
-      ctx.fillStyle='#00D4FF'; ctx.font='9px system-ui,sans-serif'; ctx.textAlign='center';
+      ctx.fillStyle='#00D4FF'; ctx.font='10px system-ui,sans-serif'; ctx.textAlign='center';
       if (p.lVal>0) ctx.fillText(lValStr, p.x, p.y-8);
     });
   }
