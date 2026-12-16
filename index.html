@@ -3359,7 +3359,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.121';
+var BFC_APP_VERSION = '20261213.122';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -15163,8 +15163,20 @@ function _semRenderCompCanvas(canvasId, infoRowId, semanas, semActualIdx, cargaF
       var pctBStr = (pctB>=0?'+':'')+pctB.toFixed(1)+'%';
       ctx.font=(d.esActual?'bold ':'')+' 10px system-ui,sans-serif'; ctx.textAlign='center';
       ctx.fillStyle=d.esActual?_semColorCambio(pctB,true):'rgba(255,255,255,0.42)';
-      // v.121: con valor dentro de la barra, el % queda arriba de él; con barra casi vacía, queda sobre la base (nunca sobre la etiqueta de semana)
-      var pctBY = (hPx>18) ? Math.min(Math.max(y+14, PAD_TOP+CHART_H-22), PAD_TOP+CHART_H-20) : PAD_TOP+CHART_H-5;
+      // v.122: cada % queda junto a su elemento. Barra con espacio: dentro, arriba del valor.
+      // Barra baja (o si choca con el punto/valores de la línea): debajo de la barra, sobre la etiqueta de semana.
+      var _bot = PAD_TOP+CHART_H, _cx = x+barW/2;
+      var _pw0 = ctx.measureText(pctBStr).width;
+      var _ly  = maxL>0 ? _bot-(d.lVal/maxL)*CHART_H : _bot;
+      var _hit = function(by){
+        var a = {x:_cx-_pw0/2-1, y:by-9, w:_pw0+2, h:11};
+        var boxes = [ {x:_cx-5, y:_ly-5, w:10, h:10}, {x:_cx-20, y:_ly-28, w:40, h:10} ];
+        if (d.lVal>0) boxes.push({x:_cx-20, y:_ly-17, w:40, h:10});
+        return boxes.some(function(o){ return a.x<o.x+o.w && a.x+a.w>o.x && a.y<o.y+o.h && a.y+a.h>o.y; });
+      };
+      var pctBY = _bot+9.5;
+      if (hPx>18) { var _c1 = Math.min(Math.max(y+14, _bot-22), _bot-20); if (!_hit(_c1)) pctBY = _c1; }
+      if (pctBY > _bot) ctx.font = (d.esActual?'bold ':'')+' 9px system-ui,sans-serif'; // debajo de la barra: un punto menos para dar aire a la etiqueta de semana
       ctx.fillText(pctBStr, x+barW/2, pctBY);
       var _pw = ctx.measureText(pctBStr).width; _obst.push({x:x+barW/2-_pw/2, y:pctBY-9, w:_pw, h:11});
       pctLData = prev.lVal>0 ? ((d.lVal-prev.lVal)/prev.lVal)*100 : 0;
@@ -15179,7 +15191,7 @@ function _semRenderCompCanvas(canvasId, infoRowId, semanas, semActualIdx, cargaF
     // Etiqueta semana
     ctx.fillStyle=d.esActual?'#00D4FF':'#7d8ca3';
     ctx.font=(d.esActual?'bold ':'')+' 11px system-ui,sans-serif'; ctx.textAlign='center';
-    ctx.fillText(d.sem.num||d.sem.label, x+barW/2, H-6);
+    ctx.fillText(d.sem.num||d.sem.label, x+barW/2, H-3.5);
     // Punto línea
     var lY = maxL>0 ? PAD_TOP+CHART_H-(d.lVal/maxL)*CHART_H : PAD_TOP+CHART_H;
     linePoints.push({x:x+barW/2, y:lY, lVal:d.lVal, esActual:d.esActual, pctL:pctLData});
