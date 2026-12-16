@@ -1898,10 +1898,40 @@ function fbEscucharSubnodos(){
   // No duplicar listener aquí para evitar conflictos de timestamps.
 
   // bfc/evs — eventos / calendario
+  // 🪦 bfc/evs_eliminados — partidos eliminados. Todos los dispositivos la leen antes de subir eventos.
+  window._evsAplicarEliminados = function(){
+    var E = window._evsElim || {};
+    var antes = safeArr(EVS).length;
+    EVS = window._evsSinEliminados(EVS);
+    if(EVS.length !== antes){ try{ localStorage.setItem('bfc_evs', JSON.stringify(EVS)); }catch(e){} _fbRenderPaginaActiva(); }
+  };
+  window._evsLimpiarFirebase = function(lista){
+    // Auto-limpieza: si un dispositivo con copia vieja volvió a subir un eliminado, se vuelve a borrar
+    if(!window._evsElimListo || window._bfcVersionDesactualizada || !window.fbDB) return;
+    var E = window._evsElim || {}, upd = {}, n = 0;
+    safeArr(lista).forEach(function(ev){ if(ev && ev.id && E[ev.id]){ upd['bfc/evs/'+ev.id] = null; n++; } });
+    if(n){ console.log('[BFC-EVS] Auto-limpieza: borrando '+n+' evento(s) eliminado(s) que reaparecieron'); window.fbDB.ref().update(upd).catch(function(e){ console.warn('[BFC-EVS] limpieza err:', e.message); }); }
+  };
+  window.fbDB.ref('bfc/evs_eliminados').on('value', function(snap){
+    var v = snap.val();
+    var E = {};
+    if(v && typeof v === 'object') Object.keys(v).forEach(function(k){ E[k] = v[k]; });
+    window._evsElim = E;
+    try{ localStorage.setItem('bfc_evs_eliminados', JSON.stringify(E)); }catch(e){}
+    var primera = !window._evsElimListo;
+    window._evsElimListo = true;
+    window._evsAplicarEliminados();
+    // Primera lectura o cambios: revisar si en Firebase quedó algún eliminado
+    window.fbDB.ref('bfc/evs').once('value', function(s2){ var x = s2.val(); if(x) window._evsLimpiarFirebase(Array.isArray(x) ? x : safeArr(x)); });
+    if(primera) console.log('[BFC-EVS] Lista de eventos eliminados lista:', Object.keys(E).length);
+  }, function(e){ console.warn('[BFC-EVS] evs_eliminados err:', e.message); });
+
   window.fbDB.ref('bfc/evs').on('value', function(snap){
     var v = snap.val();
     if(!v) return;
     var arr = Array.isArray(v) ? v : safeArr(v);
+    window._evsLimpiarFirebase(arr);
+    arr = window._evsSinEliminados(arr);
     arr = arr.filter(function(ev){
       if(ev.tipo!=='partido') return true;
       var t=(ev.titulo||'').trim().toLowerCase();
@@ -2825,7 +2855,7 @@ function fbGuardar() {
     // ✅ jdb: escritura por ID — jugadores DB (fotos excluidas), nunca destructivo
     if(safeArr(jdbSinFotos).length>0){ var _jdbUpd={}; safeArr(jdbSinFotos).forEach(function(r){ if(r&&r.id) _jdbUpd[r.id]=r; }); if(Object.keys(_jdbUpd).length>0) fbDB.ref('bfc/jdb').update(_jdbUpd).catch(function(e){ console.warn('[BFC-SYNC] jdb err:',e.message); }); }
     // ✅ evs: escritura por ID — eventos
-    if(safeArr(EVS||[]).length>0){ var _evsUpd={}; safeArr(EVS||[]).forEach(function(r){ if(r&&r.id) _evsUpd[r.id]=r; }); if(Object.keys(_evsUpd).length>0) fbDB.ref('bfc/evs').update(_evsUpd).catch(function(e){ console.warn('[BFC-SYNC] evs err:',e.message); }); }
+    if(window._evsElimListo && safeArr(EVS||[]).length>0){ var _evsUpd={}; window._evsSinEliminados(EVS||[]).forEach(function(r){ if(r&&r.id) _evsUpd[r.id]=r; }); if(Object.keys(_evsUpd).length>0) fbDB.ref('bfc/evs').update(_evsUpd).catch(function(e){ console.warn('[BFC-SYNC] evs err:',e.message); }); }
     // ✅ ejercicios: escritura por ID
     if(safeArr(EJERCICIOS_DB||[]).length>0){ var _ejUpd={}; safeArr(EJERCICIOS_DB||[]).forEach(function(r){ if(r&&r.id) _ejUpd[r.id]=r; }); if(Object.keys(_ejUpd).length>0) fbDB.ref('bfc/ejercicios').update(_ejUpd).catch(function(e){ console.warn('[BFC-SYNC] ejercicios err:',e.message); }); }
     // ✅ bien_sesiones: escritura por ID — nunca borra sesiones de otras fechas
@@ -3003,7 +3033,7 @@ function fbForzarSync() {
     // ✅ carga: escritura por ID — carga externa, no destructivo
     if(safeArr(CARGA).length>0){ var _forzCargaUp={}; safeArr(CARGA).forEach(function(r){ if(r&&r.id) _forzCargaUp[r.id]=r; }); if(Object.keys(_forzCargaUp).length>0) fbDB.ref('bfc/carga').update(_forzCargaUp).catch(function(e){ console.warn('[BFC-SYNC] forzar carga err:',e.message); }); }
     // ✅ evs: escritura por ID — eventos, no destructivo
-    if(safeArr(EVS_DB||EVS||[]).length>0){ var _forzEvsUp={}; safeArr(EVS_DB||EVS||[]).forEach(function(r){ if(r&&r.id) _forzEvsUp[r.id]=r; }); if(Object.keys(_forzEvsUp).length>0) fbDB.ref('bfc/evs').update(_forzEvsUp).catch(function(e){ console.warn('[BFC-SYNC] forzar evs err:',e.message); }); }
+    if(window._evsElimListo && safeArr(EVS_DB||EVS||[]).length>0){ var _forzEvsUp={}; window._evsSinEliminados(EVS_DB||EVS||[]).forEach(function(r){ if(r&&r.id) _forzEvsUp[r.id]=r; }); if(Object.keys(_forzEvsUp).length>0) fbDB.ref('bfc/evs').update(_forzEvsUp).catch(function(e){ console.warn('[BFC-SYNC] forzar evs err:',e.message); }); }
     // ✅ ejercicios: escritura por ID — no destructivo
     if(safeArr(EJERCICIOS_DB||[]).length>0){ var _forzEjUp={}; safeArr(EJERCICIOS_DB||[]).forEach(function(r){ if(r&&r.id) _forzEjUp[r.id]=r; }); if(Object.keys(_forzEjUp).length>0) fbDB.ref('bfc/ejercicios').update(_forzEjUp).catch(function(e){ console.warn('[BFC-SYNC] forzar ejercicios err:',e.message); }); }
     // ✅ bien_extra: escritura por ID — no destructivo
@@ -3329,7 +3359,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.117';
+var BFC_APP_VERSION = '20261213.119';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -3429,6 +3459,11 @@ function cargar() {
   try { PRUEBAS = JSON.parse(localStorage.getItem("bfc_pruebas") || "[]"); } catch(e) { PRUEBAS = []; }
   if(!Array.isArray(PRUEBAS)) PRUEBAS = [];
   try { EVS  = safeArr(JSON.parse(localStorage.getItem("bfc_evs")  || "[]")); } catch(e) { EVS=[]; }
+  // 🪦 Eventos eliminados (partidos): lista local + Firebase (bfc/evs_eliminados). Un dispositivo con copia vieja no puede resucitarlos.
+  try { window._evsElim = JSON.parse(localStorage.getItem('bfc_evs_eliminados') || '{}') || {}; } catch(e) { window._evsElim = {}; }
+  window._evsElimListo = false; // pasa a true cuando se leyó la lista de Firebase
+  window._evsSinEliminados = function(arr){ var E = window._evsElim || {}; return safeArr(arr).filter(function(ev){ return !(ev && ev.id && E[ev.id]); }); };
+  (function(){ var _n = EVS.length; EVS = window._evsSinEliminados(EVS); if(EVS.length !== _n){ try{ localStorage.setItem('bfc_evs', JSON.stringify(EVS)); }catch(e){} } })();
   // Limpiar eventos fantasma "vs Rival" generados por microciclos sin rival definido
   (function(){
     var antes = EVS.length;
@@ -20532,6 +20567,13 @@ function mcGuardarAlSistema(){
       EVS[existe].hora   = hora;
       EVS[existe].notas  = notas;
     } else {
+      var _tomb = (window._evsElim||{})['mc_'+fecha];
+      if(_tomb && (_tomb.titulo||'') === titulo){ return; } // ya fue eliminado con este mismo rival: no se recrea
+      if(_tomb){ // rival distinto = partido nuevo real: se levanta la marca
+        delete window._evsElim['mc_'+fecha];
+        try{ localStorage.setItem('bfc_evs_eliminados', JSON.stringify(window._evsElim)); }catch(e){}
+        if(window.fbDB) window.fbDB.ref('bfc/evs_eliminados/mc_'+fecha).remove().catch(function(){});
+      }
       EVS.push({ id:'mc_'+fecha, tipo:'partido', titulo:titulo,
         fecha:fecha, hora:hora, lugar:lugar, notas:notas });
     }
@@ -36019,9 +36061,16 @@ window.infEliminarPartido = infEliminarPartido;
 
 function infEliminarPartidoOk(){
   var ctx = window._infDelCtx; if(!ctx || !ctx.id) return;
+  window._infDelBusy = window._infDelBusy || {};
+  if(window._infDelBusy[ctx.id]) return; // evita ejecutar la eliminación del MISMO partido varias veces seguidas
+  window._infDelBusy[ctx.id] = true;
+  setTimeout(function(){ delete window._infDelBusy[ctx.id]; }, 4000);
   var ev  = safeArr(EVS).find(function(e){ return e.id===ctx.id; }) || null;
   var pps = safeArr(PP_DB).filter(function(r){ return r.key===ctx.key; });
   function limpiarLocal(){
+    if(window._infDelBusy) delete window._infDelBusy[ctx.id];
+    window._evsElim = window._evsElim || {}; window._evsElim[ctx.id] = { ts: Date.now(), titulo: ctx.titulo };
+    try{ localStorage.setItem('bfc_evs_eliminados', JSON.stringify(window._evsElim)); }catch(e){}
     EVS = safeArr(EVS).filter(function(e){ return e.id!==ctx.id; });
     PP_DB = safeArr(PP_DB).filter(function(r){ return r.key!==ctx.key; });
     try{ localStorage.setItem(BFC_PP_KEY, JSON.stringify(PP_DB)); }catch(e){}
@@ -36038,12 +36087,12 @@ function infEliminarPartidoOk(){
   // 1) respaldo  2) borrar en Firebase  3) limpiar local
   window.fbDB.ref('bfc_backup/informes_eliminados/'+kBk).set({ ts:Date.now(), titulo:ctx.titulo, fecha:ctx.fecha, evento:ev, postPartido:pps })
     .then(function(){
-      var upd = {}; upd['bfc/evs/'+ctx.id] = null;
+      var upd = {}; upd['bfc/evs/'+ctx.id] = null; upd['bfc/evs_eliminados/'+ctx.id] = { ts: Date.now(), titulo: ctx.titulo };
       pps.forEach(function(r){ if(r && r.id) upd['bfc/pp_db/'+r.id] = null; });
       return window.fbDB.ref().update(upd);
     })
     .then(limpiarLocal)
-    .catch(function(e){ if(typeof toast==='function') toast('⚠️ No se pudo eliminar: '+(e&&e.message?e.message:'sin conexión')); });
+    .catch(function(e){ if(window._infDelBusy) delete window._infDelBusy[ctx.id]; if(typeof toast==='function') toast('⚠️ No se pudo eliminar: '+(e&&e.message?e.message:'sin conexión')); });
 }
 window.infEliminarPartidoOk = infEliminarPartidoOk;
 
