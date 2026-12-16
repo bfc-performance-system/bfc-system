@@ -3329,7 +3329,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.116';
+var BFC_APP_VERSION = '20261213.117';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -6255,6 +6255,34 @@ function convocatoriaGenerar(){
   }
   window._cvCloseMiniModal = _cvCloseMiniModal;
 
+  // Editar título y subtítulo del informe sin rehacerlo
+  window._cvEditarTitulo = function(){
+    var mh = "<div style='padding:20px;'>";
+    mh += "<div style='display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;'>";
+    mh += "<div style='font-size:15px;font-weight:800;color:#f1f5f9;'>✏️ Editar título</div>";
+    mh += "<button onclick='window._cvCloseMiniModal()' style='background:none;border:none;color:#64748b;cursor:pointer;font-size:18px;line-height:1;'>✕</button></div>";
+    mh += "<div style='font-size:10px;font-weight:800;color:#94a3b8;text-transform:uppercase;letter-spacing:.08em;margin-bottom:5px;'>Título</div>";
+    mh += "<input id='_cvEdTit' maxlength='80' value='"+escHtml(titulo||'')+"' onkeydown=\"if(event.key==='Enter'){window._cvAplicarTitulo();}\" style='width:100%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:8px;padding:9px 11px;color:#fff;font-size:13px;outline:none;box-sizing:border-box;margin-bottom:12px;'>";
+    mh += "<div style='font-size:10px;font-weight:800;color:#94a3b8;text-transform:uppercase;letter-spacing:.08em;margin-bottom:5px;'>Subtítulo (opcional)</div>";
+    mh += "<input id='_cvEdSub' maxlength='140' value='"+escHtml(sub||'')+"' onkeydown=\"if(event.key==='Enter'){window._cvAplicarTitulo();}\" style='width:100%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:8px;padding:9px 11px;color:#fff;font-size:13px;outline:none;box-sizing:border-box;margin-bottom:16px;'>";
+    mh += "<div style='display:flex;gap:8px;'>";
+    mh += "<button onclick='window._cvCloseMiniModal()' style='flex:1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#94a3b8;border-radius:8px;padding:9px;font-size:12px;font-weight:700;cursor:pointer;'>Cancelar</button>";
+    mh += "<button onclick='window._cvAplicarTitulo()' style='flex:1;background:rgba(99,102,241,.25);border:1px solid rgba(99,102,241,.55);color:#c7d2fe;border-radius:8px;padding:9px;font-size:12px;font-weight:800;cursor:pointer;'>Aplicar</button>";
+    mh += "</div></div>";
+    _cvShowMiniModal(mh);
+    setTimeout(function(){ var e=document.getElementById('_cvEdTit'); if(e){ e.focus(); e.select(); } }, 30);
+  };
+  window._cvAplicarTitulo = function(){
+    var te=document.getElementById('_cvEdTit'), se=document.getElementById('_cvEdSub');
+    var t = te ? te.value.trim() : '', sb = se ? se.value.trim() : '';
+    if(!t){ toast('El título no puede quedar vacío', false); return; }
+    _cvCloseMiniModal();
+    if(t===titulo && sb===sub) return;
+    titulo = t; sub = sb; _convTitulo = t; _convSubtitulo = sb;
+    _cvSwitchVista(_cvVista);   // guarda lo escrito en pantalla y vuelve a dibujar barra + informe
+    toast('✅ Título actualizado', true);
+  };
+
   window._cvAddCustomCol = function(){
     var fields = _cvGetDBFields();
     var mh = "<div style='padding:20px;'>";
@@ -6645,6 +6673,7 @@ function convocatoriaGenerar(){
       +'<button onclick="_cvAgregarManual(\'jugador\')" style="background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.2);color:#818cf8;border-radius:8px;padding:5px 13px;font-size:11px;font-weight:700;cursor:pointer;">🎽 + Manual</button>'
       +'<button onclick="_cvAgregarStaffModal()" style="background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.3);color:#fcd34d;border-radius:8px;padding:5px 13px;font-size:11px;font-weight:700;cursor:pointer;">👤 + Staff</button>'
       +'<button onclick="_cvAddCustomCol()" style="background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.3);color:#6ee7b7;border-radius:8px;padding:5px 13px;font-size:11px;font-weight:700;cursor:pointer;">＋ Columna</button>'
+      +'<button onclick="_cvEditarTitulo()" title="Editar título y subtítulo" style="background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.35);color:#c4b5fd;border-radius:8px;padding:5px 13px;font-size:11px;font-weight:700;cursor:pointer;">✏️ Título</button>'
       +'<div style="flex:1;"></div>'
       +'<span style="font-size:10px;color:#334155;">'+(jugsOrdenados.length+_cvManualRows.length)+' personas · '
       +(cntPos2?cntPos2+'P ':'')+''
@@ -6722,8 +6751,8 @@ function convocatoriaGenerar(){
       +(_cvLogoSrc?'<img src="'+_cvLogoSrc+'" style="width:52px;height:52px;object-fit:contain;flex-shrink:0;filter:drop-shadow(0 0 12px rgba(99,102,241,.6));">':'')
       +'<div style="flex:1;min-width:0;">'
       +'<div style="font-size:9px;font-weight:900;color:#a5b4fc;text-transform:uppercase;letter-spacing:.16em;margin-bottom:3px;">Barranquilla FC</div>'
-      +'<div class="cv-titulo" style="font-size:26px;font-weight:900;letter-spacing:-.02em;line-height:1;text-shadow:0 2px 14px rgba(99,102,241,.5);">'+escHtml(titulo)+'</div>'
-      +(sub?'<div class="cv-sub" style="margin-top:4px;font-size:12px;">'+escHtml(sub)+'</div>':'')
+      +'<div class="cv-titulo" onclick="_cvEditarTitulo()" title="Clic para editar el título" style="cursor:pointer;font-size:26px;font-weight:900;letter-spacing:-.02em;line-height:1;text-shadow:0 2px 14px rgba(99,102,241,.5);">'+escHtml(titulo)+'</div>'
+      +(sub?'<div class="cv-sub" onclick="_cvEditarTitulo()" title="Clic para editar el subtítulo" style="cursor:pointer;margin-top:4px;font-size:12px;">'+escHtml(sub)+'</div>':'')
       +'</div>'
       +statsH2
       +'</div>'
