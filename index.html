@@ -3362,7 +3362,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.125';
+var BFC_APP_VERSION = '20261213.127';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -10550,6 +10550,9 @@ var _INICIO_SVG_SES = "<svg viewBox='0 0 16 16' width='15' height='15' fill='non
 var _INICIO_SVG_PLAN = "<svg viewBox='0 0 16 16' width='15' height='15' fill='none' stroke='currentColor' stroke-width='1.4' stroke-linejoin='round' stroke-linecap='round' aria-hidden='true' style='flex:none'><rect x='3' y='2.5' width='10' height='11.5' rx='2'/><path d='M6 2.5h4v1.6H6z' fill='currentColor'/><path d='M5.6 8h4.8M5.6 10.6h3'/></svg>";
 var _INICIO_SVG_PEND = "<svg viewBox='0 0 16 16' width='15' height='15' fill='none' stroke='currentColor' stroke-width='1.4' stroke-linejoin='round' stroke-dasharray='2 2' aria-hidden='true' style='flex:none'><rect x='3' y='2.5' width='10' height='11.5' rx='2'/></svg>";
 var _INICIO_SVG_CHECK = "<svg viewBox='0 0 16 16' width='14' height='14' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true' style='flex:none'><circle cx='8' cy='8' r='6.2' stroke-width='1.4'/><path d='M5.2 8.2l1.9 1.9 3.7-4'/></svg>";
+var _INICIO_SVG_CAL = "<svg viewBox='0 0 16 16' width='12' height='12' fill='none' stroke='currentColor' stroke-width='1.4' stroke-linejoin='round' aria-hidden='true'><rect x='2' y='3' width='12' height='11' rx='2'/><path d='M2 6.5h12M5.5 1.8v2.6M10.5 1.8v2.6' stroke-linecap='round'/></svg>";
+var _INICIO_SVG_EYE = "<svg viewBox='0 0 16 16' width='13' height='13' fill='none' stroke='currentColor' stroke-width='1.4' stroke-linejoin='round' aria-hidden='true' style='flex:none'><path d='M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z'/><circle cx='8' cy='8' r='2'/></svg>";
+var _INICIO_SVG_EXPORT = "<svg viewBox='0 0 16 16' width='13' height='13' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true' style='flex:none'><path d='M8 10.5V2.5M5 5.2l3-2.7 3 2.7M2.5 9.5v3a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-3'/></svg>";
 var _INICIO_SVG_PIN = "<svg viewBox='0 0 16 16' width='8' height='8' fill='none' stroke='currentColor' stroke-width='1.6' stroke-linejoin='round' aria-hidden='true' style='flex:none'><path d='M8 14.5s4.5-4.2 4.5-7.7a4.5 4.5 0 0 0-9 0c0 3.5 4.5 7.7 4.5 7.7z'/><circle cx='8' cy='6.8' r='1.6'/></svg>";
 function inicioCargaHtml(carga, tipo, mini){
   var c = String(carga||'').toLowerCase().trim().replace(/_/g,'-');
@@ -10797,9 +10800,10 @@ function renderProgramacion() {
   // Cabecera — siempre gris neutro, con emoji calendario
   h += "<div style='display:flex;align-items:center;gap:6px;margin-bottom:8px;'>";
   h += "<div style='font-size:9px;font-weight:800;color:"+_cardAccent+";text-transform:uppercase;letter-spacing:.10em;'>"
-    + (_modoManana ? 'Mañana' : 'Hoy')
+    + "<span style='display:inline-flex;vertical-align:-2px;margin-right:6px;'>" + _INICIO_SVG_CAL + "</span>"
+    + (_modoManana ? 'Mañana' : "<span style='font-size:8px;font-weight:700;letter-spacing:.08em;color:#e0e7ff;background:rgba(99,102,241,.45);border-radius:4px;padding:1px 5px;margin-right:2px;'>Hoy</span>")
     + " · " + _cardDia + " de " + mesNombres[_cardMes] + "</div>";
-  if(_modoManana) h += "<span style='font-size:8px;font-weight:700;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);color:#94a3b8;border-radius:5px;padding:1px 6px;margin-left:auto;'>+14:00</span>";
+  if(_modoManana) h += "<span style='font-size:9px;font-weight:700;letter-spacing:.04em;color:#8b9bb4;border:1px solid rgba(255,255,255,.18);border-radius:99px;padding:1px 8px;margin-left:auto;white-space:nowrap;'>Desde 14:00</span>";
   h += "</div>";
 
   // Código día + badge carga + CDEF (todo en una sola fila)
@@ -10838,22 +10842,22 @@ function renderProgramacion() {
     h += "<div style='flex:1;'>";
     h += "<div style='font-size:11px;font-weight:800;color:#e2e8f0;'>"+_sesLabel+"</div>";
     h += "</div>";
-    h += "<button onclick=\"event.stopPropagation();dashVerSesionHoy('"+_cardFecha+"')\" style='flex-shrink:0;background:rgba(255,255,255,.08);border:1.5px solid rgba(255,255,255,.18);color:#e2e8f0;border-radius:8px;padding:6px 12px;font-size:11px;font-weight:800;cursor:pointer;display:flex;align-items:center;gap:4px;'>👁 Ver</button>";
+    h += "<button onclick=\"event.stopPropagation();dashVerSesionHoy('"+_cardFecha+"')\" style='flex-shrink:0;background:transparent;border:1px solid rgba(255,255,255,.18);color:#cbd5e1;border-radius:7px;padding:5px 11px;font-size:10px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px;'>"+_INICIO_SVG_EYE+" Ver</button>";
     h += "</div>";
   } else if (!_modoManana) {
     // Hoy sin sesión
-    h += "<div style='display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(100,116,139,.1);border:1px solid rgba(100,116,139,.2);border-radius:9px;margin-top:4px;'>";
+    h += "<div style='display:flex;align-items:center;gap:8px;padding:8px 10px;background:transparent;border:1px dashed rgba(255,255,255,.18);border-radius:9px;margin-top:4px;'>";
     h += "<span style='display:inline-flex;color:#8b9bb4;'>"+_INICIO_SVG_PEND+"</span>";
     h += "<div style='flex:1;'>";
-    h += "<div style='font-size:11px;font-weight:800;color:#94a3b8;'>Sesión pendiente</div>";
-    h += "<div style='font-size:9px;color:#8b9bb4;margin-top:1px;'>Toca para registrar →</div>";
+    h += "<div style='font-size:11px;font-weight:800;color:#e2e8f0;'>Sesión pendiente</div>";
+    h += "<div style='font-size:9px;color:#a5b4fc;font-weight:700;margin-top:1px;'>Toca para registrar →</div>";
     h += "</div></div>";
   } else {
     // Mañana sin sesión planificada
-    h += "<div style='display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(100,116,139,.08);border:1px solid rgba(100,116,139,.2);border-radius:9px;margin-top:4px;'>";
+    h += "<div style='display:flex;align-items:center;gap:8px;padding:8px 10px;background:transparent;border:1px dashed rgba(255,255,255,.18);border-radius:9px;margin-top:4px;'>";
     h += "<span style='display:inline-flex;color:#8b9bb4;'>"+_INICIO_SVG_PLAN+"</span>";
     h += "<div style='flex:1;'>";
-    h += "<div style='font-size:11px;font-weight:800;color:#94a3b8;'>Sin sesión planificada</div>";
+    h += "<div style='font-size:11px;font-weight:800;color:#e2e8f0;'>Sin sesión planificada</div>";
     h += "<div style='font-size:9px;color:#8b9bb4;margin-top:1px;'>No hay sesión registrada para mañana</div>";
     h += "</div></div>";
   }
@@ -10868,11 +10872,11 @@ function renderProgramacion() {
     {lbl:'Aptos',    val:disp.aptos,     col:'#4ade80'},
     {lbl:'Dudas',    val:disp.dudas,     col:'#fbbf24'},
     {lbl:'No disp.', val:disp.noDisp,    col:'#f87171'},
-    {lbl:'Lesion.',  val:disp.lesionados,col:'#a78bfa'}
+    {lbl:'Lesion.',  val:disp.lesionados,col:'#f87171',hueco:true}
   ].forEach(function(p){
     h += "<div style='background:#141424;border:1px solid rgba(255,255,255,.10);border-radius:10px;padding:6px 10px;text-align:center;min-width:52px;flex:1;'>";
-    h += "<div style='font-size:18px;font-weight:900;color:#e2e8f0;line-height:1.1;'>"+p.val+"</div>";
-    h += "<div style='display:flex;align-items:center;justify-content:center;gap:4px;font-size:8px;color:#8b9bb4;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin-top:2px;'><i style='display:block;width:6px;height:6px;border-radius:50%;background:"+p.col+";flex:none;'></i>"+p.lbl+"</div>";
+    h += "<div style='font-size:18px;font-weight:900;color:"+(p.val>0?'#e2e8f0':'#7d8ca3')+";line-height:1.1;'>"+p.val+"</div>";
+    h += "<div style='display:flex;align-items:center;justify-content:center;gap:4px;font-size:8px;color:#8b9bb4;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin-top:2px;'><i style='display:block;width:6px;height:6px;border-radius:50%;box-sizing:border-box;flex:none;"+(p.hueco?"border:1.5px solid "+(p.val>0?p.col:'#64748b')+";":"background:"+(p.val>0?p.col:'#64748b')+";")+"'></i>"+p.lbl+"</div>";
     h += "</div>";
   });
   h += "</div></div>";
@@ -10985,15 +10989,18 @@ function renderProgramacion() {
       // Fila de métricas
       h += "<div style='display:flex;align-items:stretch;gap:12px;flex-wrap:wrap;'>";
       // Bloque: Wellness promedio
-      h += "<div style='flex:1;min-width:110px;background:"+_wAvgCol+"15;border:1px solid "+_wAvgCol+"40;border-radius:12px;padding:12px 14px;text-align:center;'>";
-      h += "<div style='font-size:28px;font-weight:900;color:"+_wAvgCol+";line-height:1;'>"+_wAvgEmoji+" "+_wAvgLabel+"<span style='font-size:14px;font-weight:600;opacity:.55'>/10</span></div>";
-      h += "<div style='font-size:8px;font-weight:800;color:"+_wAvgCol+";text-transform:uppercase;letter-spacing:.07em;margin-top:4px;'>Wellness prom.</div>";
+      var _wNumCol = _wAvgTotal===null?'#8b9bb4':(_wAvgTotal<5?'#fca5a5':_wAvgTotal<7?'#fcd34d':'#e2e8f0');
+      var _wDotCol = _wAvgTotal===null?'#64748b':(_wAvgTotal<5?'#f87171':_wAvgTotal<7?'#fbbf24':'#4ade80'); // rojo=alerta, ámbar=precaución, verde=óptimo
+      h += "<div style='flex:1;min-width:110px;background:#141424;border:1px solid rgba(255,255,255,.10);border-radius:12px;padding:12px 14px;text-align:center;'>";
+      h += "<div style='font-size:28px;font-weight:900;color:"+_wNumCol+";line-height:1;'>"+_wAvgLabel+"<span style='font-size:14px;font-weight:600;opacity:.55'>/10</span></div>";
+      h += "<div style='display:flex;align-items:center;justify-content:center;gap:5px;font-size:8px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.07em;margin-top:4px;'><i style='display:block;width:6px;height:6px;border-radius:50%;background:"+_wDotCol+";flex:none;'></i>Wellness prom.</div>";
       h += "<div style='font-size:9px;color:#8b9bb4;font-weight:600;margin-top:2px;'>"+_bHoy.length+" registros</div>";
       h += "</div>";
       // Bloque: RPE promedio
-      h += "<div style='flex:1;min-width:110px;background:"+_rpeC2+"15;border:1px solid "+_rpeC2+"40;border-radius:12px;padding:12px 14px;text-align:center;'>";
-      h += "<div style='font-size:28px;font-weight:900;color:"+_rpeC2+";line-height:1;'>"+(_rpeA2!==null?_rpeA2:'—')+"</div>";
-      h += "<div style='font-size:8px;font-weight:800;color:"+_rpeC2+";text-transform:uppercase;letter-spacing:.07em;margin-top:4px;'>RPE prom.</div>";
+      var _rpeAlta = _rpeA2!==null && _rpeA2>=8; // RPE es intensidad, no estado: solo se marca en rojo si es muy alto
+      h += "<div style='flex:1;min-width:110px;background:#141424;border:1px solid rgba(255,255,255,.10);border-radius:12px;padding:12px 14px;text-align:center;'>";
+      h += "<div style='font-size:28px;font-weight:900;color:"+(_rpeA2===null?'#8b9bb4':(_rpeAlta?'#fca5a5':'#e2e8f0'))+";line-height:1;'>"+(_rpeA2!==null?_rpeA2:'—')+"</div>";
+      h += "<div style='display:flex;align-items:center;justify-content:center;gap:5px;font-size:8px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.07em;margin-top:4px;'>"+(_rpeAlta?"<i style='display:block;width:6px;height:6px;border-radius:50%;background:#f87171;flex:none;'></i>":"")+"RPE prom.</div>";
       h += "<div style='font-size:9px;color:#8b9bb4;font-weight:600;margin-top:2px;'>"+(_rpeR2.length>0?_rpeR2.length+' en campo':'sin RPE')+"</div>";
       h += "</div>";
       // Bloque: conteo semáforo
@@ -11133,16 +11140,21 @@ function renderProgramacion() {
     // Sin datos: no mostrar el panel
     if(avgAcwr2===null && avgBProg===null && uaSemEq===0) return;
 
-    var acwrCol2 = avgAcwr2!==null ? (avgAcwr2>1.3 ? ciColorACWR(avgAcwr2).color : '#e2e8f0') : '#8b9bb4'; // color solo si hay precaución/riesgo (>1.3)
+    var acwrCol2 = avgAcwr2===null ? '#8b9bb4' : (avgAcwr2>1.5 ? '#fca5a5' : (avgAcwr2>1.3 ? '#fcd34d' : '#e2e8f0'));
+    // punto: verde = zona óptima (0.8–1.3); ámbar = fuera de zona (<0.8 o 1.3–1.5); rojo = riesgo (>1.5)
+    var acwrDot  = avgAcwr2===null ? '#64748b' : (avgAcwr2>1.5 ? '#f87171' : ((avgAcwr2>1.3 || avgAcwr2<0.8) ? '#fbbf24' : '#4ade80'));
     var acwrLbl2 = avgAcwr2!==null ? ciColorACWR(avgAcwr2).label : '—';
-    var bCol2 = avgBProg!==null ? (avgBProg>=7?'#e2e8f0':avgBProg>=5?'#fbbf24':'#f87171') : '#8b9bb4'; // neutro si ≥ 7
+    var bCol2 = avgBProg===null ? '#8b9bb4' : (avgBProg>=7?'#e2e8f0':avgBProg>=5?'#fcd34d':'#fca5a5');
+    var bDot  = avgBProg===null ? '#64748b' : (avgBProg>=7?'#4ade80':avgBProg>=5?'#fbbf24':'#f87171'); // verde ≥7, ámbar 5–7, rojo <5
+    var _pdot = function(c){ return "<i style='display:block;width:6px;height:6px;border-radius:50%;background:"+c+";flex:none;'></i>"; };
+    var _subSt = "font-size:8px;color:#8b9bb4;font-weight:700;display:flex;align-items:center;justify-content:center;gap:5px;";
 
     h += "<div style='padding:0 28px 16px;'>";
     h += "<div style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 18px;'>";
     h += "<div style='display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;'>";
     h += "<div style='font-size:9px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.10em;'>Carga & Rendimiento · Semana actual</div>";
     h += "<div style='display:flex;gap:6px;align-items:center;'>";
-    h += "<button onclick=\"jornadaAbrirInformeHoy()\" style='font-size:9px;font-weight:700;color:#4ade80;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);border-radius:7px;padding:4px 10px;cursor:pointer;'>📋 Informe de hoy</button>";
+    h += "<button onclick=\"jornadaAbrirInformeHoy()\" style='font-size:9px;font-weight:700;color:#a5b4fc;background:rgba(99,102,241,.14);border:1px solid rgba(99,102,241,.3);border-radius:7px;padding:4px 10px;cursor:pointer;'>Informe de hoy</button>";
     h += "<button onclick=\"irA('dashboard')\" style='font-size:9px;font-weight:700;color:#a5b4fc;background:rgba(99,102,241,.14);border:1px solid rgba(99,102,241,.3);border-radius:7px;padding:4px 10px;cursor:pointer;'>Ver dashboard →</button>";
     h += "</div>";
     h += "</div>";
@@ -11153,7 +11165,7 @@ function renderProgramacion() {
       h += "<div style='flex:1;min-width:90px;background:#141424;border:1px solid rgba(255,255,255,.10);border-radius:10px;padding:10px 12px;text-align:center;'>";
       h += "<div style='font-size:9px;color:#8b9bb4;font-weight:700;text-transform:uppercase;margin-bottom:3px;'>ACWR equipo</div>";
       h += "<div style='font-size:22px;font-weight:900;color:"+acwrCol2+";'>"+avgAcwr2+"</div>";
-      h += "<div style='font-size:8px;color:#8b9bb4;font-weight:700;'>"+acwrLbl2+"</div>";
+      h += "<div style='"+_subSt+"'>"+_pdot(acwrDot)+acwrLbl2+"</div>";
       h += "</div>";
     }
 
@@ -11162,7 +11174,7 @@ function renderProgramacion() {
       h += "<div style='flex:1;min-width:90px;background:#141424;border:1px solid rgba(255,255,255,.10);border-radius:10px;padding:10px 12px;text-align:center;'>";
       h += "<div style='font-size:9px;color:#8b9bb4;font-weight:700;text-transform:uppercase;margin-bottom:3px;'>Bienestar</div>";
       h += "<div style='font-size:22px;font-weight:900;color:"+bCol2+";'>"+avgBProg+"</div>";
-      h += "<div style='font-size:8px;color:#8b9bb4;font-weight:700;'>/ 10 · "+bHoyProg.length+" reg.</div>";
+      h += "<div style='"+_subSt+"'>"+_pdot(bDot)+"/ 10 · "+bHoyProg.length+" reg.</div>";
       h += "</div>";
     }
 
@@ -11176,11 +11188,11 @@ function renderProgramacion() {
     }
 
     // Alertas — solo rojo si hay alertas reales, si no gris neutro
-    var alertaCol = nAlertas>0 ? '#ef4444' : '#94a3b8';
+    var alertaCol = nAlertas>0 ? '#fca5a5' : '#e2e8f0';
     h += "<div style='flex:1;min-width:90px;background:#141424;border:1px solid "+(nAlertas>0?'rgba(239,68,68,.3)':'rgba(255,255,255,.10)')+";border-radius:10px;padding:10px 12px;text-align:center;cursor:pointer;' onclick=\"irA('dashboard');setTimeout(function(){window._dbTab='alertas';renderDashboard();},200);\">";
     h += "<div style='font-size:9px;color:#8b9bb4;font-weight:700;text-transform:uppercase;margin-bottom:3px;'>Alertas ACWR</div>";
     h += "<div style='font-size:22px;font-weight:900;color:"+alertaCol+";'>"+nAlertas+"</div>";
-    h += "<div style='font-size:8px;color:#8b9bb4;font-weight:700;'>"+(nAlertas>0?'jugadores >1.3':'Sin alertas')+"</div>";
+    h += "<div style='"+_subSt+"'>"+_pdot(nAlertas>0?'#f87171':'#4ade80')+(nAlertas>0?'jugadores >1.3':'Sin alertas')+"</div>";
     if(nSinHistorial>0) h += "<div style='font-size:7px;color:#7d8ca3;margin-top:3px;'>"+nSinHistorial+" sin historial</div>";
     h += "</div>";
 
@@ -11191,7 +11203,7 @@ function renderProgramacion() {
   if (mcActivo && mcActivo.data && mcActivo.data.length) {
     h += "<div style='padding:0 28px 20px;'>";
     h += "<div style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:18px;'>";
-    h += "<div style='font-size:9px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:.10em;margin-bottom:14px;'>Microciclo · Semana activa</div>";
+    h += "<div style='font-size:9px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.10em;margin-bottom:14px;'>Microciclo · Semana activa</div>";
     h += "<div style='display:flex;gap:8px;flex-wrap:wrap;'>";
     for (var di3 = 0; di3 < mcActivo.data.length; di3++) {
       var dd3 = mcActivo.data[di3];
@@ -11256,19 +11268,19 @@ function renderProgramacion() {
     if (_prevPP.length > 0 || _prevSesiones > 0) {
       h += "<div style='padding:0 28px 16px;'>";
       h += "<div style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 18px;'>";
-      h += "<div style='font-size:9px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:.10em;margin-bottom:10px;'>Semana pasada · " + _prevLunStr + " — " + _prevDomStr + "</div>";
+      h += "<div style='font-size:9px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.10em;margin-bottom:10px;'>Semana pasada · " + _prevLunStr + " — " + _prevDomStr + "</div>";
       h += "<div style='display:flex;gap:14px;align-items:center;flex-wrap:wrap;'>";
       if (_prevPP.length > 0) {
-        if (_ppV>0) h += "<div style='display:flex;align-items:center;gap:5px;'><span style='font-size:16px;font-weight:900;color:#22c55e;'>"+_ppV+"</span><span style='font-size:9px;color:#64748b;font-weight:700;'>V</span></div>";
-        if (_ppE>0) h += "<div style='display:flex;align-items:center;gap:5px;'><span style='font-size:16px;font-weight:900;color:#eab308;'>"+_ppE+"</span><span style='font-size:9px;color:#64748b;font-weight:700;'>E</span></div>";
-        if (_ppD>0) h += "<div style='display:flex;align-items:center;gap:5px;'><span style='font-size:16px;font-weight:900;color:#ef4444;'>"+_ppD+"</span><span style='font-size:9px;color:#64748b;font-weight:700;'>D</span></div>";
+        if (_ppV>0) h += "<div style='display:flex;align-items:center;gap:5px;'><span style='font-size:16px;font-weight:900;color:#4ade80;'>"+_ppV+"</span><span style='font-size:9px;color:#8b9bb4;font-weight:700;'>V</span></div>";
+        if (_ppE>0) h += "<div style='display:flex;align-items:center;gap:5px;'><span style='font-size:16px;font-weight:900;color:#fbbf24;'>"+_ppE+"</span><span style='font-size:9px;color:#8b9bb4;font-weight:700;'>E</span></div>";
+        if (_ppD>0) h += "<div style='display:flex;align-items:center;gap:5px;'><span style='font-size:16px;font-weight:900;color:#f87171;'>"+_ppD+"</span><span style='font-size:9px;color:#8b9bb4;font-weight:700;'>D</span></div>";
         h += "<div style='width:1px;height:28px;background:rgba(255,255,255,.08);'></div>";
       }
       if (_prevSesiones > 0) {
-        h += "<div style='display:flex;align-items:center;gap:5px;'><span style='font-size:16px;font-weight:900;color:#a5b4fc;'>"+_prevSesiones+"</span><span style='font-size:9px;color:#64748b;font-weight:700;'>SESIONES</span></div>";
+        h += "<div style='display:flex;align-items:center;gap:5px;'><span style='font-size:16px;font-weight:900;color:#e2e8f0;'>"+_prevSesiones+"</span><span style='font-size:9px;color:#8b9bb4;font-weight:700;'>SESIONES</span></div>";
       }
       if (_prevSes > 0) {
-        h += "<div style='display:flex;align-items:center;gap:5px;'><span style='font-size:16px;font-weight:900;color:#6ee7b7;'>"+_prevSes+"</span><span style='font-size:9px;color:#64748b;font-weight:700;'>REG. SESIÓN</span></div>";
+        h += "<div style='display:flex;align-items:center;gap:5px;'><span style='font-size:16px;font-weight:900;color:#e2e8f0;'>"+_prevSes+"</span><span style='font-size:9px;color:#8b9bb4;font-weight:700;'>REG. SESIÓN</span></div>";
       }
       h += "</div></div></div>";
     }
@@ -11282,13 +11294,13 @@ function renderProgramacion() {
   h += "<div style='display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;'>";
   h += "<button onclick=\"window._progMesOff=(window._progMesOff||0)-1;renderProgramacion()\" style='background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:9px;padding:6px 14px;color:#94a3b8;cursor:pointer;font-size:14px;font-weight:700;'>&#8249;</button>";
   h += "<div style='text-align:center;'>";
-  h += "<div style='font-size:9px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:.10em;'>" + (off === 0 ? 'Mes actual' : (Math.abs(off) === 1 ? (off < 0 ? 'Mes anterior' : 'Mes siguiente') : (off < 0 ? (Math.abs(off) + ' meses atrás') : (off + ' meses adelante')))) + "</div>";
+  h += "<div style='font-size:9px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.10em;'>" + (off === 0 ? 'Mes actual' : (Math.abs(off) === 1 ? (off < 0 ? 'Mes anterior' : 'Mes siguiente') : (off < 0 ? (Math.abs(off) + ' meses atrás') : (off + ' meses adelante')))) + "</div>";
   h += "<div style='font-size:18px;font-weight:900;color:#f1f5f9;'>" + mesNombres[vMM] + " " + vYY + "</div>";
   h += "</div>";
   h += "<div style='display:flex;gap:6px;'>";
   if (off !== 0) h += "<button onclick=\"window._progMesOff=0;renderProgramacion()\" style='background:rgba(99,102,241,.18);border:1px solid rgba(99,102,241,.4);border-radius:9px;padding:6px 12px;color:#a5b4fc;cursor:pointer;font-size:11px;font-weight:700;'>Hoy</button>";
   h += "<button onclick=\"window._progMesOff=(window._progMesOff||0)+1;renderProgramacion()\" style='background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:9px;padding:6px 14px;color:#94a3b8;cursor:pointer;font-size:14px;font-weight:700;'>&#8250;</button>";
-  h += "<button onclick=\"_progExportarMes(" + vYY + "," + vMM + ")\" style='background:rgba(99,102,241,.14);border:1px solid rgba(99,102,241,.3);border-radius:9px;padding:6px 12px;color:#818cf8;cursor:pointer;font-size:11px;font-weight:700;' title='Exportar mes como PDF o imagen'>📤 Exportar</button>";
+  h += "<button onclick=\"_progExportarMes(" + vYY + "," + vMM + ")\" style='background:transparent;border:1px solid rgba(255,255,255,.18);border-radius:9px;padding:6px 12px;color:#cbd5e1;cursor:pointer;font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:6px;' title='Exportar mes como PDF o imagen'>"+_INICIO_SVG_EXPORT+" Exportar</button>";
   h += "</div></div>";
 
 
@@ -11453,10 +11465,10 @@ function renderProgramacion() {
   var _proxParts3 = safeArr(EVS).filter(function(e){ return (e.tipo||'').toLowerCase()==='partido' && e.fecha >= todayStr; }).sort(function(a,b){ return a.fecha.localeCompare(b.fecha); }).slice(0,3);
   var mesCortoP = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
   h += "<div style='padding:0 28px 20px;'>";
-  h += "<div style='background:rgba(59,130,246,.06);border:1.5px solid rgba(59,130,246,.2);border-radius:16px;padding:18px;'>";
+  h += "<div style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:18px;'>";
   h += "<div style='display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;'>";
-  h += "<div style='display:flex;align-items:center;gap:8px;'><span style='font-size:16px;'>⚽</span><div style='font-size:9px;font-weight:800;color:#3b82f6;text-transform:uppercase;letter-spacing:.10em;'>Próximos partidos</div></div>";
-  h += "<button onclick=\"irA('microciclo')\" style='font-size:9px;font-weight:800;color:#93c5fd;background:rgba(59,130,246,.15);border:1px solid rgba(59,130,246,.35);border-radius:7px;padding:4px 10px;cursor:pointer;'>+ Agregar</button>";
+  h += "<div style='display:flex;align-items:center;gap:8px;'><div style='font-size:9px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.10em;'>Próximos partidos</div></div>";
+  h += "<button onclick=\"irA('microciclo')\" style='font-size:9px;font-weight:700;color:#cbd5e1;background:transparent;border:1px solid rgba(255,255,255,.18);border-radius:7px;padding:4px 10px;cursor:pointer;'>+ Agregar</button>";
   h += "</div>";
   if(_proxParts3.length){
     h += "<div style='display:flex;flex-direction:column;gap:8px;'>";
@@ -11468,33 +11480,33 @@ function renderProgramacion() {
       var mes     = evParts[1] ? mesCortoP[+evParts[1]-1] : '';
       var rival   = (ev.titulo||'').replace(/^BFC\s*vs\s*/i,'').replace(/^Barranquilla\s*FC\s*vs\s*/i,'').trim() || (ev.titulo||'Sin rival');
       var esPrx   = idx === 0;
-      var urgCol  = evDiff===0?'#22c55e':evDiff===1?'#a3e635':evDiff!==null&&evDiff<=3?'#eab308':'#93c5fd';
+      var urgCol  = esPrx ? '#a5b4fc' : '#cbd5e1'; // el siguiente partido en índigo; el resto neutro
       var urgTxt  = evDiff===null?'':evDiff===0?'¡HOY!':evDiff===1?'Mañana':evDiff+' días';
-      var rowBg   = esPrx ? 'rgba(59,130,246,.2)' : 'rgba(59,130,246,.08)';
-      var rowBord = esPrx ? 'rgba(59,130,246,.55)' : 'rgba(59,130,246,.2)';
+      var rowBg   = esPrx ? 'rgba(99,102,241,.14)' : '#10101e';
+      var rowBord = esPrx ? 'rgba(165,180,252,.35)' : 'rgba(255,255,255,.09)';
       h += "<div style='display:flex;align-items:center;gap:14px;background:"+rowBg+";border:1px solid "+rowBord+";border-radius:12px;padding:12px 16px;'>";
-      h += "<div style='min-width:38px;text-align:center;background:rgba(59,130,246,.2);border-radius:9px;padding:5px 4px;'>";
-      h += "<div style='font-size:"+(esPrx?'20':'16')+"px;font-weight:900;color:#93c5fd;line-height:1;'>"+dia+"</div>";
-      h += "<div style='font-size:8px;font-weight:800;color:#3b82f6;text-transform:uppercase;'>"+mes+"</div>";
+      h += "<div style='min-width:38px;text-align:center;background:rgba(255,255,255,.06);border-radius:9px;padding:5px 4px;'>";
+      h += "<div style='font-size:"+(esPrx?'20':'16')+"px;font-weight:900;color:"+(esPrx?'#a5b4fc':'#e2e8f0')+";line-height:1;'>"+dia+"</div>";
+      h += "<div style='font-size:8px;font-weight:800;color:#8b9bb4;text-transform:uppercase;'>"+mes+"</div>";
       h += "</div>";
       h += "<div style='flex:1;min-width:0;'>";
       h += "<div style='font-size:"+(esPrx?'15':'13')+"px;font-weight:900;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'>vs "+escHtml(rival)+"</div>";
       var _subItems = [];
-      if(ev.hora) _subItems.push('🕐 '+ev.hora);
-      if(ev.lugar) _subItems.push('📍 '+escHtml(ev.lugar));
-      if(_subItems.length) h += "<div style='font-size:10px;color:#64748b;margin-top:2px;'>"+_subItems.join(' · ')+"</div>";
+      if(ev.hora) _subItems.push(escHtml(String(ev.hora)));
+      if(ev.lugar) _subItems.push("<span style='display:inline-flex;align-items:center;gap:3px;vertical-align:-1px;'>"+_INICIO_SVG_PIN+escHtml(ev.lugar)+"</span>");
+      if(_subItems.length) h += "<div style='font-size:10px;color:#8b9bb4;margin-top:2px;'>"+_subItems.join(' · ')+"</div>";
       h += "</div>";
       h += "<div style='text-align:right;'>";
       h += "<div style='font-size:"+(esPrx?'18':'14')+"px;font-weight:900;color:"+urgCol+";white-space:nowrap;'>"+urgTxt+"</div>";
-      if(esPrx && evDiff!==null && evDiff>0) h += "<div style='font-size:8px;color:#475569;font-weight:700;'>días</div>";
+      if(esPrx && evDiff!==null && evDiff>0) h += "<div style='font-size:8px;color:#8b9bb4;font-weight:700;'>días</div>";
       h += "</div>";
       h += "</div>";
     });
     h += "</div>";
   } else {
     h += "<div style='text-align:center;padding:16px;'>";
-    h += "<div style='font-size:11px;color:#475569;font-weight:600;'>Sin partidos programados próximamente</div>";
-    h += "<div style='font-size:10px;color:#334155;margin-top:3px;'>Agrégalos desde Microciclo</div>";
+    h += "<div style='font-size:11px;color:#8b9bb4;font-weight:600;'>Sin partidos programados próximamente</div>";
+    h += "<div style='font-size:10px;color:#7d8ca3;margin-top:3px;'>Agrégalos desde Microciclo</div>";
     h += "</div>";
   }
   h += "</div></div>";
@@ -11510,15 +11522,15 @@ function renderProgramacion() {
   h += "<div style='padding:0 28px 28px;'>";
   h += "<div style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 18px;'>";
   h += "<div style='display:flex;align-items:center;gap:10px;margin-bottom:8px;'>";
-  h += "<span style='font-size:16px;'>📌</span>";
-  h += "<div style='font-size:9px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:.08em;'>Aviso del día para el staff &mdash; " + todayD + " de " + mesNombres[mm] + "</div>";
+  h += "<span style='display:inline-flex;color:#8b9bb4;'>"+_INICIO_SVG_NOTA+"</span>";
+  h += "<div style='font-size:9px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.08em;'>Aviso del día para el staff &mdash; " + todayD + " de " + mesNombres[mm] + "</div>";
   h += "<div style='margin-left:auto;font-size:9px;color:#22c55e;font-weight:700;'>🔄 Sincronizado</div>";
   h += "</div>";
   h += "<div style='display:flex;gap:8px;align-items:center;'>";
   h += "<input type='text' id='_prog_nota_inp' value='" + notaValHoy.replace(/'/g,'&#39;').replace(/</g,'&lt;') + "' placeholder='Aviso para el cuerpo técnico hoy…' maxlength='120'";
   h += " style='flex:1;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:9px;padding:8px 12px;font-size:13px;font-weight:600;color:#cbd5e1;outline:none;'>";
   h += "<button onclick=\"(function(){ var v=document.getElementById('_prog_nota_inp').value.trim(); var idx=-1; for(var i=0;i<EVS.length;i++){if(EVS[i].tipo==='nota_staff'&&EVS[i].fecha==='" + todayStr + "'){idx=i;break;}} if(v){if(idx>=0){EVS[idx].titulo=v;}else{EVS.push({id:'ns_'+Date.now(),tipo:'nota_staff',fecha:'" + todayStr + "',titulo:v,autor:'staff'});} } else { if(idx>=0) EVS.splice(idx,1); } try{localStorage.setItem('bfc_evs',JSON.stringify(EVS));}catch(e){} if(typeof fbGuardar==='function') fbGuardar(); renderProgramacion(); })()\"";
-  h += " style='background:rgba(99,102,241,.3);border:1px solid rgba(99,102,241,.5);border-radius:9px;padding:8px 16px;color:#a5b4fc;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;'>Publicar</button>";
+  h += " style='background:#6366f1;border:1px solid #6366f1;border-radius:9px;padding:8px 16px;color:#fff;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;'>Publicar</button>";
   h += "</div></div></div>";
 
   el.innerHTML = h;
