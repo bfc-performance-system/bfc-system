@@ -3417,7 +3417,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.132';
+var BFC_APP_VERSION = '20261213.134';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -11254,7 +11254,7 @@ function renderProgramacion() {
       if (!dd3.fecha) continue;
       var esHoyMc = dd3.fecha === todayStr;
       var _tipoMc = (dd3.tipo||'').toLowerCase();
-      var _esPartMc = _tipoMc === 'partido' || (dd3.carga||'').toLowerCase() === 'partido';
+      var _esPartMc = _tipoMc === 'partido' || (dd3.carga||'').toLowerCase() === 'partido' || String(dd3.rel||'').trim().toUpperCase() === 'MD';
       var _esDescMc = _tipoMc === 'descanso';
       var _bgMc = '#10101e', _bordMc = '1px solid rgba(255,255,255,.09)', _relColMc = '#e2e8f0';
       if (esHoyMc) { _bgMc = 'rgba(99,102,241,.14)'; _bordMc = '2px solid #6366f1'; }
@@ -11359,7 +11359,7 @@ function renderProgramacion() {
     // Días pasados (antes del lunes de la semana activa) sin resultado registrado
     // se muestran apagados para no confundir con la semana activa
     var _esPasado = esEsteMes && dStr2 < _lunStr;
-    var _esPartCal = (tprin2 === 'partido') || !!rinf2;
+    var _esPartCal = (tprin2 === 'partido') || !!rinf2 || (!!mc4 && String(mc4.rel||'').trim().toUpperCase() === 'MD');
     var _enSemAct = esEsteMes && dStr2 >= _lunStr && dStr2 <= _domStr;
     var cbg2, cbord2, cshadow2 = '';
     if (esHoy2) {
@@ -35339,14 +35339,18 @@ function bfcLimpiarChat(){
 
   function iniciar() {
     var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
-    var b = document.createElement('button'); b.id = 'sigi-fab'; b.type = 'button'; b.onclick = function () { abrir(false); }; document.body.appendChild(b);
+    /* v.133: botón flotante «Área Médica» retirado (sin médico en el club). El módulo SIGI sigue disponible vía window.SIGI. */
     var m = document.createElement('div'); m.id = 'sigi-m'; m.onclick = function (e) { if (e.target === m) cerrar(); }; document.body.appendChild(m);
+    /* v.134: SIGI DESACTIVADO (sin médico en el club): ya no consulta disponibilidad ni envía datos automáticamente.
+       Para reactivarlo: window.SIGI.activar() */
+  }
+  function activar() {
     pintaBadge(); traer(); setInterval(traer, 30 * 60000);
     if (typeof window.guardar === 'function' && !window.guardar._sigi) {
       var orig = window.guardar; window.guardar = function () { var r = orig.apply(this, arguments); try { programar(); } catch (e) {} return r; }; window.guardar._sigi = true;
     }
   }
-  window.SIGI = { enviar: function () { return enviar(false); }, traer: traer, abrir: abrir, datos: function () { return { jugadores: jugadores(), calendario: calendario(), carga: carga(), wellness: wellness() }; } };
+  window.SIGI = { activar: activar, enviar: function () { return enviar(false); }, traer: traer, abrir: abrir, datos: function () { return { jugadores: jugadores(), calendario: calendario(), carga: carga(), wellness: wellness() }; } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();
 
