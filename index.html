@@ -3362,7 +3362,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.124';
+var BFC_APP_VERSION = '20261213.125';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -10546,6 +10546,10 @@ function jornadaExportarInformeHoy(){
 var _INICIO_CARGA_NIVEL = {'baja':1,'baja-media':2,'media':3,'media-alta':4,'alta':5,'muy alta':6};
 var _INICIO_SVG_VIDEO = "<svg viewBox='0 0 16 16' width='13' height='13' fill='none' stroke='currentColor' stroke-width='1.4' stroke-linejoin='round' aria-hidden='true'><rect x='1.5' y='3' width='13' height='10' rx='2.5'/><path d='M6.6 5.9v4.2l3.6-2.1z' fill='currentColor' stroke='none'/></svg>";
 var _INICIO_SVG_NOTA = "<svg viewBox='0 0 16 16' width='13' height='13' fill='none' stroke='currentColor' stroke-width='1.4' stroke-linejoin='round' aria-hidden='true'><path d='M2.5 3.5a1.5 1.5 0 0 1 1.5-1.5h8a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H8l-3 2.5V11H4a1.5 1.5 0 0 1-1.5-1.5z'/><path d='M5.5 5.5h5M5.5 7.7h3' stroke-linecap='round'/></svg>";
+var _INICIO_SVG_SES = "<svg viewBox='0 0 16 16' width='15' height='15' fill='none' stroke='currentColor' stroke-width='1.4' stroke-linejoin='round' stroke-linecap='round' aria-hidden='true' style='flex:none'><rect x='3' y='2.5' width='10' height='11.5' rx='2'/><path d='M6 2.5h4v1.6H6z' fill='currentColor'/><path d='M5.6 8.4l1.6 1.6 3.2-3.4'/></svg>";
+var _INICIO_SVG_PLAN = "<svg viewBox='0 0 16 16' width='15' height='15' fill='none' stroke='currentColor' stroke-width='1.4' stroke-linejoin='round' stroke-linecap='round' aria-hidden='true' style='flex:none'><rect x='3' y='2.5' width='10' height='11.5' rx='2'/><path d='M6 2.5h4v1.6H6z' fill='currentColor'/><path d='M5.6 8h4.8M5.6 10.6h3'/></svg>";
+var _INICIO_SVG_PEND = "<svg viewBox='0 0 16 16' width='15' height='15' fill='none' stroke='currentColor' stroke-width='1.4' stroke-linejoin='round' stroke-dasharray='2 2' aria-hidden='true' style='flex:none'><rect x='3' y='2.5' width='10' height='11.5' rx='2'/></svg>";
+var _INICIO_SVG_CHECK = "<svg viewBox='0 0 16 16' width='14' height='14' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true' style='flex:none'><circle cx='8' cy='8' r='6.2' stroke-width='1.4'/><path d='M5.2 8.2l1.9 1.9 3.7-4'/></svg>";
 var _INICIO_SVG_PIN = "<svg viewBox='0 0 16 16' width='8' height='8' fill='none' stroke='currentColor' stroke-width='1.6' stroke-linejoin='round' aria-hidden='true' style='flex:none'><path d='M8 14.5s4.5-4.2 4.5-7.7a4.5 4.5 0 0 0-9 0c0 3.5 4.5 7.7 4.5 7.7z'/><circle cx='8' cy='6.8' r='1.6'/></svg>";
 function inicioCargaHtml(carga, tipo, mini){
   var c = String(carga||'').toLowerCase().trim().replace(/_/g,'-');
@@ -10780,7 +10784,7 @@ function renderProgramacion() {
 
   var _sesBg2   = '#0e0e1a';
   var _sesBord2 = 'rgba(255,255,255,.12)'; // borde neutro siempre
-  var _cardAccent = '#94a3b8'; // color neutro para cabecera siempre
+  var _cardAccent = '#8b9bb4'; // color neutro para cabecera siempre
 
   // Click: solo en modo hoy sin sesión → va a sesión del día
   var _sesDivClick = (!_modoManana && !_cardSes) ? "onclick=\"irA('sesion')\" " : "";
@@ -10793,7 +10797,7 @@ function renderProgramacion() {
   // Cabecera — siempre gris neutro, con emoji calendario
   h += "<div style='display:flex;align-items:center;gap:6px;margin-bottom:8px;'>";
   h += "<div style='font-size:9px;font-weight:800;color:"+_cardAccent+";text-transform:uppercase;letter-spacing:.10em;'>"
-    + "📅 " + (_modoManana ? 'Mañana' : 'Hoy')
+    + (_modoManana ? 'Mañana' : 'Hoy')
     + " · " + _cardDia + " de " + mesNombres[_cardMes] + "</div>";
   if(_modoManana) h += "<span style='font-size:8px;font-weight:700;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);color:#94a3b8;border-radius:5px;padding:1px 6px;margin-left:auto;'>+14:00</span>";
   h += "</div>";
@@ -10801,11 +10805,11 @@ function renderProgramacion() {
   // Código día + badge carga + CDEF (todo en una sola fila)
   var _cardSesValid = _cardSes && (_cardSes.fecha || _cardSes.fechaSes || '') === _cardFecha ? _cardSes : null;
   if (_cardMcDia) {
-    var cargaC = cargaColor[(_cardMcDia.carga||'').toLowerCase()] || '#94a3b8';
     h += "<div style='display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;'>";
     h += "<span style='font-size:20px;font-weight:900;color:#f1f5f9;letter-spacing:-.5px;'>" + (_cardMcDia.rel||'—') + "</span>";
-    // Badge carga: único elemento con color semafórico
-    h += "<span style='font-size:11px;font-weight:900;padding:3px 10px;border-radius:7px;background:"+cargaC+"30;border:1.5px solid "+cargaC+"88;color:"+cargaC+";text-transform:uppercase;letter-spacing:.04em;'>" + (_cardMcDia.carga||'—') + "</span>";
+    // Nivel de carga: barra de 6 segmentos en un solo tono (igual que semana activa y calendario).
+    // En día de descanso se muestra el nivel igualmente (no solo la palabra "Descanso") para no perder el dato.
+    h += "<span style='display:inline-flex;margin-bottom:-5px;'>" + inicioCargaHtml(_cardMcDia.carga, (_cardMcDia.tipo||'').toLowerCase()==='descanso' ? '' : _cardMcDia.tipo) + "</span>";
     // CDEF en la misma fila, gris neutro
     if (_cardSesValid && _cardSesValid.cdefSel) {
       h += "<span style='margin-left:2px;'>" + cdefHtml(_cardSesValid.cdefSel) + "</span>";
@@ -10814,14 +10818,14 @@ function renderProgramacion() {
     if (_cardMcDia.tipo && _cardMcDia.tipo !== 'descanso') {
       h += "<div style='font-size:10px;font-weight:700;color:#cbd5e1;margin-bottom:6px;'>"
         + (_cardMcDia.tipo||'').charAt(0).toUpperCase() + (_cardMcDia.tipo||'').slice(1)
-        + (_cardMcDia.contenido ? ' · <span style="color:#475569;font-weight:600;">' + (_cardMcDia.contenido.split('\\n')[0]||'').slice(0,40) + '</span>' : '')
+        + (_cardMcDia.contenido ? ' · <span style="color:#8b9bb4;font-weight:600;">' + (_cardMcDia.contenido.split('\\n')[0]||'').slice(0,40) + '</span>' : '')
         + "</div>";
     }
   }
 
   // Día de descanso (solo si no hay sesión)
   if (!_cardSesValid && _cardMcDia && _cardMcDia.tipo === 'descanso') {
-    h += "<div style='font-size:11px;color:#64748b;font-weight:600;margin-bottom:6px;'>Día de descanso</div>";
+    h += "<div style='font-size:11px;color:#8b9bb4;font-weight:600;margin-bottom:6px;'>Día de descanso</div>";
   }
 
   // Sub-card sesión — siempre en neutro blanco/gris
@@ -10830,7 +10834,7 @@ function renderProgramacion() {
     var _sesLabel = _modoManana ? 'Sesión planificada' : 'Sesión registrada';
     var _sesIcon  = _modoManana ? '📋' : '📋';
     h += "<div style='display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:9px;margin-top:4px;'>";
-    h += "<span style='font-size:14px;'>"+_sesIcon+"</span>";
+    h += "<span style='display:inline-flex;color:#a5b4fc;'>"+(_modoManana ? _INICIO_SVG_PLAN : _INICIO_SVG_SES)+"</span>";
     h += "<div style='flex:1;'>";
     h += "<div style='font-size:11px;font-weight:800;color:#e2e8f0;'>"+_sesLabel+"</div>";
     h += "</div>";
@@ -10839,18 +10843,18 @@ function renderProgramacion() {
   } else if (!_modoManana) {
     // Hoy sin sesión
     h += "<div style='display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(100,116,139,.1);border:1px solid rgba(100,116,139,.2);border-radius:9px;margin-top:4px;'>";
-    h += "<span style='font-size:14px;'>⬜</span>";
+    h += "<span style='display:inline-flex;color:#8b9bb4;'>"+_INICIO_SVG_PEND+"</span>";
     h += "<div style='flex:1;'>";
     h += "<div style='font-size:11px;font-weight:800;color:#94a3b8;'>Sesión pendiente</div>";
-    h += "<div style='font-size:9px;color:#475569;margin-top:1px;'>Toca para registrar →</div>";
+    h += "<div style='font-size:9px;color:#8b9bb4;margin-top:1px;'>Toca para registrar →</div>";
     h += "</div></div>";
   } else {
     // Mañana sin sesión planificada
     h += "<div style='display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(100,116,139,.08);border:1px solid rgba(100,116,139,.2);border-radius:9px;margin-top:4px;'>";
-    h += "<span style='font-size:14px;'>📋</span>";
+    h += "<span style='display:inline-flex;color:#8b9bb4;'>"+_INICIO_SVG_PLAN+"</span>";
     h += "<div style='flex:1;'>";
     h += "<div style='font-size:11px;font-weight:800;color:#94a3b8;'>Sin sesión planificada</div>";
-    h += "<div style='font-size:9px;color:#475569;margin-top:1px;'>No hay sesión registrada para mañana</div>";
+    h += "<div style='font-size:9px;color:#8b9bb4;margin-top:1px;'>No hay sesión registrada para mañana</div>";
     h += "</div></div>";
   }
 
@@ -10858,7 +10862,7 @@ function renderProgramacion() {
 
   // Card: Disponibilidad superficial
   h += "<div style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px 14px;'>";
-  h += "<div style='font-size:9px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:.10em;margin-bottom:8px;'>Disponibilidad</div>";
+  h += "<div style='font-size:9px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.10em;margin-bottom:8px;'>Disponibilidad</div>";
   h += "<div style='display:flex;gap:6px;flex-wrap:wrap;'>";
   [
     {lbl:'Aptos',    val:disp.aptos,     col:'#4ade80'},
@@ -10867,8 +10871,8 @@ function renderProgramacion() {
     {lbl:'Lesion.',  val:disp.lesionados,col:'#a78bfa'}
   ].forEach(function(p){
     h += "<div style='background:#141424;border:1px solid rgba(255,255,255,.10);border-radius:10px;padding:6px 10px;text-align:center;min-width:52px;flex:1;'>";
-    h += "<div style='font-size:18px;font-weight:900;color:"+p.col+";line-height:1.1;'>"+p.val+"</div>";
-    h += "<div style='font-size:8px;color:#64748b;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin-top:2px;'>"+p.lbl+"</div>";
+    h += "<div style='font-size:18px;font-weight:900;color:#e2e8f0;line-height:1.1;'>"+p.val+"</div>";
+    h += "<div style='display:flex;align-items:center;justify-content:center;gap:4px;font-size:8px;color:#8b9bb4;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin-top:2px;'><i style='display:block;width:6px;height:6px;border-radius:50%;background:"+p.col+";flex:none;'></i>"+p.lbl+"</div>";
     h += "</div>";
   });
   h += "</div></div>";
@@ -10887,26 +10891,26 @@ function renderProgramacion() {
     // RPE post-sesión promedio del día
     var _rpeRegs = safeArr(BIEN).filter(function(b){ return b.fecha===todayStr && b.rpe_post>0; });
     var _rpeAvg  = _rpeRegs.length ? Math.round(_rpeRegs.reduce(function(a,b){ return a+(b.rpe_post||0); },0)/_rpeRegs.length*10)/10 : null;
-    var _rpeCol  = _rpeAvg===null ? '#475569' : (_rpeAvg>=8?'#ef4444':_rpeAvg>=6?'#f97316':_rpeAvg>=4?'#eab308':'#22c55e');
+    var _rpeCol  = _rpeAvg===null ? '#8b9bb4' : (_rpeAvg>=8?'#ef4444':'#e2e8f0'); // neutro; rojo solo si promedio ≥ 8
     h += "<div onclick=\"window._ciTab='resumen';irA('cargainterna')\" style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px 14px;cursor:pointer;transition:border-color .2s,box-shadow .2s;' onmouseover=\"this.style.borderColor='rgba(255,255,255,.22)';this.style.boxShadow='0 0 0 3px rgba(255,255,255,.04)'\" onmouseout=\"this.style.borderColor='rgba(255,255,255,.12)';this.style.boxShadow='none'\">";
-    h += "<div style='font-size:9px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:.10em;margin-bottom:6px;'>Wellness · Hoy</div>";
+    h += "<div style='font-size:9px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.10em;margin-bottom:6px;'>Wellness · Hoy</div>";
     // Fila: número wellness + badge RPE al lado
     h += "<div style='display:flex;align-items:center;gap:10px;margin-bottom:4px;'>";
     h += "<div style='display:flex;align-items:baseline;gap:5px;'>";
     h += "<span style='font-size:24px;font-weight:900;color:"+_wCol+";line-height:1;'>"+_wHoy+"</span>";
-    h += "<span style='font-size:12px;font-weight:700;color:#475569;'>/ "+_wTotal+"</span>";
-    h += "<span style='font-size:14px;margin-left:3px;'>"+_wIcon+"</span>";
+    h += "<span style='font-size:12px;font-weight:700;color:#8b9bb4;'>/ "+_wTotal+"</span>";
+    if(_wOk) h += "<span style='display:inline-flex;margin-left:3px;color:#a5b4fc;align-self:center;' role='img' aria-label='Wellness completo'>"+_INICIO_SVG_CHECK+"</span>";
     h += "</div>";
     // Badge RPE
     var _rpeDisplay = _rpeAvg !== null ? _rpeAvg : '—';
-    var _rpeDispCol = _rpeAvg !== null ? _rpeCol : '#374151';
+    var _rpeDispCol = _rpeAvg !== null ? _rpeCol : '#7d8ca3';
     h += "<div style='margin-left:auto;text-align:center;background:"+(_rpeAvg!==null?_rpeCol+"18":"#141424")+";border:1px solid "+(_rpeAvg!==null?_rpeCol+"55":"rgba(255,255,255,.10)")+";border-radius:8px;padding:4px 8px;min-width:44px;'>";
     h += "<div style='font-size:15px;font-weight:900;color:"+_rpeDispCol+";line-height:1;'>"+_rpeDisplay+"</div>";
     h += "<div style='font-size:7px;font-weight:800;color:"+_rpeDispCol+";text-transform:uppercase;letter-spacing:.05em;margin-top:1px;'>RPE</div>";
     h += "</div>";
     h += "</div>";
     h += "<div style='font-size:10px;font-weight:800;color:"+_wCol+";margin-bottom:1px;'>"+_wLabel+"</div>";
-    h += "<div style='font-size:9px;color:#64748b;font-weight:600;'>"+_wSub+"</div>";
+    h += "<div style='font-size:9px;color:#8b9bb4;font-weight:600;'>"+_wSub+"</div>";
     // Barra progreso compacta
     h += "<div style='background:rgba(255,255,255,.07);border-radius:99px;height:3px;overflow:hidden;margin-top:6px;'>";
     h += "<div style='width:"+_wBarW+"%;height:100%;background:rgba(241,245,249,.5);border-radius:99px;transition:width .4s;'></div>";
@@ -10940,9 +10944,9 @@ function renderProgramacion() {
         }
       });
       var _wAvgTotal = _wScores.length>0 ? Math.round(_wScores.reduce(function(a,v){return a+v;},0)/_wScores.length*10)/10 : null;
-      var _wAvgCol = _wAvgTotal===null?'#475569':(_wAvgTotal<5?'#ef4444':_wAvgTotal<7?'#fbbf24':'#4ade80');
+      var _wAvgCol = _wAvgTotal===null?'#8b9bb4':(_wAvgTotal<5?'#f87171':_wAvgTotal<7?'#fbbf24':'#e2e8f0'); // neutro si ≥ 7
       var _wAvgLabel = _wAvgTotal===null?'—':_wAvgTotal.toFixed(1);
-      var _wAvgEmoji = _wAvgTotal===null?'':(_wAvgTotal<5?'🔴':_wAvgTotal<7?'🟡':'🟢');
+      var _wAvgEmoji = '';
       // Conteo semáforo
       var _nRojo=0,_nAmar=0,_nVerde=0;
       _bHoy.forEach(function(b){
@@ -10969,14 +10973,14 @@ function renderProgramacion() {
         return true;
       });
       var _rpeA2 = _rpeR2.length ? Math.round(_rpeR2.reduce(function(a,b){ return a+(b.rpe_post||0); },0)/_rpeR2.length*10)/10 : null;
-      var _rpeC2 = _rpeA2===null?'#475569':(_rpeA2>=8?'#ef4444':_rpeA2>=6?'#f97316':_rpeA2>=4?'#eab308':'#22c55e');
+      var _rpeC2 = _rpeA2===null?'#8b9bb4':(_rpeA2>=8?'#f87171':'#e2e8f0'); // neutro; rojo solo si ≥ 8
 
       h += "<div style='padding:0 28px 16px;'>";
       h += "<div style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px 18px;'>";
       // Header con badge "JORNADA CERRADA"
       h += "<div style='display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px;'>";
-      h += "<div style='font-size:9px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:.10em;'>Wellness · Resumen jornada</div>";
-      h += "<div style='font-size:9px;font-weight:800;color:#22c55e;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);border-radius:99px;padding:3px 9px;text-transform:uppercase;letter-spacing:.06em;'>✓ Jornada cerrada</div>";
+      h += "<div style='font-size:9px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.10em;'>Wellness · Resumen jornada</div>";
+      h += "<div style='display:inline-flex;align-items:center;gap:5px;font-size:9px;font-weight:800;color:#a5b4fc;background:rgba(99,102,241,.12);border:1px solid rgba(165,180,252,.28);border-radius:99px;padding:3px 9px;text-transform:uppercase;letter-spacing:.06em;'>"+_INICIO_SVG_CHECK+"Jornada cerrada</div>";
       h += "</div>";
       // Fila de métricas
       h += "<div style='display:flex;align-items:stretch;gap:12px;flex-wrap:wrap;'>";
@@ -10984,22 +10988,22 @@ function renderProgramacion() {
       h += "<div style='flex:1;min-width:110px;background:"+_wAvgCol+"15;border:1px solid "+_wAvgCol+"40;border-radius:12px;padding:12px 14px;text-align:center;'>";
       h += "<div style='font-size:28px;font-weight:900;color:"+_wAvgCol+";line-height:1;'>"+_wAvgEmoji+" "+_wAvgLabel+"<span style='font-size:14px;font-weight:600;opacity:.55'>/10</span></div>";
       h += "<div style='font-size:8px;font-weight:800;color:"+_wAvgCol+";text-transform:uppercase;letter-spacing:.07em;margin-top:4px;'>Wellness prom.</div>";
-      h += "<div style='font-size:9px;color:#64748b;font-weight:600;margin-top:2px;'>"+_bHoy.length+" registros</div>";
+      h += "<div style='font-size:9px;color:#8b9bb4;font-weight:600;margin-top:2px;'>"+_bHoy.length+" registros</div>";
       h += "</div>";
       // Bloque: RPE promedio
       h += "<div style='flex:1;min-width:110px;background:"+_rpeC2+"15;border:1px solid "+_rpeC2+"40;border-radius:12px;padding:12px 14px;text-align:center;'>";
       h += "<div style='font-size:28px;font-weight:900;color:"+_rpeC2+";line-height:1;'>"+(_rpeA2!==null?_rpeA2:'—')+"</div>";
       h += "<div style='font-size:8px;font-weight:800;color:"+_rpeC2+";text-transform:uppercase;letter-spacing:.07em;margin-top:4px;'>RPE prom.</div>";
-      h += "<div style='font-size:9px;color:#64748b;font-weight:600;margin-top:2px;'>"+(_rpeR2.length>0?_rpeR2.length+' en campo':'sin RPE')+"</div>";
+      h += "<div style='font-size:9px;color:#8b9bb4;font-weight:600;margin-top:2px;'>"+(_rpeR2.length>0?_rpeR2.length+' en campo':'sin RPE')+"</div>";
       h += "</div>";
       // Bloque: conteo semáforo
       h += "<div style='flex:1;min-width:110px;background:#141424;border:1px solid rgba(255,255,255,.10);border-radius:12px;padding:12px 14px;text-align:center;'>";
       h += "<div style='display:flex;justify-content:center;gap:8px;'>";
-      if(_nRojo>0)   h += "<div style='text-align:center;'><div style='font-size:20px;font-weight:900;color:#f87171;'>"+_nRojo+"</div><div style='font-size:8px;color:#f87171;font-weight:700;'>🔴</div></div>";
-      if(_nAmar>0)   h += "<div style='text-align:center;'><div style='font-size:20px;font-weight:900;color:#fbbf24;'>"+_nAmar+"</div><div style='font-size:8px;color:#fbbf24;font-weight:700;'>🟡</div></div>";
-      if(_nVerde>0)  h += "<div style='text-align:center;'><div style='font-size:20px;font-weight:900;color:#4ade80;'>"+_nVerde+"</div><div style='font-size:8px;color:#4ade80;font-weight:700;'>🟢</div></div>";
+      if(_nRojo>0)   h += "<div style='text-align:center;'><div style='font-size:20px;font-weight:900;color:#f87171;'>"+_nRojo+"</div><i style='display:block;width:7px;height:7px;border-radius:50%;background:#f87171;margin:3px auto 0;'></i></div>";
+      if(_nAmar>0)   h += "<div style='text-align:center;'><div style='font-size:20px;font-weight:900;color:#fbbf24;'>"+_nAmar+"</div><i style='display:block;width:7px;height:7px;border-radius:50%;background:#fbbf24;margin:3px auto 0;'></i></div>";
+      if(_nVerde>0)  h += "<div style='text-align:center;'><div style='font-size:20px;font-weight:900;color:#4ade80;'>"+_nVerde+"</div><i style='display:block;width:7px;height:7px;border-radius:50%;background:#4ade80;margin:3px auto 0;'></i></div>";
       h += "</div>";
-      h += "<div style='font-size:8px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:.07em;margin-top:6px;'>Semáforo</div>";
+      h += "<div style='font-size:8px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.07em;margin-top:6px;'>Semáforo</div>";
       h += "</div>";
       h += "</div>"; // end metrics row
       h += "</div></div>"; // end card + padding
@@ -11041,8 +11045,8 @@ function renderProgramacion() {
     h += "<div style='padding:0 28px 16px;'>";
     h += "<div style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:16px 18px;'>";
     h += "<div style='display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px;'>";
-    h += "<div style='font-size:9px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:.10em;'>Wellness · Semáforo hoy</div>";
-    h += "<div style='font-size:9px;color:#475569;font-weight:600;'>clic para ver detalle</div>";
+    h += "<div style='font-size:9px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.10em;'>Wellness · Semáforo hoy</div>";
+    h += "<div style='font-size:9px;color:#8b9bb4;font-weight:600;'>clic para ver detalle</div>";
     h += "</div>";
 
     function _progWChip(e, bgCol, bdrCol, txtCol){
@@ -11079,11 +11083,11 @@ function renderProgramacion() {
     }
     if(_wPendiente.length){
       h += "<div>";
-      h += "<div style='font-size:9px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;'>⏳ Pendiente ("+_wPendiente.length+")</div>";
+      h += "<div style='font-size:9px;font-weight:700;color:#8b9bb4;text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;'>⏳ Pendiente ("+_wPendiente.length+")</div>";
       h += "<div style='display:flex;flex-wrap:wrap;gap:6px;'>";
       _wPendiente.forEach(function(e){
         h += "<div style='display:inline-flex;align-items:center;gap:5px;padding:5px 10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:99px;'>";
-        h += "<span style='font-size:11px;color:#475569;font-weight:700;'>"+escHtml(e.nombre)+"</span>";
+        h += "<span style='font-size:11px;color:#8b9bb4;font-weight:700;'>"+escHtml(e.nombre)+"</span>";
         if(e.rpe) h += "<span style='font-size:9px;color:#94a3b8;font-weight:700;'>RPE "+e.rpe+"</span>";
         h += "</div>";
       });
@@ -11129,14 +11133,14 @@ function renderProgramacion() {
     // Sin datos: no mostrar el panel
     if(avgAcwr2===null && avgBProg===null && uaSemEq===0) return;
 
-    var acwrCol2 = avgAcwr2!==null ? ciColorACWR(avgAcwr2).color : '#9ca3af';
+    var acwrCol2 = avgAcwr2!==null ? (avgAcwr2>1.3 ? ciColorACWR(avgAcwr2).color : '#e2e8f0') : '#8b9bb4'; // color solo si hay precaución/riesgo (>1.3)
     var acwrLbl2 = avgAcwr2!==null ? ciColorACWR(avgAcwr2).label : '—';
-    var bCol2 = avgBProg!==null ? (avgBProg>=7?'#22c55e':avgBProg>=5?'#eab308':'#ef4444') : '#9ca3af';
+    var bCol2 = avgBProg!==null ? (avgBProg>=7?'#e2e8f0':avgBProg>=5?'#fbbf24':'#f87171') : '#8b9bb4'; // neutro si ≥ 7
 
     h += "<div style='padding:0 28px 16px;'>";
     h += "<div style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 18px;'>";
     h += "<div style='display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;'>";
-    h += "<div style='font-size:9px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:.10em;'>Carga & Rendimiento · Semana actual</div>";
+    h += "<div style='font-size:9px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.10em;'>Carga & Rendimiento · Semana actual</div>";
     h += "<div style='display:flex;gap:6px;align-items:center;'>";
     h += "<button onclick=\"jornadaAbrirInformeHoy()\" style='font-size:9px;font-weight:700;color:#4ade80;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);border-radius:7px;padding:4px 10px;cursor:pointer;'>📋 Informe de hoy</button>";
     h += "<button onclick=\"irA('dashboard')\" style='font-size:9px;font-weight:700;color:#a5b4fc;background:rgba(99,102,241,.14);border:1px solid rgba(99,102,241,.3);border-radius:7px;padding:4px 10px;cursor:pointer;'>Ver dashboard →</button>";
@@ -11147,37 +11151,37 @@ function renderProgramacion() {
     // ACWR equipo
     if(avgAcwr2!==null){
       h += "<div style='flex:1;min-width:90px;background:#141424;border:1px solid rgba(255,255,255,.10);border-radius:10px;padding:10px 12px;text-align:center;'>";
-      h += "<div style='font-size:9px;color:#64748b;font-weight:700;text-transform:uppercase;margin-bottom:3px;'>ACWR equipo</div>";
+      h += "<div style='font-size:9px;color:#8b9bb4;font-weight:700;text-transform:uppercase;margin-bottom:3px;'>ACWR equipo</div>";
       h += "<div style='font-size:22px;font-weight:900;color:"+acwrCol2+";'>"+avgAcwr2+"</div>";
-      h += "<div style='font-size:8px;color:#64748b;font-weight:700;'>"+acwrLbl2+"</div>";
+      h += "<div style='font-size:8px;color:#8b9bb4;font-weight:700;'>"+acwrLbl2+"</div>";
       h += "</div>";
     }
 
     // Bienestar promedio
     if(avgBProg!==null){
       h += "<div style='flex:1;min-width:90px;background:#141424;border:1px solid rgba(255,255,255,.10);border-radius:10px;padding:10px 12px;text-align:center;'>";
-      h += "<div style='font-size:9px;color:#64748b;font-weight:700;text-transform:uppercase;margin-bottom:3px;'>Bienestar</div>";
+      h += "<div style='font-size:9px;color:#8b9bb4;font-weight:700;text-transform:uppercase;margin-bottom:3px;'>Bienestar</div>";
       h += "<div style='font-size:22px;font-weight:900;color:"+bCol2+";'>"+avgBProg+"</div>";
-      h += "<div style='font-size:8px;color:#64748b;font-weight:700;'>/ 10 · "+bHoyProg.length+" reg.</div>";
+      h += "<div style='font-size:8px;color:#8b9bb4;font-weight:700;'>/ 10 · "+bHoyProg.length+" reg.</div>";
       h += "</div>";
     }
 
     // UA semana equipo
     if(uaSemEq>0){
       h += "<div style='flex:1;min-width:90px;background:#141424;border:1px solid rgba(255,255,255,.10);border-radius:10px;padding:10px 12px;text-align:center;'>";
-      h += "<div style='font-size:9px;color:#64748b;font-weight:700;text-transform:uppercase;margin-bottom:3px;'>UA equipo sem.</div>";
+      h += "<div style='font-size:9px;color:#8b9bb4;font-weight:700;text-transform:uppercase;margin-bottom:3px;'>UA equipo sem.</div>";
       h += "<div style='font-size:22px;font-weight:900;color:#f1f5f9;'>"+uaSemEq+"</div>";
-      h += "<div style='font-size:8px;color:#64748b;font-weight:700;'>RPE × tiempo</div>";
+      h += "<div style='font-size:8px;color:#8b9bb4;font-weight:700;'>RPE × tiempo</div>";
       h += "</div>";
     }
 
     // Alertas — solo rojo si hay alertas reales, si no gris neutro
     var alertaCol = nAlertas>0 ? '#ef4444' : '#94a3b8';
     h += "<div style='flex:1;min-width:90px;background:#141424;border:1px solid "+(nAlertas>0?'rgba(239,68,68,.3)':'rgba(255,255,255,.10)')+";border-radius:10px;padding:10px 12px;text-align:center;cursor:pointer;' onclick=\"irA('dashboard');setTimeout(function(){window._dbTab='alertas';renderDashboard();},200);\">";
-    h += "<div style='font-size:9px;color:#64748b;font-weight:700;text-transform:uppercase;margin-bottom:3px;'>Alertas ACWR</div>";
+    h += "<div style='font-size:9px;color:#8b9bb4;font-weight:700;text-transform:uppercase;margin-bottom:3px;'>Alertas ACWR</div>";
     h += "<div style='font-size:22px;font-weight:900;color:"+alertaCol+";'>"+nAlertas+"</div>";
-    h += "<div style='font-size:8px;color:#64748b;font-weight:700;'>"+(nAlertas>0?'jugadores >1.3':'Sin alertas')+"</div>";
-    if(nSinHistorial>0) h += "<div style='font-size:7px;color:#334155;margin-top:3px;'>"+nSinHistorial+" sin historial</div>";
+    h += "<div style='font-size:8px;color:#8b9bb4;font-weight:700;'>"+(nAlertas>0?'jugadores >1.3':'Sin alertas')+"</div>";
+    if(nSinHistorial>0) h += "<div style='font-size:7px;color:#7d8ca3;margin-top:3px;'>"+nSinHistorial+" sin historial</div>";
     h += "</div>";
 
     h += "</div></div></div>";
