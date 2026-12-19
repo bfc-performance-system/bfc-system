@@ -330,6 +330,7 @@ table tbody td{padding:10px 12px;font-size:12px;color:var(--text-1);}
     <span id="top-date" style="font-size:11px;color:var(--text-3);font-weight:500;"></span>
     <span class="nav-badge">Temporada 2025-26</span>
     <div id="bfc-presencia-bar" title="Usuarios conectados ahora" style="display:none;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;background:transparent;border:1px solid rgba(255,255,255,.12);"></div>
+    <button id="bfc-cq-btn" type="button" onclick="bfcCQ.alternar()" aria-label="Consultas rápidas" aria-haspopup="dialog" aria-expanded="false" title="Consultas rápidas" style="position:relative;width:30px;height:30px;border-radius:99px;border:1px solid rgba(255,255,255,.12);background:transparent;color:#8b9bb4;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;transition:background .15s,color .15s;"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v10H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg></button>
     <div id="bfc-sys-wrap" style="position:relative;">
       <button id="bfc-sys-btn" type="button" onclick="bfcSysMenuToggle(event)" aria-label="Sistema: sincronización, cambios y respaldos" aria-haspopup="true" aria-expanded="false" title="Sistema: sincronización, cambios y respaldos" style="position:relative;width:30px;height:30px;border-radius:99px;border:1px solid rgba(255,255,255,.12);background:transparent;color:#8b9bb4;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;transition:background .15s,color .15s;">
         <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><circle cx="3" cy="8" r="1.4"/><circle cx="8" cy="8" r="1.4"/><circle cx="13" cy="8" r="1.4"/></svg>
@@ -3417,7 +3418,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.134';
+var BFC_APP_VERSION = '20261213.135';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -11516,7 +11517,7 @@ function renderProgramacion() {
   }
   var notaValHoy = notaEvHoy ? (notaEvHoy.titulo||'') : notaGuard;
 
-  h += "<div style='padding:0 28px 110px;'>";
+  h += "<div style='padding:0 28px 28px;'>";
   h += "<div style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 18px;'>";
   h += "<div style='display:flex;align-items:center;gap:10px;margin-bottom:8px;'>";
   h += "<span style='display:inline-flex;color:#8b9bb4;'>"+_INICIO_SVG_NOTA+"</span>";
@@ -17645,6 +17646,8 @@ function _kioskoBloquearUI(){
   if(sigiFab) sigiFab.style.display = 'none';
   if(chatBtn) chatBtn.style.display = 'none';
   if(chatWin) chatWin.style.display = 'none';
+  var cqPan = document.getElementById('bfc-cq-panel');
+  if(cqPan) cqPan.style.display = 'none';
   // Guardar estado en localStorage para sobrevivir renderBienestar
   try{ localStorage.setItem('bfc_kiosko_bloqueado', _kioskoModoForzado||''); }catch(e){}
 }
@@ -34904,45 +34907,290 @@ select.inp,select{color-scheme:dark;}
 #sb-notif-badge{background:var(--danger)!important;color:#fff!important;}
 </style>
 
-<!-- Botón flotante -->
-<button id="bfc-chat-btn" onclick="bfcToggleChat()" title="BFC Intelligence">
-  <span class="icon-chat">🤖</span>
-  <span class="icon-close">✕</span>
-  <div id="bfc-chat-badge"></div>
-</button>
+<!-- v.135: robot flotante retirado; reemplazado por «Consultas rápidas» (ícono en la barra superior). -->
+<!-- v.135 · Consultas rápidas (reemplaza al robot): solo lectura, sin clave, sin internet. Usa las mismas funciones/criterios del sistema. -->
+<style>
+#bfc-cq-btn:hover,#bfc-cq-btn[aria-expanded="true"]{background:rgba(255,255,255,.07)!important;color:#e2e8f0!important;}
+#bfc-cq-panel{display:none;position:fixed;top:74px;right:20px;width:380px;max-width:calc(100vw - 24px);max-height:calc(100vh - 96px);flex-direction:column;background:#0d0d1a;border:1px solid rgba(255,255,255,.12);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.55);z-index:9999;overflow:hidden;font-family:inherit;color:#e2e8f0;}
+#bfc-cq-panel .cq-hd{display:flex;align-items:flex-start;gap:10px;padding:14px 16px 12px;border-bottom:1px solid rgba(255,255,255,.08);flex:none;}
+#bfc-cq-panel .cq-back{flex:none;width:26px;height:26px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:transparent;color:#cbd5e1;cursor:pointer;display:none;align-items:center;justify-content:center;padding:0;}
+#bfc-cq-panel .cq-back:hover,#bfc-cq-panel .cq-x:hover{background:rgba(255,255,255,.07);}
+#bfc-cq-panel .cq-x{flex:none;margin-left:auto;width:26px;height:26px;border-radius:8px;border:0;background:transparent;color:#8b9bb4;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;}
+#bfc-cq-panel .cq-t{font-size:14px;font-weight:800;letter-spacing:-.2px;color:#f1f5f9;line-height:1.25;}
+#bfc-cq-panel .cq-s{font-size:11px;color:#8b9bb4;margin-top:2px;}
+#bfc-cq-panel .cq-bd{overflow-y:auto;padding-bottom:6px;flex:1 1 auto;}
+#bfc-cq-panel .cq-grp{font-size:9px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#8b9bb4;margin:14px 16px 6px;}
+#bfc-cq-panel .cq-q{display:flex;align-items:center;gap:10px;width:calc(100% - 28px);margin:0 14px 6px;padding:11px 12px;background:#141424;border:1px solid rgba(255,255,255,.09);border-radius:12px;color:#e2e8f0;font:600 12.5px/1.3 inherit;text-align:left;cursor:pointer;transition:border-color .15s;}
+#bfc-cq-panel .cq-q:hover{border-color:rgba(255,255,255,.28);}
+#bfc-cq-panel .cq-q svg{flex:none;color:#a5b4fc;}
+#bfc-cq-panel .cq-q .cq-ch{margin-left:auto;color:#8b9bb4;}
+#bfc-cq-panel .cq-ft{padding:8px 16px 12px;font-size:9.5px;color:#8b9bb4;flex:none;}
+#bfc-cq-panel .cq-big{padding:14px 16px 0;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;}
+#bfc-cq-panel .cq-big b{font-size:30px;font-weight:800;letter-spacing:-1px;color:#f1f5f9;line-height:1;}
+#bfc-cq-panel .cq-big span{font-size:12px;color:#8b9bb4;}
+#bfc-cq-panel .cq-leg{display:flex;flex-wrap:wrap;gap:4px 14px;padding:10px 16px 2px;font-size:11px;color:#8b9bb4;}
+#bfc-cq-panel .cq-leg b{color:#e2e8f0;margin:0 3px 0 5px;}
+#bfc-cq-panel .cq-leg .cq-z{opacity:.5;}
+#bfc-cq-panel .cq-d{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none;}
+#bfc-cq-panel .cq-sec{font-size:9px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;margin:12px 16px 4px;color:#8b9bb4;}
+#bfc-cq-panel .cq-row{display:flex;align-items:center;gap:9px;padding:8px 16px;border-bottom:1px solid rgba(255,255,255,.05);font-size:12px;}
+#bfc-cq-panel .cq-row.cq-clk{cursor:pointer;}
+#bfc-cq-panel .cq-row.cq-clk:hover{background:rgba(255,255,255,.04);}
+#bfc-cq-panel .cq-row .cq-n{font-weight:700;color:#f1f5f9;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#bfc-cq-panel .cq-row .cq-m{margin-left:auto;color:#8b9bb4;font-size:10.5px;white-space:nowrap;padding-left:6px;}
+#bfc-cq-panel .cq-tag{font-size:9px;padding:2px 6px;border-radius:5px;background:rgba(255,255,255,.07);color:#a8b6ca;white-space:nowrap;flex:none;}
+#bfc-cq-panel .cq-more{padding:7px 16px;font-size:11px;color:#8b9bb4;}
+#bfc-cq-panel .cq-note{margin:12px 16px 4px;padding:10px 12px;border:1px dashed rgba(255,255,255,.14);border-radius:10px;font-size:11px;color:#8b9bb4;line-height:1.45;}
+#bfc-cq-panel .cq-card{margin:10px 14px 0;padding:12px 14px;background:#141424;border:1px solid rgba(255,255,255,.09);border-radius:12px;}
+#bfc-cq-panel .cq-card.cq-hoy{background:rgba(99,102,241,.14);border-color:#6366f1;}
+#bfc-cq-panel .cq-card.cq-mdc{background:rgba(99,102,241,.18);border-color:rgba(165,180,252,.5);}
+#bfc-cq-panel .cq-ch1{font-size:9px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#a5b4fc;margin-bottom:8px;}
+#bfc-cq-panel .cq-kv{display:flex;gap:10px;font-size:11.5px;padding:3px 0;}
+#bfc-cq-panel .cq-kv i{font-style:normal;color:#8b9bb4;width:62px;flex:none;}
+#bfc-cq-panel .cq-kv span{color:#e2e8f0;min-width:0;overflow-wrap:anywhere;}
+#bfc-cq-panel .cq-res{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:6px;font-size:10px;font-weight:800;flex:none;}
+</style>
+<script>
+(function(){
+  var BTN_ID='bfc-cq-btn', PAN_ID='bfc-cq-panel';
+  var MESES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  var DIAS=['dom','lun','mar','mié','jue','vie','sáb'];
+  function esc(s){ return String(s===undefined||s===null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+  function p2(n){ return n<10?'0'+n:''+n; }
+  function iso(d){ return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()); }
+  function hoyStr(){ return iso(new Date()); }
+  function addDias(f,n){ var a=f.split('-'); var d=new Date(+a[0],+a[1]-1,+a[2]); d.setDate(d.getDate()+n); return iso(d); }
+  function difDias(a,b){ var x=a.split('-'),y=b.split('-'); return Math.round((new Date(+y[0],+y[1]-1,+y[2])-new Date(+x[0],+x[1]-1,+x[2]))/86400000); }
+  function fCorta(f){ if(!f||f.length<10) return ''; var a=f.split('-'); return (+a[2])+' '+MESES[+a[1]-1]; }
+  function fLarga(f){ var a=f.split('-'); var d=new Date(+a[0],+a[1]-1,+a[2]); return DIAS[d.getDay()]+' '+(+a[2])+' '+MESES[+a[1]-1]; }
+  function nombre(j){ return (((j.nombre||j.name||'')+' '+(j.apellido||j.lastname||'')).trim())||'Jugador'; }
+  function lista(v){ try{ return (typeof safeArr==='function')?safeArr(v):(Array.isArray(v)?v:[]); }catch(e){ return []; } }
+  function base(){ var b=lista(typeof JDB!=='undefined'?JDB:[]); if(!b.length) b=lista(typeof PL!=='undefined'?PL:[]); return b; }
+  function manuales(){ return lista(typeof _plantillaManual!=='undefined'?_plantillaManual:[]); }
+  function ls(k){ try{ var v=JSON.parse(localStorage.getItem(k)||'[]'); return Array.isArray(v)?v:[]; }catch(e){ return []; } }
+  var C={rojo:'#f87171',amar:'#fbbf24',verde:'#4ade80',gris:'#64748b'};
+  function dot(c){ return "<i class='cq-d' style='background:"+c+"'></i>"; }
+  function dotV(){ return "<i class='cq-d' style='border:1.5px solid #64748b;box-sizing:border-box;'></i>"; }
+  function leg(items){ return "<div class='cq-leg'>"+items.map(function(x){ return "<span"+(x.n===0?" class='cq-z'":"")+">"+x.d+"<b>"+x.n+"</b>"+esc(x.l)+"</span>"; }).join('')+"</div>"; }
+  function big(n,txt){ return "<div class='cq-big'><b>"+n+"</b><span>"+esc(txt)+"</span></div>"; }
+  function sec(txt,col){ return "<div class='cq-sec'"+(col?" style='color:"+col+"'":"")+">"+esc(txt)+"</div>"; }
+  function row(d,nom,tags,meta,jid){
+    return "<div class='cq-row"+(jid?" cq-clk":"")+"'"+(jid?" data-jid='"+esc(jid)+"' data-jn='"+esc(nom)+"'":"")+">"+d+"<span class='cq-n'>"+esc(nom)+"</span>"
+      +(tags||[]).map(function(t){ return "<span class='cq-tag'>"+esc(t)+"</span>"; }).join('')
+      +(meta?"<span class='cq-m'>"+esc(meta)+"</span>":"")+"</div>";
+  }
+  function mas(n){ return n>0?"<div class='cq-more'>+ "+n+" más</div>":""; }
+  function topN(arr,n,fn){ var out=''; arr.slice(0,n).forEach(function(x){ out+=fn(x); }); return out+mas(arr.length-n); }
+  function nota(t){ return "<div class='cq-note'>"+esc(t)+"</div>"; }
 
-<!-- Ventana del chat -->
-<div id="bfc-chat-window">
-  <!-- Header -->
-  <div id="bfc-chat-header">
-    <div class="bfc-avatar">🤖</div>
-    <div class="bfc-header-info">
-      <div class="bfc-header-name">BFC Intelligence</div>
-      <div class="bfc-header-status">
-        <div class="bfc-dot-online"></div>
-        En línea · Acceso total al sistema
-      </div>
-    </div>
-    <div class="bfc-header-actions">
-      <button class="bfc-hbtn" onclick="bfcLimpiarChat()" title="Limpiar chat">🗑</button>
-      <button class="bfc-hbtn" onclick="bfcToggleChat()">✕</button>
-    </div>
-  </div>
-
-  <!-- Mensajes -->
-  <div id="bfc-chat-messages"></div>
-
-  <!-- Input -->
-  <div id="bfc-chat-input-area">
-    <div class="bfc-autor-strip" id="bfc-autor-strip"></div>
-    <div class="bfc-input-row">
-      <textarea id="bfc-input" rows="1" placeholder="Pregunta sobre el equipo, carga, bienestar..."
-        onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();bfcEnviar();}"
-        oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'"></textarea>
-      <button id="bfc-send-btn" onclick="bfcEnviar()">➤</button>
-    </div>
-  </div>
-</div>
+  // ── Estado clínico / disponibilidad: mismos criterios de Inicio ──
+  function motivo(j,hoy){
+    var e={}; try{ e=dispGetEstado(j.id,hoy)||{}; }catch(x){}
+    var k=e.estado||'disponible';
+    var map={baja:'Baja',rehabilitacion:'Rehabilitación',readaptacion:'Readaptación',lesionado:'Lesionado',recuperacion:'En recuperación',duda:'Duda',restriccion:'Con restricción'};
+    var t=map[k]||''; var ov=null; try{ ov=_plantillaDisp[j.id]||null; }catch(x){}
+    if(!t){
+      if(ov&&typeof ov==='object'&&ov.estado==='no_disponible') t='Decisión técnica';
+      else { var p3=null; try{ p3=calcEstado3P(j.id); }catch(x){}
+        var ps=[]; if(p3){ if(p3.bienestar&&(p3.bienestar.estado==='danger'||p3.bienestar.estado==='warn')) ps.push('Wellness'); if(p3.carga&&(p3.carga.estado==='danger'||p3.carga.estado==='warn')) ps.push('Carga GPS'); if(p3.neuro&&(p3.neuro.estado==='danger'||p3.neuro.estado==='warn')) ps.push('CMJ'); }
+        t=ps.length?ps.join(' + '):'Alerta del sistema'; }
+    }
+    return {t:t,ret:e.retornoEstimado||'',k:k};
+  }
+  // Fuera por motivo clínico o por decisión técnica (no por wellness/carga calculados)
+  function fueraClinico(j,hoy){
+    var e={}; try{ e=dispGetEstado(j.id,hoy)||{}; }catch(x){}
+    var k=e.estado||'disponible'; if(k==='rehabilitacion'||k==='baja'||k==='readaptacion'||k==='lesionado'||k==='recuperacion') return true;
+    var ov=null; try{ ov=_plantillaDisp[j.id]||null; }catch(x){}
+    if(typeof ov==='string') return ov!=='ok'&&ov!=='auto';
+    return !!(ov&&ov.estado==='no_disponible');
+  }
+  function qDisponibles(){
+    var hoy=hoyStr(), res={ok:[],restr:[],warn:[],danger:[],lesion:[],sinData:0}, bien=lista(typeof BIEN!=='undefined'?BIEN:[]);
+    base().forEach(function(j){
+      var bHoy=bien.some(function(b){ return (b.pid===j.id||b.jugadorId===j.id)&&b.fecha===hoy; });
+      var dEst=dispGetEstado(j.id,hoy); var tieneDisp=dEst&&dEst.estado&&dEst.estado!=='disponible';
+      var est=plantillaEstado(j); var ov=null; try{ ov=_plantillaDisp[j.id]||null; }catch(x){}
+      var tieneOv=ov&&typeof ov==='object'&&(ov.estado==='disponible'||ov.estado==='no_disponible');
+      if(est==='lesion') res.lesion.push(j);
+      else if(!bHoy&&!tieneOv&&!tieneDisp) res.sinData++;
+      else if(est==='ok'){ res.ok.push(j); if(dEst&&dEst.estado==='restriccion') res.restr.push(j); }
+      else if(est==='warn') res.warn.push(j);
+      else res.danger.push(j);
+    });
+    manuales().forEach(function(m){ var est=plantillaEstado(m); if(est==='lesion') res.lesion.push(m); else if(est==='warn') res.warn.push(m); else if(est==='danger') res.danger.push(m); else res.ok.push(m); });
+    var total=res.ok.length+res.warn.length+res.danger.length+res.lesion.length;
+    var h=big(res.ok.length,'de '+total+' aptos para la sesión')
+      +leg([{d:dot(C.verde),n:res.ok.length,l:'Aptos'},{d:dot(C.amar),n:res.warn.length,l:'Dudas'},{d:dot(C.rojo),n:res.danger.length+res.lesion.length,l:'No disponibles'}]);
+    function fila(col){ return function(j){ var m=motivo(j,hoy); return row(dot(col),nombre(j),[m.t],m.ret?('vuelve '+fCorta(m.ret)):''); }; }
+    if(res.lesion.length){ h+=sec('Lesión o baja',C.rojo)+topN(res.lesion,8,fila(C.rojo)); }
+    if(res.danger.length){ h+=sec('No disponibles',C.rojo)+topN(res.danger,8,fila(C.rojo)); }
+    if(res.warn.length){ h+=sec('Dudas',C.amar)+topN(res.warn,8,fila(C.amar)); }
+    if(res.restr.length){ h+=sec('Aptos con restricción')+topN(res.restr,6,function(j){ var e=dispGetEstado(j.id,hoy)||{}; return row(dot(C.verde),nombre(j),['Restricción'],e.restriccion?String(e.restriccion).slice(0,28):''); }); }
+    if(!res.lesion.length&&!res.danger.length&&!res.warn.length) h+=nota('Ningún jugador reportado como no disponible o en duda.');
+    h+=nota('Mismo criterio de Inicio y Plantilla: estado médico, decisión técnica y alertas de wellness, carga GPS y CMJ.');
+    if(res.sinData) h+=nota(res.sinData+' jugador'+(res.sinData===1?'':'es')+' sin datos de hoy (sin wellness ni estado de disponibilidad) no se cuentan.');
+    return {titulo:'¿Quién está disponible hoy?',sub:'Disponibilidad',html:h};
+  }
+  function qRetornos(){
+    var hoy=hoyStr(), lim=addDias(hoy,7), ven=[],prox=[],desp=[],sin=[];
+    base().forEach(function(j){
+      var e=dispGetEstado(j.id,hoy)||{}; var k=e.estado||'disponible';
+      if(k==='disponible'||k==='restriccion') return;
+      var r=e.retornoEstimado||'';
+      if(!r) sin.push(j); else if(r<=hoy) ven.push({j:j,r:r}); else if(r<=lim) prox.push({j:j,r:r}); else desp.push({j:j,r:r});
+    });
+    [ven,prox,desp].forEach(function(a){ a.sort(function(x,y){ return x.r.localeCompare(y.r); }); });
+    var total=ven.length+prox.length+desp.length+sin.length;
+    var h=big(prox.length,'vuelve'+(prox.length===1?'':'n')+' en los próximos 7 días')
+      +leg([{d:dot(C.amar),n:ven.length,l:'Fecha vencida'},{d:dot(C.verde),n:prox.length,l:'Próx. 7 días'},{d:dotV(),n:desp.length+sin.length,l:'Más adelante o sin fecha'}]);
+    function fila(col){ return function(x){ var m=motivo(x.j,hoy); var d=difDias(hoy,x.r); return row(dot(col),nombre(x.j),[m.t],d<0?('hace '+(-d)+' d'):(d===0?'hoy':(fCorta(x.r)+' · '+d+' d'))); }; }
+    if(ven.length) h+=sec('Fecha de retorno vencida — actualizar estado',C.amar)+topN(ven,8,fila(C.amar));
+    if(prox.length) h+=sec('Próximos 7 días',C.verde)+topN(prox,8,fila(C.verde));
+    if(desp.length) h+=sec('Más adelante')+topN(desp,5,fila(C.gris));
+    if(sin.length) h+=sec('Sin fecha estimada')+topN(sin,5,function(j){ var m=motivo(j,hoy); return row(dotV(),nombre(j),[m.t],''); });
+    if(!total) h+=nota('No hay jugadores con retorno pendiente.');
+    return {titulo:'¿Quién vuelve pronto?',sub:'Disponibilidad',html:h};
+  }
+  function promW(b){ var v=['sueno','dolor','fatiga','estres','disposicion'].map(function(k){ return b[k]; }).filter(function(x){ return x&&x>0; }); return v.length?Math.round(v.reduce(function(a,c){return a+c;},0)/v.length*10)/10:null; }
+  function qVigilar(){
+    var hoy=hoyStr(); try{ ciLoad(); }catch(x){}
+    var bien=lista(typeof BIEN!=='undefined'?BIEN:[]), ci=lista(typeof CI_DB!=='undefined'?CI_DB:[]);
+    var al=[],pr=[],sinW=0,evaluados=0;
+    base().forEach(function(j){
+      if(fueraClinico(j,hoy)) return;
+      var regs=bien.filter(function(b){ return (b.pid===j.id||b.jugadorId===j.id)&&b.fecha===hoy&&(b.sueno||b.fatiga); });
+      var b=regs.length?regs[regs.length-1]:null; var tags=[],sev=0,meta=[];
+      if(!b) sinW++; else evaluados++;
+      if(b){ var s=jornadaSemaforoWellness(b); if(s==='rojo'){ sev=2; tags.push('Wellness'); var pw=promW(b); if(pw!==null) meta.push('prom. '+pw.toFixed(1)); } else if(s==='amarillo'){ sev=Math.max(sev,1); tags.push('Wellness'); var pw2=promW(b); if(pw2!==null) meta.push('prom. '+pw2.toFixed(1)); } }
+      var a=ciACWR(ci.filter(function(r){ return r.pid===j.id||r.jugadorId===j.id; }),hoy).acwr;
+      if(a!==null&&a>1.5){ sev=2; tags.push('ACWR'); meta.push(a.toFixed(2)); } else if(a!==null&&a>1.3){ sev=Math.max(sev,1); tags.push('ACWR'); meta.push(a.toFixed(2)); }
+      var rp=0; regs.forEach(function(r){ if(r.rpe_post>rp) rp=r.rpe_post; });
+      if(rp>=8){ sev=Math.max(sev,1); tags.push('RPE alto'); meta.push('RPE '+rp); }
+      if(sev===0) return;
+      var it={j:j,tags:tags,meta:meta.join(' · '),w:!!b}; if(sev===2) al.push(it); else pr.push(it);
+    });
+    var n=al.length+pr.length;
+    var h=big(n,n===1?'jugador con alguna señal':'jugadores con alguna señal')
+      +leg([{d:dot(C.rojo),n:al.length,l:'Alerta'},{d:dot(C.amar),n:pr.length,l:'Precaución'}]);
+    function fila(col){ return function(x){ return row(dot(col),nombre(x.j),x.tags,x.meta,x.w?x.j.id:null); }; }
+    if(al.length) h+=sec('Alerta',C.rojo)+topN(al,8,fila(C.rojo));
+    if(pr.length) h+=sec('Precaución',C.amar)+topN(pr,8,fila(C.amar));
+    if(!n) h+=nota(evaluados||ci.length?'Ningún jugador con señales de alerta o precaución con los datos de hoy.':'Todavía no hay datos de wellness ni de carga para evaluar hoy.');
+    if(sinW) h+=nota(sinW+' jugador'+(sinW===1?'':'es')+' sin wellness hoy: no se evaluaron por wellness. No se incluyen jugadores fuera por lesión o decisión técnica.');
+    return {titulo:'¿A quién debo vigilar hoy?',sub:'Wellness y carga',html:h,detalle:true};
+  }
+  function sumUA(ci,pid,d1,d2){ return ci.filter(function(r){ return (r.pid===pid||r.jugadorId===pid)&&r.fecha>=d1&&r.fecha<=d2; }).reduce(function(a,r){ return a+(r.ua||0); },0); }
+  function acwrCol(v){ return v===null?C.gris:(v>1.5?C.rojo:((v>1.3||v<0.8)?C.amar:C.verde)); }
+  function qCarga(){
+    var hoy=hoyStr(); try{ ciLoad(); }catch(x){}
+    var ci=lista(typeof CI_DB!=='undefined'?CI_DB:[]); var pl=base();
+    var d7=addDias(hoy,-6), p1=addDias(hoy,-13), p2e=addDias(hoy,-7);
+    var uaS=0,uaP=0,filas=[],bajas=[],sinHist=0,acs=[];
+    pl.forEach(function(j){
+      var regs=ci.filter(function(r){ return r.pid===j.id||r.jugadorId===j.id; });
+      var u7=sumUA(ci,j.id,d7,hoy), up=sumUA(ci,j.id,p1,p2e); uaS+=u7; uaP+=up;
+      var a=ciACWR(regs,hoy).acwr; if(a!==null) acs.push(a); else sinHist++;
+      if(u7>0) filas.push({j:j,u:u7,a:a});
+      if(a!==null&&a<0.8&&!fueraClinico(j,hoy)) bajas.push({j:j,a:a,u:u7});
+    });
+    var avg=acs.length?Math.round(acs.reduce(function(s,v){return s+v;},0)/acs.length*100)/100:null;
+    filas.sort(function(x,y){ return y.u-x.u; }); bajas.sort(function(x,y){ return x.a-y.a; });
+    if(!uaS&&!filas.length&&avg===null) return {titulo:'¿Cómo está la carga del plantel?',sub:'Carga',html:nota('Todavía no hay carga interna registrada en los últimos 7 días.')};
+    var delta=''; if(uaP>0){ var pc=Math.round((uaS-uaP)/uaP*100); delta=(pc>0?'+':'')+pc+' % vs semana anterior'; } else delta='sin semana anterior para comparar';
+    var lb=avg===null?'—':ciColorACWR(avg).label;
+    var h=big(uaS.toLocaleString('es-CO'),'UA del equipo · últimos 7 días')
+      +"<div class='cq-leg' style='padding-top:6px'><span>"+esc(delta)+"</span></div>"
+      +leg([{d:dot(acwrCol(avg)),n:avg===null?'—':avg.toFixed(2),l:'ACWR equipo · '+lb}]);
+    h+=sec('Mayor acumulación · 7 días')+(filas.length?topN(filas,5,function(x){ return row(dot(acwrCol(x.a)),nombre(x.j),[],x.u.toLocaleString('es-CO')+' UA'+(x.a!==null?' · ACWR '+x.a.toFixed(2):'')); }):"<div class='cq-more'>Sin carga registrada.</div>");
+    h+=sec('Podrían necesitar carga adicional · ACWR < 0.8')+(bajas.length?topN(bajas,6,function(x){ return row(dot(C.amar),nombre(x.j),[],'ACWR '+x.a.toFixed(2)); }):"<div class='cq-more'>Ningún jugador por debajo de 0.8.</div>");
+    if(sinHist) h+=nota(sinHist+' jugador'+(sinHist===1?'':'es')+' sin historial suficiente (menos de 14 días con carga): su ACWR no es confiable todavía. No se incluyen en "carga adicional" jugadores fuera por lesión o decisión técnica.');
+    return {titulo:'¿Cómo está la carga del plantel?',sub:'Carga interna',html:h};
+  }
+  function mcDia(f){ var h=ls('bfc_mc_hist'); for(var i=0;i<h.length;i++){ var d=h[i]&&h[i].data; if(!d) continue; for(var k=0;k<d.length;k++){ if(d[k].fecha===f) return d[k]; } } return null; }
+  function sesDia(f){ var h=ls('bfc_ses_hist'); for(var i=0;i<h.length;i++){ if((h[i].fecha||h[i].fechaSes)===f) return h[i]; } return null; }
+  function cap(s){ s=String(s||''); return s.charAt(0).toUpperCase()+s.slice(1); }
+  function qHoyManana(){
+    var hoy=hoyStr(), man=addDias(hoy,1), h='';
+    var evs=lista(typeof EVS!=='undefined'?EVS:[]);
+    [[hoy,'Hoy'],[man,'Mañana']].forEach(function(p){
+      var f=p[0], mc=mcDia(f), ses=sesDia(f), ev=evs.filter(function(e){ return e.fecha===f&&(e.tipo||'').toLowerCase()==='partido'; })[0];
+      var esMD=(mc&&String(mc.rel||'').trim().toUpperCase()==='MD')||(mc&&(mc.tipo||'').toLowerCase()==='partido')||!!ev;
+      h+="<div class='cq-card"+(esMD?" cq-mdc":(f===hoy?" cq-hoy":""))+"'><div class='cq-ch1'>"+p[1]+" · "+fLarga(f)+(mc&&mc.rel?" · "+esc(mc.rel):"")+"</div>";
+      if(!mc&&!ev){ h+="<div class='cq-kv'><span style='color:#8b9bb4'>Sin planificación en el Microciclo.</span></div>"; }
+      else{
+        if(mc) h+="<div class='cq-kv'><i>Tipo</i><span>"+esc(cap(mc.tipo)||'—')+"</span></div>";
+        if(mc&&mc.carga&&(mc.tipo||'').toLowerCase()!=='descanso') h+="<div class='cq-kv'><i>Carga</i><span>"+esc(cap(mc.carga))+"</span></div>";
+        if(ev){ var riv=String(ev.titulo||'').replace(/^BFC\s*vs\s*/i,'').replace(/^Barranquilla\s*FC\s*vs\s*/i,'').trim(); h+="<div class='cq-kv'><i>Partido</i><span>vs "+esc(riv||'rival por definir')+(ev.hora?" · "+esc(ev.hora):"")+(ev.lugar?" · "+esc(ev.lugar):"")+"</span></div>"; }
+        if(mc&&mc.lugEnt) h+="<div class='cq-kv'><i>Lugar</i><span>"+esc(mc.lugEnt)+"</span></div>";
+        if(mc&&mc.contenido) h+="<div class='cq-kv'><i>Contenido</i><span>"+esc(String(mc.contenido).split('\n')[0].slice(0,90))+"</span></div>";
+        if(mc&&(mc.tipo||'').toLowerCase()!=='descanso') h+="<div class='cq-kv'><i>Sesión</i><span>"+(ses?(f>hoy?'Planificada':'Registrada')+(ses.cdefSel?" · CDEF "+esc(ses.cdefSel):""):(f>hoy?'Aún sin planificar':'Aún sin registrar'))+"</span></div>";
+      }
+      h+="</div>";
+    });
+    return {titulo:'¿Qué toca hoy y mañana?',sub:'Microciclo',html:h};
+  }
+  function qPartidos(){
+    var hoy=hoyStr(), evs=lista(typeof EVS!=='undefined'?EVS:[]);
+    var prox=evs.filter(function(e){ return (e.tipo||'').toLowerCase()==='partido'&&e.fecha>=hoy; }).sort(function(a,b){ return a.fecha.localeCompare(b.fecha); }).slice(0,3);
+    var ip=ls('BFC_IP_DB').filter(function(r){ return r.fecha&&r.fecha<=hoy&&r.golesF!==undefined&&r.golesF!==''; }).sort(function(a,b){ return b.fecha.localeCompare(a.fecha); }).slice(0,3);
+    var h=sec('Próximos partidos');
+    if(!prox.length) h+="<div class='cq-more'>Sin partidos programados. Aparecen al marcar un día de partido en el Microciclo.</div>";
+    prox.forEach(function(e,i){ var d=difDias(hoy,e.fecha); var riv=String(e.titulo||'').replace(/^BFC\s*vs\s*/i,'').replace(/^Barranquilla\s*FC\s*vs\s*/i,'').trim()||'Rival por definir';
+      h+=row(dot(i===0?'#a5b4fc':C.gris),'vs '+riv,[],fCorta(e.fecha)+' · '+(d===0?'hoy':(d===1?'mañana':d+' días'))); });
+    h+=sec('Últimos resultados');
+    if(!ip.length) h+="<div class='cq-more'>Aún no hay resultados registrados.</div>";
+    ip.forEach(function(r){ var gf=+r.golesF||0, gc=+r.golesC||0; var k=gf>gc?['V','rgba(34,197,94,.22)','#4ade80']:(gf<gc?['D','rgba(239,68,68,.22)','#f87171']:['E','rgba(234,179,8,.22)','#f5b84a']);
+      h+="<div class='cq-row'><span class='cq-res' style='background:"+k[1]+";color:"+k[2]+"'>"+k[0]+"</span><span class='cq-n'>vs "+esc(r.rival||'—')+"</span><span class='cq-m'>"+gf+'-'+gc+' · '+fCorta(r.fecha)+"</span></div>"; });
+    return {titulo:'Partidos: próximo y últimos',sub:'Calendario',html:h};
+  }
+  var PREG=[
+    {g:'Disponibilidad',k:'disp',l:'¿Quién está disponible hoy?',f:qDisponibles,i:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M17 8l2 2 3-4"/>'},
+    {g:'Disponibilidad',k:'ret',l:'¿Quién vuelve pronto?',f:qRetornos,i:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'},
+    {g:'Hoy',k:'vig',l:'¿A quién debo vigilar hoy?',f:qVigilar,i:'<circle cx="12" cy="12" r="3"/><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/>'},
+    {g:'Carga y calendario',k:'car',l:'¿Cómo está la carga del plantel?',f:qCarga,i:'<path d="M3 20V10M9 20V4M15 20v-8M21 20V7"/>'},
+    {g:'Carga y calendario',k:'hoy',l:'¿Qué toca hoy y mañana?',f:qHoyManana,i:'<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>'},
+    {g:'Carga y calendario',k:'par',l:'Partidos: próximo y últimos',f:qPartidos,i:'<circle cx="12" cy="12" r="9"/><path d="M12 8l3 2-1 4h-4l-1-4z"/>'}
+  ];
+  function svg(p){ return "<svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>"+p+"</svg>"; }
+  function horaTxt(){ return new Date().toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'}); }
+  var vista='menu';
+  function pan(){ return document.getElementById(PAN_ID); }
+  function pinta(){
+    var P=pan(); if(!P) return; var t=P.querySelector('.cq-t'), s=P.querySelector('.cq-s'), b=P.querySelector('.cq-bd'), ft=P.querySelector('.cq-ft'), bk=P.querySelector('.cq-back');
+    if(vista==='menu'){
+      t.textContent='Consultas rápidas'; s.textContent='Toca una pregunta · datos del sistema al momento'; bk.style.display='none';
+      var h='',g='';
+      PREG.forEach(function(q){ if(q.g!==g){ g=q.g; h+="<div class='cq-grp'>"+esc(g)+"</div>"; } h+="<button type='button' class='cq-q' data-q='"+q.k+"'>"+svg(q.i)+esc(q.l)+"<span class='cq-ch'>›</span></button>"; });
+      b.innerHTML=h; ft.textContent='Solo consulta · no modifica datos';
+    } else {
+      var q=PREG.filter(function(x){ return x.k===vista; })[0], r;
+      try{ r=q.f(); }catch(e){ try{ console.error('[consultas rápidas]',e); }catch(x){} r={titulo:q.l,sub:q.g,html:nota('No se pudo calcular esta consulta con los datos actuales. Intenta de nuevo o revisa la sección correspondiente.')}; }
+      t.textContent=r.titulo; s.textContent=r.sub+' · '+fLarga(hoyStr())+' · '+horaTxt(); bk.style.display='flex';
+      b.innerHTML=r.html; b.scrollTop=0; ft.textContent=r.detalle?'Toca un jugador para ver su detalle de wellness · Solo consulta':'Solo consulta · no modifica datos';
+    }
+  }
+  function abrir(){ var P=pan(),B=document.getElementById(BTN_ID); if(!P) return; vista='menu'; pinta(); P.style.display='flex'; if(B) B.setAttribute('aria-expanded','true'); }
+  function cerrar(){ var P=pan(),B=document.getElementById(BTN_ID); if(P) P.style.display='none'; if(B) B.setAttribute('aria-expanded','false'); }
+  function abierto(){ var P=pan(); return !!P&&P.style.display==='flex'; }
+  function init(){
+    if(pan()) return;
+    var P=document.createElement('div'); P.id=PAN_ID; P.setAttribute('role','dialog'); P.setAttribute('aria-label','Consultas rápidas');
+    P.innerHTML="<div class='cq-hd'><button type='button' class='cq-back' aria-label='Volver'><svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M15 5l-7 7 7 7'/></svg></button><div style='min-width:0'><div class='cq-t'></div><div class='cq-s'></div></div><button type='button' class='cq-x' aria-label='Cerrar'><svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round'><path d='M6 6l12 12M18 6L6 18'/></svg></button></div><div class='cq-bd'></div><div class='cq-ft'></div>";
+    document.body.appendChild(P);
+    P.addEventListener('click',function(e){
+      var t=e.target; var x=t.closest?t.closest('.cq-x'):null; if(x){ cerrar(); return; }
+      var bk=t.closest?t.closest('.cq-back'):null; if(bk){ vista='menu'; pinta(); return; }
+      var q=t.closest?t.closest('.cq-q'):null; if(q){ vista=q.getAttribute('data-q'); pinta(); return; }
+      var r=t.closest?t.closest('.cq-clk'):null; if(r){ var jid=r.getAttribute('data-jid'), jn=r.getAttribute('data-jn'); cerrar(); try{ if(typeof jornadaWellnessDetalle==='function') jornadaWellnessDetalle(jid,jn); }catch(er){} }
+    });
+    document.addEventListener('click',function(e){ if(!abierto()) return; var P2=pan(),B=document.getElementById(BTN_ID); if(P2.contains(e.target)||(B&&B.contains(e.target))) return; cerrar(); });
+    document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&abierto()) cerrar(); });
+  }
+  window.bfcCQ={abrir:abrir,cerrar:cerrar,alternar:function(){ if(abierto()) cerrar(); else abrir(); },consulta:function(k){ vista=k; var P=pan(); if(P){ P.style.display='flex'; } pinta(); }};
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
+})();
+</script>
 
 <script>
 // ── Estado del chat flotante ──────────────────────────────────
