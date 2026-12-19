@@ -638,6 +638,8 @@ function fbMonitorConexion() {
     _fbEraOnline = ahoraOnline;
     FB_ONLINE = ahoraOnline;
     _fbActualizarBannerConexion();
+    // 👥 Al conectar (primera vez o tras una caída) volver a anotar la presencia en la pantalla actual
+    if (ahoraOnline) { try { fbPresenciaActualizar(_bfcPresPag); } catch(ePr) {} }
   });
 }
 
@@ -670,8 +672,8 @@ function fbPresenciaInit() {
   var presRef = fbDB.ref('bfc_presencia/' + BFC_SESSION_ID);
   presRef.onDisconnect().remove();
 
-  // Registrar presencia inicial
-  fbPresenciaActualizar('inicio');
+  // Registrar presencia inicial (si aún no hay conexión, se registra al conectar: ver fbMonitorConexion)
+  fbPresenciaActualizar(_bfcPresPag);
 
   // Escuchar cambios de presencia de TODOS los usuarios
   fbDB.ref('bfc_presencia').on('value', function(snap) {
@@ -704,7 +706,9 @@ function _fbPresenciaLimpiar(datos) {
   } catch(e) {}
 }
 
+var _bfcPresPag = 'programacion';   // pantalla actual (Inicio = 'programacion'); se registra apenas haya conexión
 function fbPresenciaActualizar(pagina) {
+  if (pagina) _bfcPresPag = pagina;
   if (!fbDB || !FB_ONLINE) return;
   try {
     var _pref = fbDB.ref('bfc_presencia/' + BFC_SESSION_ID);
@@ -3413,7 +3417,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.129';
+var BFC_APP_VERSION = '20261213.131';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -11294,50 +11298,6 @@ function renderProgramacion() {
     h += "</div></div></div>";
   }
 
-  // ── RESUMEN SEMANA PASADA ──
-  (function() {
-    var _prevLun = new Date(_lunDate); _prevLun.setDate(_prevLun.getDate() - 7);
-    var _prevDom = new Date(_domDate); _prevDom.setDate(_prevDom.getDate() - 7);
-    var _prevLunStr = _fmtD(_prevLun), _prevDomStr = _fmtD(_prevDom);
-    // Partidos semana pasada
-    var _prevPP = ipdbRaw.filter(function(p){ return p.fecha >= _prevLunStr && p.fecha <= _prevDomStr; });
-    var _ppV = _prevPP.filter(function(p){ return +(p.golesF||0) > +(p.golesC||0); }).length;
-    var _ppE = _prevPP.filter(function(p){ return +(p.golesF||0) === +(p.golesC||0) && p.golesF!==undefined; }).length;
-    var _ppD = _prevPP.filter(function(p){ return +(p.golesF||0) < +(p.golesC||0); }).length;
-    // Sesiones semana pasada
-    var _prevSes = SES_DB_RAW.filter(function(s){ var f=s.fecha||s.fechaSes||''; return f>=_prevLunStr&&f<=_prevDomStr; }).length;
-    // Microciclo semana pasada
-    var _mcPrev = null;
-    for (var _mi=0; _mi<mcHistRaw.length; _mi++) {
-      var _mce=mcHistRaw[_mi]; if(!_mce.data) continue;
-      for (var _di=0; _di<_mce.data.length; _di++) {
-        var _fd=_mce.data[_di].fecha||'';
-        if (_fd>=_prevLunStr&&_fd<=_prevDomStr){ _mcPrev=_mce; break; }
-      }
-      if(_mcPrev) break;
-    }
-    var _prevSesiones = _mcPrev ? _mcPrev.data.filter(function(d){ return d.fecha>=_prevLunStr&&d.fecha<=_prevDomStr&&d.tipo!=='descanso'; }).length : 0;
-    if (_prevPP.length > 0 || _prevSesiones > 0) {
-      h += "<div style='padding:0 28px 16px;'>";
-      h += "<div style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 18px;'>";
-      h += "<div style='font-size:9px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.10em;margin-bottom:10px;'>Semana pasada · " + _prevLunStr + " — " + _prevDomStr + "</div>";
-      h += "<div style='display:flex;gap:14px;align-items:center;flex-wrap:wrap;'>";
-      if (_prevPP.length > 0) {
-        if (_ppV>0) h += "<div style='display:flex;align-items:center;gap:5px;'><span style='font-size:16px;font-weight:900;color:#4ade80;'>"+_ppV+"</span><span style='font-size:9px;color:#8b9bb4;font-weight:700;'>V</span></div>";
-        if (_ppE>0) h += "<div style='display:flex;align-items:center;gap:5px;'><span style='font-size:16px;font-weight:900;color:#fbbf24;'>"+_ppE+"</span><span style='font-size:9px;color:#8b9bb4;font-weight:700;'>E</span></div>";
-        if (_ppD>0) h += "<div style='display:flex;align-items:center;gap:5px;'><span style='font-size:16px;font-weight:900;color:#f87171;'>"+_ppD+"</span><span style='font-size:9px;color:#8b9bb4;font-weight:700;'>D</span></div>";
-        h += "<div style='width:1px;height:28px;background:rgba(255,255,255,.08);'></div>";
-      }
-      if (_prevSesiones > 0) {
-        h += "<div style='display:flex;align-items:center;gap:5px;'><span style='font-size:16px;font-weight:900;color:#e2e8f0;'>"+_prevSesiones+"</span><span style='font-size:9px;color:#8b9bb4;font-weight:700;'>SESIONES</span></div>";
-      }
-      if (_prevSes > 0) {
-        h += "<div style='display:flex;align-items:center;gap:5px;'><span style='font-size:16px;font-weight:900;color:#e2e8f0;'>"+_prevSes+"</span><span style='font-size:9px;color:#8b9bb4;font-weight:700;'>REG. SESIÓN</span></div>";
-      }
-      h += "</div></div></div>";
-    }
-  })();
-
   // ── CALENDARIO MENSUAL NAVEGABLE ──
   h += "<div style='padding:0 28px 28px;'>";
   h += "<div style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:18px;'>";
@@ -11358,9 +11318,9 @@ function renderProgramacion() {
 
 
   // Grid encabezado días
-  h += "<div style='display:grid;grid-template-columns:repeat(7,1fr);background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:10px 10px 0 0;overflow:hidden;'>";
+  h += "<div style='display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:8px;'>";
   for (var dh = 0; dh < 7; dh++) {
-    h += "<div style='text-align:center;padding:8px 4px;font-size:9px;font-weight:800;letter-spacing:.08em;color:#7d8ca3" + ";text-transform:uppercase;'>" + diasSem[dh] + "</div>";
+    h += "<div style='text-align:center;padding:2px 4px;font-size:9px;font-weight:800;letter-spacing:.08em;color:#8b9bb4;text-transform:uppercase;'>" + diasSem[dh] + "</div>";
   }
   h += "</div>";
 
@@ -11370,10 +11330,10 @@ function renderProgramacion() {
   var diasMes   = new Date(vYY, vMM + 1, 0).getDate();
   var esEsteMes = (vYY === yy && vMM === mm);
 
-  h += "<div style='display:grid;grid-template-columns:repeat(7,1fr);border:1px solid rgba(255,255,255,.07);border-top:none;border-radius:0 0 10px 10px;overflow:hidden;'>";
+  h += "<div style='display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;'>";
 
   for (var vb2 = 0; vb2 < primerLun; vb2++) {
-    h += "<div style='min-height:78px;padding:6px;background:rgba(0,0,0,.04);border-right:1px solid rgba(255,255,255,.04);border-bottom:1px solid rgba(255,255,255,.04);'></div>";
+    h += "<div style='min-height:122px;'></div>";
   }
 
   for (var dia2 = 1; dia2 <= diasMes; dia2++) {
@@ -11413,22 +11373,20 @@ function renderProgramacion() {
     var _esPasado = esEsteMes && dStr2 < _lunStr;
     var _esPartCal = (tprin2 === 'partido') || !!rinf2;
     var _enSemAct = esEsteMes && dStr2 >= _lunStr && dStr2 <= _domStr;
-    var cbg2, cbord2;
+    var cbg2, cbord2, cshadow2 = '';
     if (esHoy2) {
-      cbg2 = 'rgba(99,102,241,.14)'; cbord2 = '#6366f1';
+      cbg2 = 'rgba(99,102,241,.14)'; cbord2 = '1px solid #6366f1'; cshadow2 = 'box-shadow:inset 0 0 0 1px #6366f1;';
     } else if (_esPartCal) {
-      cbg2 = 'rgba(99,102,241,.12)'; cbord2 = 'rgba(165,180,252,.30)';
+      cbg2 = 'rgba(99,102,241,.12)'; cbord2 = '1px solid rgba(165,180,252,.35)';
     } else if (tprin2 === 'descanso') {
-      cbg2 = 'transparent'; cbord2 = 'rgba(255,255,255,.04)';
+      cbg2 = 'transparent'; cbord2 = '1px dashed rgba(255,255,255,.16)';
     } else if (tinf2) {
-      cbg2 = esFin2 ? 'rgba(255,255,255,.015)' : 'rgba(255,255,255,.03)'; cbord2 = 'rgba(255,255,255,.05)';
+      cbg2 = '#10101e'; cbord2 = '1px solid rgba(255,255,255,.09)';
     } else {
-      cbg2 = esFin2 ? 'rgba(255,255,255,.015)' : 'transparent';
-      cbord2 = 'rgba(255,255,255,.04)';
+      cbg2 = 'transparent'; cbord2 = '1px dashed rgba(255,255,255,.07)';
     }
-    var _barraSem = _enSemAct && (colI2 === 0 || dia2 === 1) ? ',inset 3px 0 0 #6366f1' : '';
 
-    h += "<div style='min-height:78px;padding:6px 7px;border-right:1px solid rgba(255,255,255,.04);border-bottom:1px solid rgba(255,255,255,.04);background:" + cbg2 + ";box-shadow:inset 0 0 0 " + (esHoy2?'2':'1') + "px " + cbord2 + _barraSem + ";position:relative;cursor:pointer;" + (_esPasado&&!rinf2?'opacity:.6;':'') + "' onclick='_progAbrirNotaDia(\"" + dStr2 + "\")'>";
+    h += "<div style='box-sizing:border-box;min-height:122px;padding:8px 9px;border-radius:12px;background:" + cbg2 + ";border:" + cbord2 + ";" + cshadow2 + "position:relative;cursor:pointer;" + (_esPasado&&!rinf2?'opacity:.6;':'') + "' onclick='_progAbrirNotaDia(\"" + dStr2 + "\")'>";
 
     // Nota staff del día
     var _notaDia = null;
@@ -11454,7 +11412,7 @@ function renderProgramacion() {
 
     // ── CÓDIGO DÍA MICROCICLO (rel) — prominente ──
     if (mc4 && mc4.rel && !rinf2) {
-      h += "<div style='font-size:12px;font-weight:800;color:" + (_esPartCal ? '#a5b4fc' : '#e2e8f0') + ";letter-spacing:-.2px;line-height:1;margin-bottom:3px;'>" + mc4.rel + "</div>";
+      h += "<div style='display:inline-block;vertical-align:baseline;font-size:12px;font-weight:800;color:" + (_esPartCal ? '#a5b4fc' : '#e2e8f0') + ";letter-spacing:-.2px;line-height:1;margin:0 3px 3px 0;'>" + mc4.rel + "</div> ";
     }
 
     // ── RESULTADO o ETIQUETA EVENTO ──
@@ -11464,26 +11422,28 @@ function renderProgramacion() {
     } else if (evs4vis.length && tprin2 !== _mcTipo && _evPartido && _mcTipo && _mcTipo !== 'partido') {
       // Evento tipo partido pero MC no es partido → mostrar info del MC, no del evento
       if (mc4 && mc4.tipo === 'descanso') {
-        h += "<div style='font-size:8px;color:#7d8ca3;font-weight:700;letter-spacing:.04em;'>DESC</div>";
+        h += "<div style='display:inline-block;vertical-align:baseline;font-size:8px;color:#7d8ca3;font-weight:700;letter-spacing:.04em;'>DESC</div>";
       } else if (mc4 && mc4.tipo) {
         var _tcEvFix = TC[(mc4.tipo||'').toLowerCase()];
-        if (_tcEvFix) h += "<div style='font-size:8px;font-weight:700;letter-spacing:.04em;color:#7d8ca3;'>" + mc4.tipo.substring(0,3).toUpperCase() + "</div>";
+        if (_tcEvFix) h += "<div style='display:inline-block;vertical-align:baseline;font-size:8px;font-weight:700;letter-spacing:.04em;color:#7d8ca3;'>" + mc4.tipo.substring(0,3).toUpperCase() + "</div>";
       }
     } else if (evs4vis.length) {
       var ev0 = evs4vis[0];
       var esPartidoCal = tprin2 === 'partido';
       var etq2 = esPartidoCal ? 'MD' : (tprin2||'').substring(0,3).toUpperCase();
       var etqCol = esPartidoCal ? '#a5b4fc' : '#8b9bb4';
-      h += "<div style='display:inline-block;font-size:8px;font-weight:900;color:" + etqCol + ";background:rgba(255,255,255,.07);border-radius:4px;padding:1px 5px;margin-bottom:2px;'>" + etq2 + "</div>";
+      h += "<div style='display:inline-flex;vertical-align:baseline;align-items:center;gap:5px;min-width:0;max-width:100%;margin-bottom:2px;'>";
+      h += "<div style='flex:none;font-size:8px;font-weight:900;color:" + etqCol + ";background:rgba(255,255,255,.07);border-radius:4px;padding:1px 5px;'>" + etq2 + "</div> ";
       if (ev0.titulo && esPartidoCal) {
         var r02 = (ev0.titulo||'').replace(/^BFC\s*vs\s*/i,'').replace(/^Barranquilla\s*FC\s*vs\s*/i,'').trim();
-        h += "<div style='font-size:8px;color:#8b9bb4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'>vs " + (r02||ev0.titulo).replace(/</g,'&lt;') + "</div>";
+        h += "<div style='min-width:0;font-size:8px;color:#8b9bb4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'>vs " + (r02||ev0.titulo).replace(/</g,'&lt;') + "</div>";
       }
+      h += "</div>";
     } else if (mc4 && mc4.tipo === 'descanso') {
-      h += "<div style='font-size:8px;color:#7d8ca3;font-weight:700;letter-spacing:.04em;'>DESC</div>";
+      h += "<div style='display:inline-block;vertical-align:baseline;font-size:8px;color:#7d8ca3;font-weight:700;letter-spacing:.04em;'>DESC</div>";
     } else if (mc4 && mc4.tipo) {
       var _tcMcCal = TC[(mc4.tipo||'').toLowerCase()];
-      if (_tcMcCal) h += "<div style='font-size:8px;font-weight:700;letter-spacing:.04em;color:#7d8ca3;'>" + mc4.tipo.substring(0,3).toUpperCase() + "</div>";
+      if (_tcMcCal) h += "<div style='display:inline-block;vertical-align:baseline;font-size:8px;font-weight:700;letter-spacing:.04em;color:#7d8ca3;'>" + mc4.tipo.substring(0,3).toUpperCase() + "</div>";
     }
 
     // ── CARGA — medidor neutro (v.124) ──
@@ -11508,7 +11468,7 @@ function renderProgramacion() {
   var tot2 = primerLun + diasMes;
   var vf2  = (7 - (tot2 % 7)) % 7;
   for (var ve2 = 0; ve2 < vf2; ve2++) {
-    h += "<div style='min-height:78px;padding:6px;background:rgba(0,0,0,.04);border-right:1px solid rgba(255,255,255,.04);border-bottom:1px solid rgba(255,255,255,.04);'></div>";
+    h += "<div style='min-height:122px;'></div>";
   }
   h += "</div>";
   h += "</div></div>"; // end card + padding
@@ -11517,8 +11477,9 @@ function renderProgramacion() {
   var _proxParts3 = safeArr(EVS).filter(function(e){ return (e.tipo||'').toLowerCase()==='partido' && e.fecha >= todayStr; }).sort(function(a,b){ return a.fecha.localeCompare(b.fecha); }).slice(0,3);
   var mesCortoP = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
   h += "<div style='padding:0 28px 20px;'>";
-  h += "<div style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:18px;'>";
-  h += "<div style='display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;'>";
+  var _proxVacio = !_proxParts3.length;
+  h += "<div style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:" + (_proxVacio ? '14px 18px' : '18px') + ";'>";
+  h += "<div style='display:flex;align-items:center;justify-content:space-between;margin-bottom:" + (_proxVacio ? '6' : '14') + "px;'>";
   h += "<div style='display:flex;align-items:center;gap:8px;'><div style='font-size:9px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.10em;'>Próximos partidos</div></div>";
   h += "</div>";
   if(_proxParts3.length){
@@ -11554,10 +11515,8 @@ function renderProgramacion() {
     });
     h += "</div>";
   } else {
-    h += "<div style='text-align:center;padding:16px;'>";
-    h += "<div style='font-size:11px;color:#8b9bb4;font-weight:600;'>Sin partidos programados próximamente</div>";
-    h += "<div style='font-size:10px;color:#7d8ca3;margin-top:3px;'>Aparecen aquí cuando marcas un día de partido en el Microciclo</div>";
-    h += "</div>";
+    h += "<div style='font-size:11px;color:#8b9bb4;font-weight:600;'>Sin partidos programados próximamente"
+       + "<span style='font-weight:500;color:#7d8ca3;'> · Aparecen aquí cuando marcas un día de partido en el Microciclo</span></div>";
   }
   h += "</div></div>";
 
@@ -11569,7 +11528,7 @@ function renderProgramacion() {
   }
   var notaValHoy = notaEvHoy ? (notaEvHoy.titulo||'') : notaGuard;
 
-  h += "<div style='padding:0 28px 28px;'>";
+  h += "<div style='padding:0 28px 110px;'>";
   h += "<div style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px 18px;'>";
   h += "<div style='display:flex;align-items:center;gap:10px;margin-bottom:8px;'>";
   h += "<span style='display:inline-flex;color:#8b9bb4;'>"+_INICIO_SVG_NOTA+"</span>";
