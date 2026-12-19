@@ -3359,7 +3359,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.122';
+var BFC_APP_VERSION = '20261213.123';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -10539,6 +10539,27 @@ function jornadaExportarInformeHoy(){
 // ================================================
 // PROGRAMACIÓN — Módulo staff general
 // ================================================
+// ── v.123 · Inicio: medidor de carga neutro (solo presentación, no modifica datos) ──
+var _INICIO_CARGA_NIVEL = {'baja':1,'baja-media':2,'media':3,'media-alta':4,'alta':5,'muy alta':6};
+function inicioCargaHtml(carga, tipo){
+  var c = String(carga||'').toLowerCase().trim().replace(/_/g,'-');
+  if (c === 'muy-alta') c = 'muy alta';
+  var t = String(tipo||'').toLowerCase().trim();
+  var esc = function(x){ return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/'/g,'&#39;'); };
+  if (t === 'partido' || c === 'partido') {
+    return "<div style='margin-bottom:5px;'><span style='display:inline-block;font-size:9px;font-weight:700;letter-spacing:.06em;color:#a5b4fc;background:rgba(99,102,241,.18);border:1px solid rgba(165,180,252,.38);border-radius:5px;padding:1px 7px;'>PARTIDO</span></div>";
+  }
+  if (t === 'descanso' || c === 'descanso') {
+    return "<div" + (c && c !== 'descanso' ? " title='Carga registrada: " + esc(c) + "'" : "") + " style='font-size:9px;font-weight:700;letter-spacing:.04em;color:#7d8ca3;text-transform:uppercase;margin-bottom:5px;'>Descanso</div>";
+  }
+  if (!c) return "<div style='font-size:9px;font-weight:700;color:#7d8ca3;margin-bottom:5px;'>—</div>";
+  var n = _INICIO_CARGA_NIVEL[c] || 0, seg = '';
+  if (n) { for (var i = 0; i < 6; i++) seg += "<i style='display:block;width:6px;height:9px;border-radius:1.5px;background:" + (i < n ? '#cbd5e1' : 'rgba(255,255,255,.13)') + ";'></i>"; }
+  return "<div role='img' aria-label='Carga " + esc(c) + "' title='Carga " + esc(c) + "' style='display:flex;align-items:center;flex-wrap:wrap;gap:3px 6px;margin-bottom:5px;'>"
+    + (n ? "<span style='display:inline-flex;gap:2px;'>" + seg + "</span>" : "")
+    + "<span style='font-size:9px;font-weight:700;letter-spacing:.04em;color:#8b9bb4;text-transform:uppercase;white-space:nowrap;'>" + esc(c) + "</span></div>";
+}
+
 function renderProgramacion() {
   var el = document.getElementById('page-programacion');
   if (!el) return;
@@ -11166,11 +11187,20 @@ function renderProgramacion() {
       var dd3 = mcActivo.data[di3];
       if (!dd3.fecha) continue;
       var esHoyMc = dd3.fecha === todayStr;
-      var tpCol = TC[(dd3.tipo||'').toLowerCase()] || TC['entrenamiento'];
-      var cargaC2 = cargaColor[(dd3.carga||'').toLowerCase()] || '#475569';
-      h += "<div style='flex:1;min-width:80px;border-radius:12px;padding:10px 11px;background:" + (esHoyMc ? 'rgba(99,102,241,.22)' : tpCol.bg) + ";border:" + (esHoyMc ? '2px solid rgba(99,102,241,.8)' : '1px solid ' + tpCol.bord) + ";'>";
-      h += "<div style='font-size:9px;font-weight:800;color:" + (esHoyMc?'#a5b4fc':tpCol.txt) + ";margin-bottom:3px;'>" + (dd3.rel||'') + (esHoyMc?' ●':'') + "</div>";
-      h += "<div style='font-size:8px;font-weight:700;color:" + cargaC2 + ";text-transform:uppercase;margin-bottom:4px;'>" + (dd3.carga||'—') + "</div>";
+      var _tipoMc = (dd3.tipo||'').toLowerCase();
+      var _esPartMc = _tipoMc === 'partido' || (dd3.carga||'').toLowerCase() === 'partido';
+      var _esDescMc = _tipoMc === 'descanso';
+      var _bgMc = '#10101e', _bordMc = '1px solid rgba(255,255,255,.09)', _relColMc = '#e2e8f0';
+      if (esHoyMc) { _bgMc = 'rgba(99,102,241,.14)'; _bordMc = '2px solid #6366f1'; }
+      else if (_esPartMc) { _bgMc = 'rgba(99,102,241,.12)'; _bordMc = '1px solid rgba(165,180,252,.35)'; _relColMc = '#a5b4fc'; }
+      else if (_esDescMc) { _bgMc = 'transparent'; _bordMc = '1px dashed rgba(255,255,255,.16)'; _relColMc = '#7d8ca3'; }
+      h += "<div style='flex:1;min-width:80px;border-radius:12px;padding:10px 11px;background:" + _bgMc + ";border:" + _bordMc + ";'>";
+      h += "<div style='display:flex;align-items:center;gap:6px;font-size:12px;font-weight:800;color:" + _relColMc + ";margin-bottom:5px;'>" + (dd3.rel||'')
+        + (esHoyMc ? "<span style='font-size:8px;font-weight:700;letter-spacing:.08em;color:#e0e7ff;background:rgba(99,102,241,.45);border-radius:4px;padding:1px 5px;'>HOY</span>" : '') + "</div>";
+      h += inicioCargaHtml(dd3.carga, dd3.tipo);
+      if (_tipoMc === 'recuperacion' || _tipoMc === 'recuperación' || _tipoMc === 'viaje') {
+        h += "<div style='font-size:8px;font-weight:700;letter-spacing:.06em;color:#7d8ca3;text-transform:uppercase;margin-bottom:4px;'>" + (_tipoMc === 'viaje' ? 'Viaje' : 'Recuperación') + "</div>";
+      }
       // Sesión CDEF para este día
       var sesDia = null;
       for (var sdi = 0; sdi < SES_DB_RAW.length; sdi++) {
@@ -11183,7 +11213,7 @@ function renderProgramacion() {
       // Contenido táctico (1ra línea)
       if (dd3.contenido) {
         var linea1 = dd3.contenido.split('\n')[0].trim();
-        if (linea1) h += "<div style='font-size:8px;color:rgba(255,255,255,.45);line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;'>" + linea1 + "</div>";
+        if (linea1) h += "<div style='font-size:9px;color:#7d8ca3;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;'>" + linea1 + "</div>";
       }
       h += "</div>";
     }
