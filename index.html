@@ -719,6 +719,7 @@ function fbPresenciaActualizar(pagina) {
     _pref.set({
       nombre: BFC_USER_NAME,
       pagina: pagina || 'inicio',
+      ver: String(window.BFC_APP_VERSION||''),   // v.139: versión de cada equipo conectado
       ts: Date.now()
     });
   } catch(e) {}
@@ -754,7 +755,7 @@ function _fbRenderPresencia(datos) {
     var bg = esYo ? 'rgba(99,102,241,.25)' : '#1b1b2e';
     var fg = esYo ? '#a5b4fc' : '#e2e8f0';
     var bd = esYo ? '#a5b4fc' : 'rgba(255,255,255,.18)';
-    html += '<span title="' + _esc(nombre + (esYo?' (tú)':'') + (paginaLabel?' — '+paginaLabel:'')) + '" style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:' + bg + ';color:' + fg + ';font-size:10px;font-weight:800;border:1px solid ' + bd + ';box-sizing:border-box;">' + ini
+    html += '<span title="' + _esc(nombre + (esYo?' (tú)':'') + (paginaLabel?' — '+paginaLabel:'') + ' · ' + (u.ver ? 'v.'+String(u.ver).split('.').pop() : 'versión sin registrar')) + '" style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:' + bg + ';color:' + fg + ';font-size:10px;font-weight:800;border:1px solid ' + bd + ';box-sizing:border-box;">' + ini
           + '<i style="position:absolute;right:-2px;bottom:-2px;width:8px;height:8px;border-radius:50%;background:#4ade80;border:2px solid #07070f;box-sizing:border-box;"></i></span>';
   });
   if(orden.length > _MAXV){
@@ -2051,6 +2052,7 @@ function fbEscucharSubnodos(){
     if(!v) return;
     var arr = Array.isArray(v) ? v : safeArr(v);
     window._ciRaw = arr; // v.138: copia tal cual está en la nube (sirve para detectar/limpiar duplicados)
+    try{ if(typeof ciAutocurar==='function') ciAutocurar(); }catch(e){} // v.139
     var _ciNorm = (typeof ciNormalizar==='function') ? ciNormalizar(arr) : arr; // v.138: las pantallas nunca ven registros duplicados
     if(JSON.stringify(_ciNorm)===JSON.stringify(CI_DB)) return;
     CI_DB = _ciNorm;
@@ -2058,6 +2060,12 @@ function fbEscucharSubnodos(){
     console.log('[BFC-SYNC] ci_db actualizado');
     _fbRenderPaginaActiva();
   }, function(e){ console.warn('[BFC-SYNC] ci_db err:', e.message); });
+
+  // v.139: lista de registros de carga interna eliminados en limpiezas confirmadas (para impedir que un equipo viejo los devuelva)
+  window.fbDB.ref('bfc/ci_db_eliminados').on('value', function(snap){
+    window._ciLapidas = snap.val() || {};
+    try{ if(typeof ciAutocurar==='function') ciAutocurar(); }catch(e){}
+  }, function(e){ console.warn('[BFC-SYNC] ci_db_eliminados err:', e.message); });
 
   // bfc/disp_ts — timestamp de disponibilidad médica
   // ── Listener disp_limpieza_ts — protección agresiva cross-device ─────────────
@@ -2419,6 +2427,20 @@ function fbEscucharSubnodos(){
         var exists = _mergedSesHist.some(function(rs){ return (rs.fecha||rs.fechaSes||'')===localFecha; });
         if(!exists) _mergedSesHist.push(ls);
       });
+      // v.139: quitar copias repetidas (antes de dedupe se guarda un respaldo único de lo que había en la nube)
+      var _shAntes = _mergedSesHist.length;
+      _mergedSesHist = _bfcSesDedup(_mergedSesHist);
+      if(_mergedSesHist.length < _shAntes){
+        try{
+          if(window.fbDB && !localStorage.getItem('BFC_SH_BK139') && !window._shBkEnCurso){
+            window._shBkEnCurso = true;
+            var _bkT = Date.now();
+            window.fbDB.ref('bfc_backup/ses_hist_previo/'+_bkT).set({ ts:_bkT, por:(typeof BFC_USER_NAME!=='undefined'?BFC_USER_NAME:''), filas:_vArr })
+              .then(function(){ try{ localStorage.setItem('BFC_SH_BK139','1'); }catch(e){} window._shBkEnCurso=false; })
+              .catch(function(){ window._shBkEnCurso=false; });
+          }
+        }catch(e){}
+      }
       _mergedSesHist = _mergedSesHist.filter(function(s){ return (s.fecha||s.fechaSes||'') <= TODAY; });
       // Ordenar desc por fecha antes de recortar (más reciente primero)
       _mergedSesHist.sort(function(a,b){ var fa=a.fecha||a.fechaSes||''; var fb=b.fecha||b.fechaSes||''; return fb>fa?1:fb<fa?-1:0; });
@@ -3229,6 +3251,23 @@ var PL=[], CARGA=[], BIEN=[], NEURO=[], EVS=[], JDB=[], SDB=[];
 function safeArr(v){ if(Array.isArray(v)) return v.filter(function(x){return x!=null;}); if(v && typeof v==='object') return Object.values(v).filter(function(x){return x!=null;}); return []; }
 // _bfcTrimLS — recorta arrays de localStorage al máximo definido (conserva los más recientes)
 // Para objetos indexados por fecha (BFC_EVAL_PRE), usa _bfcTrimLSObj con maxKeys
+// v.139: una sola fila por sesión (por id); las filas sin id se juntan por fecha. Si hay copias, se queda la más completa.
+function _bfcSesDedup(arr){
+  var out=[], porId={}, porFecha={};
+  (arr||[]).forEach(function(s){
+    if(!s || typeof s!=='object') return;
+    if(s.id){
+      var i=porId[s.id];
+      if(i===undefined){ porId[s.id]=out.length; out.push(s); }
+      else if(Object.keys(s).length>Object.keys(out[i]).length){ out[i]=s; }
+      return;
+    }
+    var f=s.fecha||s.fechaSes||'';
+    if(f){ if(porFecha[f]!==undefined) return; porFecha[f]=1; }
+    out.push(s);
+  });
+  return out;
+}
 function _bfcTrimLS(arr, maxItems){
   if(!Array.isArray(arr) || arr.length <= maxItems) return arr;
   return arr.slice(0, maxItems); // arrays ya vienen ordenados desc (reciente primero)
@@ -3422,7 +3461,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.138';
+var BFC_APP_VERSION = '20261213.139';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -9505,12 +9544,8 @@ function jornadaCerrarConfirmado(){
         _shArr.sort(function(a,b){ var fa=a.fecha||a.fechaSes||''; var fb=b.fecha||b.fechaSes||''; return fb>fa?1:fb<fa?-1:0; });
         _shArr = _bfcTrimLS(_shArr, 300);
         localStorage.setItem('bfc_ses_hist', JSON.stringify(_shArr));
-        // Sincronizar a Firebase
-        if(window.fbDB){
-          var _shMap = {};
-          _shArr.filter(function(s){ return s.id; }).forEach(function(s){ _shMap[s.id] = s; });
-          window.fbDB.ref('bfc/ses_hist').update(_shMap).catch(function(){});
-        }
+        // v.139: ya NO se escribe por id aquí. Esa escritura mezclaba dos formatos en la nube (lista y claves por nombre) y al leerla
+        // cada sesión aparecía dos veces, sumando una copia por cada cierre de jornada. La lista completa se sube con el fbGuardar() de más abajo.
       }catch(e){ console.warn('[BFC] jornadaCerrar: error guardando bfc_ses_hist:', e); }
     }
   }
@@ -35281,6 +35316,23 @@ select.inp,select{color-scheme:dark;}
   }
   // Tras restaurar un respaldo local: marca todo para subir (acción explícita del usuario).
   function marcarTodo(){ var p=pendGet(); lst(CI_DB).forEach(function(r){ if(r&&r.id) p[r.id]=1; }); pendSet(p); }
+  // v.139: si un equipo con datos viejos devuelve a la nube registros que ya se limpiaron, se vuelven a quitar.
+  // Solo se tocan ids que (1) el usuario eliminó en una limpieza confirmada (lista bfc/ci_db_eliminados, con respaldo) y (2) hoy siguen
+  // siendo sobrantes según la regla de siempre. Un registro nuevo legítimo (con marca de escritura más reciente) nunca se toca.
+  var curados={};
+  function autocurar(){
+    try{
+      var L=window._ciLapidas, raw=window._ciRaw; if(!L||!raw||!window.fbDB) return;
+      var an=analizar(raw);
+      var ids=an.eliminarIds.filter(function(id){ return L[id] && !curados[id]; });
+      if(!ids.length) return;
+      var upd={}; ids.forEach(function(id){ upd['bfc/ci_db/'+id]=null; curados[id]=1; });
+      window.fbDB.ref().update(upd).then(function(){
+        try{ fbAuditLog('carga-interna','Autocuración: '+ids.length+' registros duplicados ya limpiados volvieron a la nube y se quitaron de nuevo'); }catch(e){}
+      }).catch(function(e){ ids.forEach(function(id){ delete curados[id]; }); console.warn('[BFC] ci_db autocuración err:',e&&e.message); });
+    }catch(e){}
+  }
+  window.ciAutocurar=autocurar;
   window.ciAnalizar=analizar; window.ciNormalizar=normalizar; window.ciIdsDe=idsDe; window.ciUpsert=upsert;
   window.ciSubirPendientes=subirPendientes; window.ciMarcarTodoPendiente=marcarTodo; window.ciPendientes=function(){ return Object.keys(pendGet()).length; };
   // Al abrir: reintenta lo que quedó sin subir (p. ej. se cerró la página sin conexión).
@@ -35360,7 +35412,7 @@ select.inp,select{color-scheme:dark;}
       descargar('respaldo_carga_interna_'+ts+'.json',resp);
       return window.fbDB.ref('bfc_backup/ci_db_limpieza/'+ts).set(resp).then(function(){
         msg('Respaldo guardado. Eliminando duplicados…','#a5b4fc');
-        var upd={}; an.eliminarIds.forEach(function(id){ upd['bfc/ci_db/'+id]=null; });
+        var upd={}; an.eliminarIds.forEach(function(id){ upd['bfc/ci_db/'+id]=null; upd['bfc/ci_db_eliminados/'+id]=ts; }); // v.139: se anota cada id eliminado
         return window.fbDB.ref().update(upd);
       }).then(function(){ return {an:an,ts:ts}; });
     }).then(function(x){
