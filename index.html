@@ -70,8 +70,10 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--bg-deep);color:va
 .nav-logo{width:32px;height:32px;object-fit:contain;filter:drop-shadow(0 0 10px rgba(99,102,241,.5));}
 .nav-title{font-size:13px;font-weight:800;color:#fff;letter-spacing:.04em;text-transform:uppercase;}
 .nav-sub{font-size:9px;color:var(--text-3);letter-spacing:.08em;text-transform:uppercase;}
-.nav-badge{font-size:10px;padding:4px 12px;border-radius:99px;border:1px solid rgba(99,102,241,.3);color:var(--accent);background:var(--accent-dim);font-weight:700;letter-spacing:.04em;position:relative;overflow:hidden;}
-.nav-badge::before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(99,102,241,.1),transparent);animation:shimmer 2.4s infinite;}
+.nav-badge{font-size:10px;padding:4px 12px;border-radius:99px;border:1px solid rgba(255,255,255,.12);color:#8b9bb4;background:transparent;font-weight:700;letter-spacing:.04em;position:relative;overflow:hidden;}
+.nav-badge::before{content:none;}
+.inicio-cards-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));}
+@media(min-width:900px){.inicio-cards-row{grid-template-columns:1.4fr 1fr 1fr;}}
 @keyframes shimmer{0%{transform:translateX(-100%);}100%{transform:translateX(100%);}}
 #bfc-sys-btn:hover,#bfc-sys-btn[aria-expanded="true"]{background:rgba(255,255,255,.07);color:#e2e8f0;}
 #bfc-sys-menu .bfc-sys-row{display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;font-size:11px;font-weight:600;padding:9px 12px;border-radius:8px;border:1px solid transparent;background:transparent;color:#cbd5e1;cursor:pointer;text-align:left;transition:background .15s;}
@@ -3452,7 +3454,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.144';
+var BFC_APP_VERSION = '20261213.145';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -10826,7 +10828,7 @@ function renderProgramacion() {
   h += "</div>";
 
   // ── CARDS FILA SUPERIOR ──
-  h += "<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;padding:20px 28px;'>";
+  h += "<div class='inicio-cards-row' style='gap:12px;padding:20px 28px;'>";
 
   // Card: Hoy / Mañana — después de las 14:00 muestra la sesión del día siguiente
   var _horaActual = new Date().getHours() * 60 + new Date().getMinutes(); // minutos desde medianoche
@@ -10895,21 +10897,20 @@ function renderProgramacion() {
   var _hoverStyle = (!_modoManana && !_cardSes) ?
     " onmouseover=\"this.style.borderColor='rgba(255,255,255,.18)';this.style.boxShadow='0 0 0 3px rgba(255,255,255,.04)'\" onmouseout=\"this.style.borderColor='rgba(255,255,255,.12)';this.style.boxShadow='none'\"" : "";
 
-  h += "<div "+_sesDivClick+"style='background:"+_sesBg2+";border:1px solid "+_sesBord2+";border-radius:16px;padding:16px 18px;cursor:"+_sesDivCursor+";transition:border-color .2s,box-shadow .2s;'"+_hoverStyle+">";
+  h += "<div "+_sesDivClick+"style='background:"+_sesBg2+";border:1px solid "+_sesBord2+";border-radius:16px;padding:14px 18px;cursor:"+_sesDivCursor+";transition:border-color .2s,box-shadow .2s;'"+_hoverStyle+">";
 
   // Cabecera — siempre gris neutro, con emoji calendario
-  h += "<div style='display:flex;align-items:center;gap:6px;margin-bottom:8px;'>";
+  h += "<div style='display:flex;align-items:center;gap:6px;margin-bottom:6px;'>";
   h += "<div style='font-size:9px;font-weight:800;color:"+_cardAccent+";text-transform:uppercase;letter-spacing:.10em;'>"
     + "<span style='display:inline-flex;vertical-align:-2px;margin-right:6px;'>" + _INICIO_SVG_CAL + "</span>"
     + (_modoManana ? 'Mañana' : "<span style='font-size:8px;font-weight:700;letter-spacing:.08em;color:#e0e7ff;background:rgba(99,102,241,.45);border-radius:4px;padding:1px 5px;margin-right:2px;'>Hoy</span>")
     + " · " + _cardDia + " de " + mesNombres[_cardMes] + "</div>";
-  if(_modoManana) h += "<span style='font-size:9px;font-weight:700;letter-spacing:.04em;color:#8b9bb4;border:1px solid rgba(255,255,255,.18);border-radius:99px;padding:1px 8px;margin-left:auto;white-space:nowrap;'>Desde 14:00</span>";
   h += "</div>";
 
   // Código día + badge carga + CDEF (todo en una sola fila)
   var _cardSesValid = _cardSes && (_cardSes.fecha || _cardSes.fechaSes || '') === _cardFecha ? _cardSes : null;
   if (_cardMcDia) {
-    h += "<div style='display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;'>";
+    h += "<div style='display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;'>";
     h += "<span style='font-size:20px;font-weight:900;color:#f1f5f9;letter-spacing:-.5px;'>" + (_cardMcDia.rel||'—') + "</span>";
     // Nivel de carga: barra de 6 segmentos en un solo tono (igual que semana activa y calendario).
     // En día de descanso se muestra el nivel igualmente (no solo la palabra "Descanso") para no perder el dato.
@@ -10937,12 +10938,12 @@ function renderProgramacion() {
   if (_cardSesDisplay) {
     var _sesLabel = _modoManana ? 'Sesión planificada' : 'Sesión registrada';
     var _sesIcon  = _modoManana ? '📋' : '📋';
-    h += "<div style='display:flex;align-items:center;gap:6px;padding:8px 9px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:9px;margin-top:4px;'>";
+    h += "<div style='display:flex;align-items:center;gap:6px;padding:6px 9px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:9px;margin-top:2px;'>";
     h += "<span style='display:inline-flex;color:#a5b4fc;'>"+(_modoManana ? _INICIO_SVG_PLAN : _INICIO_SVG_SES)+"</span>";
     h += "<div style='flex:1;min-width:0;'>";
     h += "<div style='font-size:11px;font-weight:800;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'>"+_sesLabel+"</div>";
     h += "</div>";
-    h += "<button onclick=\"event.stopPropagation();dashVerSesionHoy('"+_cardFecha+"')\" style='flex-shrink:0;background:transparent;border:1px solid rgba(255,255,255,.18);color:#cbd5e1;border-radius:7px;padding:5px 9px;font-size:10px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px;'>"+_INICIO_SVG_EYE+" Ver</button>";
+    h += "<button onclick=\"event.stopPropagation();dashVerSesionHoy('"+_cardFecha+"')\" style='flex-shrink:0;background:transparent;border:1px solid rgba(255,255,255,.18);color:#cbd5e1;border-radius:7px;padding:4px 9px;font-size:10px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px;'>"+_INICIO_SVG_EYE+" Ver</button>";
     h += "</div>";
   } else if (!_modoManana) {
     // Hoy sin sesión
@@ -10965,16 +10966,16 @@ function renderProgramacion() {
   h += "</div>";
 
   // Card: Disponibilidad superficial
-  h += "<div style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px 14px;'>";
+  h += "<div style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;'>";
   h += "<div style='font-size:9px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.10em;margin-bottom:8px;'>Disponibilidad</div>";
-  h += "<div style='display:flex;gap:6px;flex-wrap:wrap;'>";
+  h += "<div style='display:flex;gap:6px;flex-wrap:wrap;margin:auto 0;'>";
   [
     {lbl:'Aptos',    val:disp.aptos,     col:'#4ade80'},
     {lbl:'Dudas',    val:disp.dudas,     col:'#fbbf24'},
     {lbl:'No disp.', val:disp.noDisp,    col:'#f87171'},
     {lbl:'Lesion.',  val:disp.lesionados,col:'#f87171',hueco:true}
   ].forEach(function(p){
-    h += "<div style='background:#141424;border:1px solid rgba(255,255,255,.10);border-radius:10px;padding:6px 10px;text-align:center;min-width:52px;flex:1;'>";
+    h += "<div style='background:#141424;border:1px solid rgba(255,255,255,.10);border-radius:10px;padding:6px 10px;text-align:center;min-width:52px;flex:1 1 38%;'>";
     h += "<div style='font-size:18px;font-weight:900;color:"+(p.val>0?'#e2e8f0':'#7d8ca3')+";line-height:1.1;'>"+p.val+"</div>";
     h += "<div style='display:flex;align-items:center;justify-content:center;gap:4px;font-size:8px;color:#8b9bb4;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin-top:2px;'><i style='display:block;width:6px;height:6px;border-radius:50%;box-sizing:border-box;flex:none;"+(p.hueco?"border:1.5px solid "+(p.val>0?p.col:'#64748b')+";":"background:"+(p.val>0?p.col:'#64748b')+";")+"'></i>"+p.lbl+"</div>";
     h += "</div>";
@@ -10996,28 +10997,48 @@ function renderProgramacion() {
     var _rpeRegs = safeArr(BIEN).filter(function(b){ return b.fecha===todayStr && b.rpe_post>0; });
     var _rpeAvg  = _rpeRegs.length ? Math.round(_rpeRegs.reduce(function(a,b){ return a+(b.rpe_post||0); },0)/_rpeRegs.length*10)/10 : null;
     var _rpeCol  = _rpeAvg===null ? '#8b9bb4' : (_rpeAvg>=8?'#ef4444':'#e2e8f0'); // neutro; rojo solo si promedio ≥ 8
-    h += "<div onclick=\"window._ciTab='resumen';irA('cargainterna')\" style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px 14px;cursor:pointer;transition:border-color .2s,box-shadow .2s;' onmouseover=\"this.style.borderColor='rgba(255,255,255,.22)';this.style.boxShadow='0 0 0 3px rgba(255,255,255,.04)'\" onmouseout=\"this.style.borderColor='rgba(255,255,255,.12)';this.style.boxShadow='none'\">";
-    h += "<div style='font-size:9px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.10em;margin-bottom:6px;'>Wellness · Hoy</div>";
-    // Fila: número wellness + badge RPE al lado
-    h += "<div style='display:flex;align-items:center;gap:10px;margin-bottom:4px;'>";
-    h += "<div style='display:flex;align-items:baseline;gap:5px;'>";
-    h += "<span style='font-size:24px;font-weight:900;color:"+_wCol+";line-height:1;'>"+_wHoy+"</span>";
-    h += "<span style='font-size:12px;font-weight:700;color:#8b9bb4;'>/ "+_wTotal+"</span>";
-    if(_wOk) h += "<span style='display:inline-flex;margin-left:3px;color:#a5b4fc;align-self:center;' role='img' aria-label='Wellness completo'>"+_INICIO_SVG_CHECK+"</span>";
-    h += "</div>";
-    // Badge RPE
-    var _rpeDisplay = _rpeAvg !== null ? _rpeAvg : '—';
-    var _rpeDispCol = _rpeAvg !== null ? _rpeCol : '#7d8ca3';
-    h += "<div style='margin-left:auto;text-align:center;background:"+(_rpeAvg!==null?_rpeCol+"18":"#141424")+";border:1px solid "+(_rpeAvg!==null?_rpeCol+"55":"rgba(255,255,255,.10)")+";border-radius:8px;padding:4px 8px;min-width:44px;'>";
-    h += "<div style='font-size:15px;font-weight:900;color:"+_rpeDispCol+";line-height:1;'>"+_rpeDisplay+"</div>";
-    h += "<div style='font-size:7px;font-weight:800;color:"+_rpeDispCol+";text-transform:uppercase;letter-spacing:.05em;margin-top:1px;'>RPE</div>";
-    h += "</div>";
-    h += "</div>";
-    h += "<div style='font-size:10px;font-weight:800;color:"+_wCol+";margin-bottom:1px;'>"+_wLabel+"</div>";
-    h += "<div style='font-size:9px;color:#8b9bb4;font-weight:600;'>"+_wSub+"</div>";
-    // Barra progreso compacta
-    h += "<div style='background:rgba(255,255,255,.07);border-radius:99px;height:3px;overflow:hidden;margin-top:6px;'>";
-    h += "<div style='width:"+_wBarW+"%;height:100%;background:rgba(241,245,249,.5);border-radius:99px;transition:width .4s;'></div>";
+    // v.145: wellness y RPE con la misma estructura (n / total + barra + promedio). Solo lectura: no guarda nada.
+    var _wPromArr = [];
+    safeArr(BIEN).forEach(function(b){
+      if(b.fecha!==todayStr || !(b.sueno||b.fatiga||b.dolor||b.estres||b.disposicion)) return;
+      var vv=[b.sueno,b.fatiga,b.dolor,b.estres,b.disposicion].filter(function(v){return v&&v>0;});
+      if(vv.length){ var rw=vv.reduce(function(a,v){return a+v;},0)/vv.length; _wPromArr.push(Math.round((rw-1)/4*10*10)/10); }
+    });
+    var _wProm = _wPromArr.length ? Math.round(_wPromArr.reduce(function(a,v){return a+v;},0)/_wPromArr.length*10)/10 : null;
+    var _wPromCol = _wProm===null ? '#8b9bb4' : (_wProm<5 ? '#ef4444' : '#8b9bb4');
+    // RPE: se espera de quienes entrenaron hoy (los que no están marcados "no entrena" en la sesión de hoy)
+    var _rpeSesId=null, _rpeGrp={};
+    try{
+      var _fxR = JSON.parse(localStorage.getItem('BFC_GRUPOS_FECHA_IDX')||'{}')||{};
+      _rpeSesId = _fxR[todayStr] || (sesHoy && sesHoy.id) || null;
+      if(_rpeSesId) _rpeGrp = JSON.parse(localStorage.getItem('BFC_GRUPOS_'+_rpeSesId)||'{}')||{};
+    }catch(e){}
+    var _rpeElegibles = _rpeSesId ? plantelAll.filter(function(j){ return _rpeGrp[j.id]!=='no_entrena'; }) : [];
+    var _rpeTotal = _rpeElegibles.length;
+    var _rpeN = _rpeSesId ? _rpeRegs.filter(function(b){ var pid=b.pid||b.jugadorId; return _rpeElegibles.some(function(j){ return j.id===pid; }); }).length : _rpeRegs.length;
+    var _filaWR = function(nom, n, tot, estado, pct, prom, promCol){
+      var f = "<div style='margin-top:8px;'>";
+      f += "<div style='display:flex;align-items:baseline;gap:6px;white-space:nowrap;'>";
+      f += "<span style='font-size:9px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.1em;width:62px;flex-shrink:0;'>"+nom+"</span>";
+      f += "<span style='font-size:20px;font-weight:900;color:#f1f5f9;line-height:1;'>"+n+"</span>";
+      f += "<span style='font-size:11px;font-weight:700;color:#8b9bb4;'>/ "+tot+"</span>";
+      f += "<span style='margin-left:auto;display:inline-flex;align-items:baseline;gap:6px;'>";
+      if(prom!==null) f += "<span style='font-size:9px;font-weight:700;color:"+promCol+";'>prom. "+prom+"</span>";
+      f += "<span style='font-size:10px;font-weight:800;color:#cbd5e1;'>"+estado+"</span></span>";
+      f += "</div>";
+      f += "<div style='background:rgba(255,255,255,.07);border-radius:99px;height:4px;overflow:hidden;margin-top:5px;'><div style='width:"+pct+"%;height:100%;background:rgba(241,245,249,.55);border-radius:99px;transition:width .4s;'></div></div>";
+      f += "</div>";
+      return f;
+    };
+    var _wEstado = _wOk ? 'Completo' : (_wHoy===0 ? 'Sin registros hoy' : 'Faltan '+(_wTotal-_wHoy));
+    var _rEstado, _rN = _rpeN, _rT = _rpeTotal, _rPct = 0;
+    if(!_rpeSesId || _rpeTotal===0){ _rEstado = (_rpeN>0 ? 'Sin sesión registrada' : 'Sin sesión hoy'); _rN = _rpeN>0 ? _rpeN : '—'; _rT = '—'; }
+    else { _rPct = Math.min(100, Math.round(_rpeN/_rpeTotal*100)); _rEstado = _rpeN>=_rpeTotal ? 'Completo' : (_rpeN===0 ? 'Sin registros hoy' : 'Faltan '+(_rpeTotal-_rpeN)); }
+    h += "<div onclick=\"window._ciTab='resumen';irA('cargainterna')\" style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px 14px;cursor:pointer;transition:border-color .2s,box-shadow .2s;display:flex;flex-direction:column;' onmouseover=\"this.style.borderColor='rgba(255,255,255,.22)';this.style.boxShadow='0 0 0 3px rgba(255,255,255,.04)'\" onmouseout=\"this.style.borderColor='rgba(255,255,255,.12)';this.style.boxShadow='none'\">";
+    h += "<div style='font-size:9px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.10em;'>Wellness · RPE · Hoy</div>";
+    h += "<div style='margin:auto 0;'>";
+    h += _filaWR('Wellness', _wHoy, _wTotal, _wEstado, _wBarW, _wProm, _wPromCol);
+    h += _filaWR('RPE', _rN, _rT, _rEstado, _rPct, _rpeAvg, _rpeAvg!==null && _rpeAvg>=8 ? '#ef4444' : '#8b9bb4');
     h += "</div>";
     h += "</div>";
   })();
