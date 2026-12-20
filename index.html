@@ -3486,7 +3486,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.146';
+var BFC_APP_VERSION = '20261213.147';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -11042,7 +11042,7 @@ function renderProgramacion() {
     var _rpeSesId=null, _rpeGrp={};
     try{
       var _fxR = JSON.parse(localStorage.getItem('BFC_GRUPOS_FECHA_IDX')||'{}')||{};
-      _rpeSesId = _fxR[todayStr] || (sesHoy && sesHoy.id) || null;
+      _rpeSesId = _fxR[todayStr] || (sesHoy && sesHoy.id) || ((window._jornadaSesionActiva && window._jornadaSesionActiva.fecha===todayStr) ? window._jornadaSesionActiva.id : null) || null;
       if(_rpeSesId) _rpeGrp = JSON.parse(localStorage.getItem('BFC_GRUPOS_'+_rpeSesId)||'{}')||{};
     }catch(e){}
     var _rpeElegibles = _rpeSesId ? plantelAll.filter(function(j){ return _rpeGrp[j.id]!=='no_entrena'; }) : [];
@@ -11062,14 +11062,17 @@ function renderProgramacion() {
       f += "</div>";
       return f;
     };
-    var _wEstado = _wOk ? 'Completo' : (_wHoy===0 ? 'Sin registros hoy' : 'Faltan '+(_wTotal-_wHoy));
+    var _jcHoy = false; try{ _jcHoy = localStorage.getItem('BFC_JORNADA_CERRADA_'+todayStr)==='1'; }catch(e){}
+    var _hayActividadHoy = !!_rpeSesId || _jcHoy || !!(window._jornadaSesionActiva && window._jornadaSesionActiva.fecha===todayStr);
+    var _wSinSesion = (_wHoy===0 && !_hayActividadHoy);
+    var _wEstado = _wSinSesion ? 'Sin sesión hoy' : (_wOk ? 'Completo' : (_wHoy===0 ? 'Sin registros hoy' : 'Faltan '+(_wTotal-_wHoy)));
     var _rEstado, _rN = _rpeN, _rT = _rpeTotal, _rPct = 0;
     if(!_rpeSesId || _rpeTotal===0){ _rEstado = (_rpeN>0 ? 'Sin sesión registrada' : 'Sin sesión hoy'); _rN = _rpeN>0 ? _rpeN : '—'; _rT = '—'; }
     else { _rPct = Math.min(100, Math.round(_rpeN/_rpeTotal*100)); _rEstado = _rpeN>=_rpeTotal ? 'Completo' : (_rpeN===0 ? 'Sin registros hoy' : 'Faltan '+(_rpeTotal-_rpeN)); }
     h += "<div onclick=\"window._ciTab='resumen';irA('cargainterna')\" style='background:#0e0e1a;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:12px 14px;cursor:pointer;transition:border-color .2s,box-shadow .2s;display:flex;flex-direction:column;' onmouseover=\"this.style.borderColor='rgba(255,255,255,.22)';this.style.boxShadow='0 0 0 3px rgba(255,255,255,.04)'\" onmouseout=\"this.style.borderColor='rgba(255,255,255,.12)';this.style.boxShadow='none'\">";
     h += "<div style='font-size:9px;font-weight:800;color:#8b9bb4;text-transform:uppercase;letter-spacing:.10em;'>Wellness · RPE · Hoy</div>";
     h += "<div style='margin:auto 0;'>";
-    h += _filaWR('Wellness', _wHoy, _wTotal, _wEstado, _wBarW, _wProm, _wPromCol);
+    h += _filaWR('Wellness', _wSinSesion?'—':_wHoy, _wSinSesion?'—':_wTotal, _wEstado, _wSinSesion?0:_wBarW, _wProm, _wPromCol);
     h += _filaWR('RPE', _rN, _rT, _rEstado, _rPct, _rpeAvg, _rpeAvg!==null && _rpeAvg>=8 ? '#ef4444' : '#8b9bb4');
     h += "</div>";
     h += "</div>";
@@ -11355,10 +11358,11 @@ function renderProgramacion() {
       var _esDescMc = _tipoMc === 'descanso';
       var _bgMc = '#10101e', _bordMc = '1px solid rgba(255,255,255,.09)', _relColMc = '#e2e8f0';
       if (esHoyMc) { _bgMc = 'rgba(99,102,241,.14)'; _bordMc = '2px solid #6366f1'; }
-      else if (_esPartMc) { _bgMc = 'rgba(99,102,241,.18)'; _bordMc = '1px solid rgba(165,180,252,.5)'; _relColMc = '#a5b4fc'; }
+      else if (_esPartMc) { _relColMc = '#a5b4fc'; }
       else if (_esDescMc) { _bgMc = 'transparent'; _bordMc = '1px dashed rgba(255,255,255,.16)'; _relColMc = '#7d8ca3'; }
       h += "<div style='flex:1;min-width:80px;border-radius:12px;padding:10px 11px;background:" + _bgMc + ";border:" + _bordMc + ";'>";
       h += "<div style='display:flex;align-items:center;gap:6px;font-size:12px;font-weight:800;color:" + _relColMc + ";margin-bottom:5px;'>" + (dd3.rel||'')
+        + (_esPartMc ? mcLogoImg(dd3, 24, "margin-left:auto;") : '')
         + (esHoyMc ? "<span style='font-size:8px;font-weight:700;letter-spacing:.08em;color:#e0e7ff;background:rgba(99,102,241,.45);border-radius:4px;padding:1px 5px;'>HOY</span>" : '') + "</div>";
       h += inicioCargaHtml(dd3.carga, dd3.tipo);
       if (_tipoMc === 'recuperacion' || _tipoMc === 'recuperación' || _tipoMc === 'viaje') {
@@ -11462,7 +11466,7 @@ function renderProgramacion() {
     if (esHoy2) {
       cbg2 = 'rgba(99,102,241,.14)'; cbord2 = '1px solid #6366f1'; cshadow2 = 'box-shadow:inset 0 0 0 1px #6366f1;';
     } else if (_esPartCal) {
-      cbg2 = 'rgba(99,102,241,.18)'; cbord2 = '1px solid rgba(165,180,252,.5)';
+      cbg2 = '#10101e'; cbord2 = '1px solid rgba(255,255,255,.09)';
     } else if (tprin2 === 'descanso') {
       cbg2 = 'transparent'; cbord2 = '1px dashed rgba(255,255,255,.16)';
     } else if (tinf2) {
@@ -11499,6 +11503,7 @@ function renderProgramacion() {
     if (mc4 && mc4.rel && !rinf2) {
       h += "<div style='display:inline-block;vertical-align:baseline;font-size:12px;font-weight:800;color:" + (_esPartCal ? '#a5b4fc' : '#e2e8f0') + ";letter-spacing:-.2px;line-height:1;margin:0 3px 3px 0;'>" + mc4.rel + "</div> ";
     }
+    if (mc4 && _esPartCal) { var _lgCal = mcLogoImg(mc4, 22, "vertical-align:middle;margin:0 0 3px 2px;"); if (_lgCal) h += _lgCal; }
 
     // ── RESULTADO o ETIQUETA EVENTO ──
     if (rinf2) {
@@ -20051,6 +20056,29 @@ var mcData = null;
 var mcCurTab = "datos";
 var mcLogoRival = null;
 var mcNumMicro = "";
+// v.147: el escudo del rival se guarda dentro de cada día de partido (d.logoRival), reducido a ~160 px para no pesar
+function mcReducirLogo(dataUrl, cb){
+  try{
+    var im = new Image();
+    im.onload = function(){
+      try{
+        var m = 160, k = Math.min(1, m/Math.max(im.width||m, im.height||m));
+        var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width*k)); c.height = Math.max(1, Math.round(im.height*k));
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        var out = c.toDataURL('image/png');
+        if(out.length > 150000) out = c.toDataURL('image/jpeg', .85);
+        cb(out);
+      }catch(e){ cb(dataUrl); }
+    };
+    im.onerror = function(){ cb(dataUrl); };
+    im.src = dataUrl;
+  }catch(e){ cb(dataUrl); }
+}
+function mcLogoImg(d, px, estilo){
+  var u = d && d.logoRival;
+  if(!u || typeof u !== 'string' || u.indexOf('data:image/') !== 0) return '';
+  return "<img src='"+u+"' style='width:"+px+"px;height:"+px+"px;object-fit:contain;"+(estilo||"")+"'>";
+}
 
 function mcInitData(){
   if(mcData) return;
@@ -20509,9 +20537,12 @@ function mcLoadRivalLogo(inp){
   var f = inp.files[0]; if(!f) return;
   var r = new FileReader();
   r.onload = function(e){
-    mcLogoRival = e.target.result;
-    var prev = document.getElementById("rival-logo-prev");
-    if(prev) prev.innerHTML = "<img src='"+mcLogoRival+"' style='width:44px;height:44px;object-fit:contain;border-radius:var(--r-sm);cursor:pointer;'>";
+    mcReducirLogo(e.target.result, function(url){
+      mcLogoRival = url;
+      try{ safeArr(mcData).forEach(function(d){ if(d && d.tipo==="partido") d.logoRival = url; }); }catch(e2){}
+      var prev = document.getElementById("rival-logo-prev");
+      if(prev) prev.innerHTML = "<img src='"+mcLogoRival+"' style='width:44px;height:44px;object-fit:contain;border-radius:var(--r-sm);cursor:pointer;'>";
+    });
   };
   r.readAsDataURL(f);
 }
@@ -20587,6 +20618,7 @@ function mcHistEditar(hkey){
   MC_FECHAS_ACTIVAS = (rec.fechas||[]).slice();
   MC_DIAS_ACTIVOS   = (rec.dias||[]).slice();
   mcData = JSON.parse(JSON.stringify(rec.data||[]));
+  mcLogoRival = null; mcData.forEach(function(d){ if(!mcLogoRival && d && d.tipo==="partido" && d.logoRival) mcLogoRival = d.logoRival; });
   // Guardar el _hkey original para que al guardar se haga upsert por hkey (no duplicar si cambia la fecha)
   window._mcEditHkey = hkey;
   window._mcPagTab = 'editor';
@@ -20604,6 +20636,8 @@ function mcHistDuplicar(hkey){
   MC_FECHAS_ACTIVAS = (rec.fechas||[]).slice();
   MC_DIAS_ACTIVOS   = (rec.dias||[]).slice();
   mcData = JSON.parse(JSON.stringify(rec.data||[]));
+  // v.147: el escudo es del rival de esa semana; al usarla como base para otra no se arrastra el escudo anterior
+  mcLogoRival = null; mcData.forEach(function(d){ if(d && d.logoRival) delete d.logoRival; });
   // NO asignamos window._mcEditHkey → al guardar se creará un registro nuevo
   window._mcEditHkey = null;
   // Marcar como duplicado: al cambiar fechas se conserva el contenido por posición
@@ -20797,6 +20831,7 @@ function mcSaveDatos(){
       var es=mcGFsafe("mc-estadio-"+ii); if(es!=null)d.estadio=es;
       var lv=mcGFsafe("mc-localv-"+ii);  if(lv)d.localVisita=lv;
       var hp=mcGFsafe("mc-horapart-"+ii);if(hp){d.horaPartido=hp;d.hIng=hp;}
+      if(mcLogoRival) d.logoRival = mcLogoRival;
     }
     var lu=mcGFsafe("mc-lugar-"+ii);   if(lu!=null) d.lugar  = lu;
     var le=mcGFsafe("mc-lugent-"+ii);  if(le!=null) d.lugEnt = le;
@@ -21096,7 +21131,6 @@ function mcPL1(semUP,rival,jornada,horaP,estadio,showFecha){
     h += "<div style='grid-row:1;grid-column:"+(i+2)+";padding:9px 6px;background:"+thBg+";font-size:11px;font-weight:800;color:"+thCol+";text-align:center;"+br+"border-bottom:2px solid "+BORDER+";'>";
     var fechaDia=MC_FECHAS_ACTIVAS[i]?parseInt(MC_FECHAS_ACTIVAS[i].slice(8)):"";
     h += (MC_DIAS_ACTIVOS[i]||MC_DIAS[i]).toUpperCase()+(showFecha!==false && fechaDia?"<br><span style='font-size:10px;font-weight:400;opacity:.6;'>"+fechaDia+"</span>":"");
-    if(isMD && mcLogoRival) h += "<br><img src='"+mcLogoRival+"' style='width:26px;height:26px;object-fit:contain;margin-top:4px;'>";
     h += "</div>";
   });
 
@@ -21136,15 +21170,16 @@ function mcPL1(semUP,rival,jornada,horaP,estadio,showFecha){
           var rivalMD = d.rival||rival||"";
           var jornadaMD = d.jornada||jornada||"";
           var localVMD = d.localVisita==="visitante"?"Visitante":"Local";
-          var logoHtml = mcLogoRival
-            ? "<img src='"+mcLogoRival+"' style='width:28px;height:28px;object-fit:contain;display:block;margin:0 auto 4px;'>"
-            : "<div style='font-size:22px;text-align:center;margin-bottom:4px;'>&#127942;</div>";
+          var logoHtml = mcLogoImg(d, 38, "display:block;margin:0 auto 4px;")
+            || "<div style='font-size:22px;text-align:center;margin-bottom:4px;'>&#127942;</div>";
+          var estadioMD = d.estadio || estadio || "";
           h += "<div style='grid-row:2 / "+(TOTAL_ROWS+1)+";grid-column:"+gridCol+";background:"+NAV+";display:flex;align-items:center;justify-content:center;overflow:hidden;"+(i < nCols-1 ? "border-right:1px solid "+BORDER+";" : "")+"'>";
           h += "<div style='display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 4px;'>";
           h += logoHtml;
           if(rivalMD) h += "<div style='font-size:9px;font-weight:800;color:rgba(255,255,255,.9);word-break:break-word;overflow-wrap:break-word;max-width:100%;line-height:1.2;text-align:center;'>"+rivalMD+"</div>";
           if(jornadaMD) h += "<div style='font-size:8px;font-weight:600;color:#fbbf24;'>"+jornadaMD+"</div>";
           if(horaPartidoMD) h += "<div style='font-size:11px;font-weight:900;color:#fff;'>"+horaPartidoMD+"</div>";
+          if(estadioMD) h += "<div style='font-size:9px;font-weight:800;color:#c7d2fe;word-break:break-word;overflow-wrap:break-word;max-width:100%;line-height:1.2;text-align:center;'>"+estadioMD+"</div>";
           h += "<div style='font-size:8px;color:rgba(255,255,255,.4);'>"+localVMD+"</div>";
           if(d.obs) h += "<div style='font-size:8px;color:rgba(255,255,255,.4);font-style:italic;word-break:break-word;max-width:100%;text-align:center;'>"+d.obs+"</div>";
           h += "</div></div>";
@@ -21208,7 +21243,7 @@ function mcPL2(sem2,rival,jornada,horaP,estadio,showFecha){
       if(d.hRec) h += "<div style='font-size:11px;font-weight:700;text-align:center;margin-top:4px;color:"+TXTD+";'>"+fmtH(d.hRec)+"</div>";
     } else if(isMD){
       h += "<div style='font-size:11px;font-weight:700;color:rgba(255,255,255,.6);text-align:center;'>"+(estadio||"")+"</div>";
-      h += "<div style='text-align:center;font-size:24px;margin:6px 0;'>&#127942;</div>";
+      h += (mcLogoImg(d, 36, "display:block;margin:6px auto;") || "<div style='text-align:center;font-size:24px;margin:6px 0;'>&#127942;</div>");
       h += "<div style='font-size:10px;font-weight:700;text-align:center;color:rgba(255,255,255,.8);'>"+(rival||"Partido Oficial")+"</div>";
       if(jornada) h += "<div style='font-size:9px;font-weight:600;color:#fbbf24;text-align:center;margin-top:2px;'>"+jornada+"</div>";
       h += "<div style='font-size:13px;font-weight:900;text-align:center;margin-top:6px;color:#fff;'>"+fmtH(d.hIng||horaP)+"</div>";
@@ -21256,7 +21291,7 @@ function mcPL3(sem2,rival,jornada,horaP,estadio,showFecha){
       h += "<div style='font-size:10px;color:"+TXTS+";text-align:center;'>Vuelo de ida</div>";
     } else if(isMD){
       h += "<div style='font-size:11px;font-weight:700;color:rgba(255,255,255,.6);text-align:center;'>"+(estadio||"")+"</div>";
-      h += "<div style='text-align:center;font-size:24px;margin:6px 0;'>&#127942;</div>";
+      h += (mcLogoImg(d, 36, "display:block;margin:6px auto;") || "<div style='text-align:center;font-size:24px;margin:6px 0;'>&#127942;</div>");
       h += "<div style='font-size:10px;font-weight:700;text-align:center;color:rgba(255,255,255,.8);'>"+(rival||"Partido Oficial")+"</div>";
       if(jornada) h += "<div style='font-size:9px;font-weight:600;color:#fbbf24;text-align:center;margin-top:2px;'>"+jornada+"</div>";
       h += "<div style='font-size:13px;font-weight:900;text-align:center;margin-top:6px;color:#fff;'>"+fmtH(d.hIng||horaP)+"</div>";
