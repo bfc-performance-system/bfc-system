@@ -3251,14 +3251,16 @@ var PL=[], CARGA=[], BIEN=[], NEURO=[], EVS=[], JDB=[], SDB=[];
 function safeArr(v){ if(Array.isArray(v)) return v.filter(function(x){return x!=null;}); if(v && typeof v==='object') return Object.values(v).filter(function(x){return x!=null;}); return []; }
 // _bfcTrimLS — recorta arrays de localStorage al máximo definido (conserva los más recientes)
 // Para objetos indexados por fecha (BFC_EVAL_PRE), usa _bfcTrimLSObj con maxKeys
-// v.139: una sola fila por sesión (por id); las filas sin id se juntan por fecha. Si hay copias, se queda la más completa.
+// v.139/140: una sola fila por sesión (id + fecha); las filas sin id se juntan por fecha. Si hay copias, se queda la más completa.
 function _bfcSesDedup(arr){
   var out=[], porId={}, porFecha={};
   (arr||[]).forEach(function(s){
     if(!s || typeof s!=='object') return;
     if(s.id){
-      var i=porId[s.id];
-      if(i===undefined){ porId[s.id]=out.length; out.push(s); }
+      // La misma sesión usada como plantilla en otra fecha NO es una copia: la clave es id + fecha.
+      var kid=s.id+'|'+(s.fecha||s.fechaSes||'');
+      var i=porId[kid];
+      if(i===undefined){ porId[kid]=out.length; out.push(s); }
       else if(Object.keys(s).length>Object.keys(out[i]).length){ out[i]=s; }
       return;
     }
@@ -3461,7 +3463,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.139';
+var BFC_APP_VERSION = '20261213.140';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
