@@ -113,7 +113,16 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--bg-deep);color:va
 .sb-link.on::before{content:'';position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--accent);box-shadow:0 0 8px var(--accent);}
 .sb-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;}
 .sb-icon{font-size:14px;width:18px;text-align:center;flex-shrink:0;opacity:.6;}
-.sb-link.on .sb-icon{opacity:1;}
+.sb-link.on .sb-icon{opacity:1;color:var(--accent);}
+.sb-sec{font-size:10px;color:#8794ab;letter-spacing:.12em;text-transform:uppercase;padding:16px 16px 5px;font-weight:700;}
+#sidebar .sb-link{color:rgba(255,255,255,.8);}
+#sidebar .sb-link:hover{color:#fff;}
+#sidebar .sb-link.on{color:#fff;}
+.sb-icon{width:18px;height:18px;display:flex;align-items:center;justify-content:center;flex-shrink:0;opacity:.8;}
+.sb-icon svg{display:block;}
+.sb-txt{flex:1;min-width:0;}
+.sb-badge{background:var(--accent);color:#fff;font-size:9px;font-weight:800;padding:1px 6px;border-radius:99px;min-width:16px;text-align:center;line-height:14px;}
+
 .sb-footer{padding:12px 14px;border-top:1px solid var(--border);display:flex;align-items:center;gap:9px;margin-top:auto;background:rgba(255,255,255,.02);}
 .sb-av{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#fff;flex-shrink:0;box-shadow:0 0 12px rgba(99,102,241,.4);}
 .sb-uname{font-size:11px;font-weight:700;color:#fff;}
@@ -350,35 +359,26 @@ table tbody td{padding:10px 12px;font-size:12px;color:var(--text-1);}
   <div class="sidebar" id="sidebar">
     <div class="sb-brand">
       <div class="sb-brand-name">BFC · PMS</div>
-      <div class="sb-brand-sub">Performance Management System</div>
     </div>
 
-    <div class="sb-link on" data-page="programacion" onclick="irA('programacion')"><span class="sb-icon">🏠</span>Inicio</div>
-    <div class="sb-link" data-page="plantilla" onclick="irA('plantilla')"><span class="sb-icon">👥</span>Plantilla</div>
-    <div class="sb-link" data-page="disponibilidad" onclick="irA('disponibilidad')"><span class="sb-icon">🚦</span>Disponibilidad</div>
-    <div class="sb-link" data-page="jornada" onclick="irA('jornada')"><span class="sb-icon">📲</span>Jornada</div>
-
-    <div style="margin:6px 12px;border-top:1px solid rgba(255,255,255,.07);pointer-events:none;"></div>
-
-    <div class="sb-link" data-page="dashboard" onclick="irA('dashboard')"><span class="sb-icon">📊</span>Dashboard</div>
-    <div class="sb-link" data-page="cargainterna" onclick="irA('cargainterna')"><span class="sb-icon">🔥</span>Carga Interna</div>
-    <div class="sb-link" data-page="carga" onclick="irA('carga')"><span class="sb-icon">📡</span>Carga Externa</div>
-
-    <div style="margin:6px 12px;border-top:1px solid rgba(255,255,255,.07);pointer-events:none;"></div>
-
-    <div class="sb-link" data-page="microciclo" onclick="irA('microciclo')"><span class="sb-icon">📅</span>Microciclo</div>
-    <div class="sb-link" data-page="sesion" onclick="irA('sesion')"><span class="sb-icon">📋</span>Sesión del día</div>
-    <div class="sb-link" data-page="neuro" onclick="irA('neuro')"><span class="sb-icon">🧠</span>Pruebas Físicas</div>
-
-    <div style="margin:6px 12px;border-top:1px solid rgba(255,255,255,.07);pointer-events:none;"></div>
-
-    <div class="sb-link" data-page="informes" onclick="irA('informes')"><span class="sb-icon">📄</span>Informes</div>
-    <div class="sb-link" data-page="reportes" onclick="irA('reportes')"><span class="sb-icon">🤖</span>Reportes IA</div>
-
-    <div style="margin:6px 12px;border-top:1px solid rgba(255,255,255,.07);pointer-events:none;"></div>
-
-    <div class="sb-link" data-page="basedatos" onclick="irA('basedatos')"><span class="sb-icon">🗃️</span>Jugadores y Staff</div>
-    <div class="sb-link" data-page="notificaciones" onclick="irA('notificaciones')"><span class="sb-icon">🔔</span>Notificaciones</div>
+    <div class="sb-sec">Hoy</div>
+    <div class="sb-link on" data-page="programacion" onclick="irA('programacion')"><span class="sb-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg></span><span class="sb-txt">Inicio</span></div>
+    <div class="sb-link" data-page="plantilla" onclick="irA('plantilla')"><span class="sb-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M17 14c2.5 0 4.5 2 4.5 4.5"/></svg></span><span class="sb-txt">Plantilla</span></div>
+    <div class="sb-link" data-page="jornada" onclick="irA('jornada')"><span class="sb-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></svg></span><span class="sb-txt">Jornada</span></div>
+    <div class="sb-link" data-page="disponibilidad" onclick="irA('disponibilidad')"><span class="sb-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-4.6-7-10.2A4.3 4.3 0 0 1 12 8a4.3 4.3 0 0 1 7 2.8C19 16.4 12 21 12 21z"/><path d="M12 11v4M10 13h4"/></svg></span><span class="sb-txt">Disponibilidad</span></div>
+    <div class="sb-sec">Carga y rendimiento</div>
+    <div class="sb-link" data-page="dashboard" onclick="irA('dashboard')"><span class="sb-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="sb-txt">Dashboard</span></div>
+    <div class="sb-link" data-page="cargainterna" onclick="irA('cargainterna')"><span class="sb-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></span><span class="sb-txt">Carga interna</span></div>
+    <div class="sb-link" data-page="carga" onclick="irA('carga')"><span class="sb-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></svg></span><span class="sb-txt">Carga externa (GPS)</span></div>
+    <div class="sb-link" data-page="neuro" onclick="irA('neuro')"><span class="sb-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6L13 3z"/></svg></span><span class="sb-txt">Pruebas físicas</span></div>
+    <div class="sb-sec">Planificación</div>
+    <div class="sb-link" data-page="microciclo" onclick="irA('microciclo')"><span class="sb-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span><span class="sb-txt">Microciclo</span></div>
+    <div class="sb-link" data-page="sesion" onclick="irA('sesion')"><span class="sb-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 10h7M8.5 14h7M8.5 17.5h4"/></svg></span><span class="sb-txt">Sesión de entrenamiento</span></div>
+    <div class="sb-sec">Informes</div>
+    <div class="sb-link" data-page="informes" onclick="irA('informes')"><span class="sb-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></span><span class="sb-txt">Informes</span></div>
+    <div style="margin:10px 12px 4px;border-top:1px solid rgba(255,255,255,.07);pointer-events:none;"></div>
+    <div class="sb-link" data-page="basedatos" onclick="irA('basedatos')"><span class="sb-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="7.5" ry="3"/><path d="M4.5 6v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6M4.5 12v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6"/></svg></span><span class="sb-txt">Base de datos</span></div>
+    <div class="sb-link" data-page="notificaciones" onclick="irA('notificaciones')"><span class="sb-icon"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15L6 17z"/><path d="M10 21h4"/></svg></span><span class="sb-txt">Notificaciones</span><span id="sb-notif-badge" class="sb-badge" style="display:none;"></span></div>
 
     <div style="flex:1;"></div>
     <div class="sb-footer">
@@ -3463,7 +3463,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.141';
+var BFC_APP_VERSION = '20261213.142';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
