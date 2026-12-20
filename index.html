@@ -959,7 +959,7 @@ function fbRestaurarBackup(key) {
     if (o.evs)           EVS = safeArr(o.evs);
     if (o.jdb)           JDB = safeArr(o.jdb);
     if (o.sdb)           SDB = safeArr(o.sdb);
-    if (o.ci_db)         CI_DB = safeArr(o.ci_db);
+    if (o.ci_db)         { CI_DB = safeArr(o.ci_db); try{ if(typeof ciMarcarTodoPendiente==='function') ciMarcarTodoPendiente(); }catch(e){} }
     // ⚠️ HISTORIAL: ignorar historial del payload raíz (bfc) — el historial se gestiona
     // exclusivamente por fbEscucharHistorial() que lee bfc/historial directamente.
     // Si lo cargamos aquí desde o.historial (payload que puede ser antiguo o incompleto)
@@ -2050,8 +2050,10 @@ function fbEscucharSubnodos(){
     var v = snap.val();
     if(!v) return;
     var arr = Array.isArray(v) ? v : safeArr(v);
-    if(JSON.stringify(arr)===JSON.stringify(CI_DB)) return;
-    CI_DB = arr;
+    window._ciRaw = arr; // v.138: copia tal cual está en la nube (sirve para detectar/limpiar duplicados)
+    var _ciNorm = (typeof ciNormalizar==='function') ? ciNormalizar(arr) : arr; // v.138: las pantallas nunca ven registros duplicados
+    if(JSON.stringify(_ciNorm)===JSON.stringify(CI_DB)) return;
+    CI_DB = _ciNorm;
     try{ localStorage.setItem('BFC_CI', JSON.stringify(CI_DB)); }catch(e){}
     console.log('[BFC-SYNC] ci_db actualizado');
     _fbRenderPaginaActiva();
@@ -2935,7 +2937,8 @@ function fbGuardar() {
     // ✅ gps_cat: escritura por id (pid_fecha)
     if(_fbGpsCat.length>0){ var _gUpd2={}; _fbGpsCat.forEach(function(g){ if(g&&g.id) _gUpd2[g.id]=g; }); if(Object.keys(_gUpd2).length>0) fbDB.ref('bfc/gps_cat').update(_gUpd2).catch(function(e){ console.warn('[BFC-SYNC] gps_cat err:',e.message); }); }
     // ✅ ci_db: escritura por ID (ci_xxx) — carga interna, calculada de RPE × tiempo
-    if(safeArr(CI_DB).length>0){ var _ciUpd={}; safeArr(CI_DB).forEach(function(r){ if(r&&r.id) _ciUpd[r.id]=r; }); if(Object.keys(_ciUpd).length>0) fbDB.ref('bfc/ci_db').update(_ciUpd).catch(function(e){ console.warn('[BFC-SYNC] ci_db err:',e.message); }); }
+    /* v.138: ci_db ya NO se sube completo desde aquí (un equipo con copia vieja pisaba datos nuevos o devolvía registros borrados). Solo se sube lo pendiente. */
+    try{ if(typeof ciSubirPendientes==='function') ciSubirPendientes(); }catch(e){}
     // ✅ ip_db: escritura por ID
     if(_fbIpDb.length>0){ var _ipUpd2={}; _fbIpDb.forEach(function(r){ if(r&&r.id) _ipUpd2[r.id]=r; }); if(Object.keys(_ipUpd2).length>0) fbDB.ref('bfc/ip_db').update(_ipUpd2).catch(function(e){ console.warn('[BFC-SYNC] ip_db err:',e.message); }); }
     // ✅ pp_db: escritura por ID
@@ -3106,7 +3109,8 @@ function fbForzarSync() {
       if(Object.keys(_forzBsUp).length > 0) fbDB.ref('bfc/bien_sesiones').update(_forzBsUp).catch(function(e){ console.warn('[BFC-SYNC] forzar bien_sesiones err:', e.message); });
     }
     // ✅ ci_db: escritura por ID — no destructiva
-    if(safeArr(CI_DB).length>0){ var _forzCiUp={}; safeArr(CI_DB).forEach(function(r){ if(r&&r.id) _forzCiUp[r.id]=r; }); if(Object.keys(_forzCiUp).length>0) fbDB.ref('bfc/ci_db').update(_forzCiUp).catch(function(e){ console.warn('[BFC-SYNC] forzar ci_db err:',e.message); }); }
+    /* v.138: solo lo pendiente (ver ciSubirPendientes) */
+    try{ if(typeof ciSubirPendientes==='function') ciSubirPendientes(); }catch(e){}
     // ✅ historial: escritura por ID — no destructiva
     if(safeArr(HISTORIAL_DB).length>0){ var _forzHistUp={}; safeArr(HISTORIAL_DB).forEach(function(h){ if(h&&h.id) _forzHistUp[h.id]=h; }); if(Object.keys(_forzHistUp).length>0) fbDB.ref('bfc/historial').update(_forzHistUp).catch(function(e){ console.warn('[BFC-SYNC] forzar historial err:',e.message); }); }
     // ✅ notif: escritura por ID — no destructiva
@@ -3418,7 +3422,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.137';
+var BFC_APP_VERSION = '20261213.138';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -9314,7 +9318,7 @@ function jornadaEliminarSesion(sesId){
   // Capturar IDs antes de filtrar — necesarios para borrar en Firebase
   var _bienIdsElim = safeArr(BIEN).filter(function(b){ return b.fecha===ses.fecha && b.id; }).map(function(b){ return b.id; });
   var _cargaIdsElim = safeArr(CARGA).filter(function(r){ return r.fecha===ses.fecha && r.id; }).map(function(r){ return r.id; });
-  var _ciIdsElimSes = safeArr(CI_DB).filter(function(r){ return r.fecha===ses.fecha && r.id; }).map(function(r){ return r.id; }); // v.108
+  var _ciIdsElimSes = (typeof ciIdsDe==='function') ? ciIdsDe(function(r){ return r.fecha===ses.fecha; }) : safeArr(CI_DB).filter(function(r){ return r.fecha===ses.fecha && r.id; }).map(function(r){ return r.id; }); // v.108 / v.138: incluye los de la nube
   // Eliminar datos de wellness y RPE de esa fecha
   BIEN = safeArr(BIEN).filter(function(b){ return b.fecha!==ses.fecha; });
   // Eliminar también registros de Carga Interna (UA/RPE) de esa fecha
@@ -18135,26 +18139,19 @@ function kioskoGuardarRpe(){
 
   if(_tiempoTotal > 0) {
     var _ua = ciUA(_kioskoRpe, _tiempoTotal);
-    // Eliminar entrada previa auto-generada del mismo jugador/sesión para no duplicar
+    // v.138: ciUpsert reemplaza cualquier registro del mismo jugador+fecha+sesión (kiosko o recálculo) y solo sube este jugador
     var _fechaCI = (_sesIdRpe && window._jornadaSesionActiva && window._jornadaSesionActiva.fecha) ? window._jornadaSesionActiva.fecha : TODAY;
     var _ciIdNuevoKi = 'ci_kiosko_'+_fechaCI+'_'+(_sesIdRpe||'sin')+'_'+_kioskoJugId;
-    var _ciViejosKi = [];
-    CI_DB = safeArr(CI_DB).filter(function(r){
-      if(!((r.pid===_kioskoJugId||r.jugadorId===_kioskoJugId) && r.fuente==='kiosko_auto')) return true;
-      var _mant = (_sesIdRpe && r.sesId) ? (r.sesId !== _sesIdRpe) : !(!r.sesId && r.fecha===_fechaCI);
-      if(!_mant && r.id && r.id!==_ciIdNuevoKi) _ciViejosKi.push(r.id);
-      return _mant;
-    });
-    ciBorrarEnFirebase(_ciViejosKi); // v.107
     var _notaUA = _sinGPS
       ? 'Sin GPS: RPE Kiosko × (' + _tiempoSesionSinGPS + ' min sesión' + (_tiempoSalaGrupo>0 ? ' + ' + _tiempoSalaGrupo + ' min sala' : '') + ')'
       : ('RPE Kiosko × (' + _tiempoBase + ' min GPS' + (_tiempoSalaGrupo>0 ? ' + ' + _tiempoSalaGrupo + ' min sala' : '') + ')');
-    CI_DB.push({
-      id: _ciIdNuevoKi, // v.106: id fijo por jugador/sesión (antes Date.now() → duplicados)
+    ciUpsert({
+      id: _ciIdNuevoKi,
       pid: _kioskoJugId,
       jugadorId: _kioskoJugId,
       fecha: _fechaCI,
       sesId: _sesIdRpe,
+      sesN: 1,
       tipo: 'MD',
       tipoEvt: 'Sesión',
       rival: '', resultado: '',
@@ -29403,7 +29400,7 @@ function respuestaLocal(pregunta){
 // Índice de estrés (Training Stress Score adaptado)
 // ═══════════════════════════════════════════════════════════════
 
-function ciSave(){ try{ localStorage.setItem('BFC_CI', JSON.stringify(CI_DB)); }catch(e){} fbGuardar(); fbAuditLog('carga-interna','Guardado carga interna'); }
+function ciSave(){ try{ localStorage.setItem('BFC_CI', JSON.stringify(CI_DB)); }catch(e){} try{ if(typeof ciSubirPendientes==='function') ciSubirPendientes(); }catch(e){} fbGuardar(); fbAuditLog('carga-interna','Guardado carga interna'); }
 function ciLoad(){ try{ var d=localStorage.getItem('BFC_CI'); if(d) CI_DB=JSON.parse(d)||[]; }catch(e){} }
 
 // Wrapper: calcACWR(pid) — usado en Plantilla, Jornada, Bot
@@ -29639,23 +29636,22 @@ function ciRecalcularUA(fecha, silencioso){
 
     var ua = ciUA(rpe, tiempoTotal);
 
-    // Eliminar registro previo de CI_DB para ese jugador/fecha
+    // v.138: ciUpsert reemplaza el registro de ese jugador+fecha+sesión; no toca a los demás ni reescribe lo que no cambió
     var _ciIdNuevoRc = 'ci_recalc_'+fecha+'_'+j.id;
-    var _ciViejosRc = safeArr(CI_DB).filter(function(r){
-      return ((r.pid===j.id||r.jugadorId===j.id) && r.fecha===fecha) && r.id && r.id!==_ciIdNuevoRc;
-    }).map(function(r){ return r.id; });
-    CI_DB = safeArr(CI_DB).filter(function(r){
-      return !((r.pid===j.id||r.jugadorId===j.id) && r.fecha===fecha);
-    });
-    ciBorrarEnFirebase(_ciViejosRc); // v.107: también en Firebase (antes volvían como duplicados)
-    CI_DB.push({
-      id: _ciIdNuevoRc, // v.106: id fijo por jugador/fecha (antes Date.now() → un registro nuevo por cada recálculo)
-      pid: j.id, jugadorId: j.id, fecha: fecha,
-      tipo: 'MD', tipoEvt: 'Sesión',
-      rpe: rpe, tiempo: tiempoGPS, tiempoExtra: sala, ua: ua,
-      notas: 'Recalculado: RPE×('+(tiempoGPS>0?tiempoGPS+'min GPS':'')+(sala>0?(tiempoGPS>0?'+':'')+sala+'min sala':'')+')',
-      fuente: 'recalculo_manual'
-    });
+    var _ciKeyRc = j.id+'|'+fecha+'|1';
+    var _ciPrevRc = safeArr(CI_DB).filter(function(r){ return (r.pid||r.jugadorId)===j.id && r.fecha===fecha && (r.sesN||1)===1; });
+    var _ciOtrosRc = ciIdsDe(function(r){ return (r.pid||r.jugadorId)===j.id && r.fecha===fecha && (r.sesN||1)===1 && r.id!==_ciIdNuevoRc; });
+    var _ciIgual = _ciPrevRc.length===1 && _ciPrevRc[0].id===_ciIdNuevoRc && _ciPrevRc[0].fuente==='recalculo_manual' && _ciPrevRc[0].ua===ua && _ciPrevRc[0].rpe===rpe && (_ciPrevRc[0].tiempo|0)===(tiempoGPS|0) && (_ciPrevRc[0].tiempoExtra|0)===(sala|0) && _ciOtrosRc.length===0;
+    if(!_ciIgual){
+      ciUpsert({
+        id: _ciIdNuevoRc,
+        pid: j.id, jugadorId: j.id, fecha: fecha, sesN: 1,
+        tipo: 'MD', tipoEvt: 'Sesión',
+        rpe: rpe, tiempo: tiempoGPS, tiempoExtra: sala, ua: ua,
+        notas: 'Recalculado: RPE×('+(tiempoGPS>0?tiempoGPS+'min GPS':'')+(sala>0?(tiempoGPS>0?'+':'')+sala+'min sala':'')+')',
+        fuente: 'recalculo_manual'
+      });
+    }
     recalculados.push(j.apellido||j.nombre||'');
   });
 
@@ -29756,7 +29752,7 @@ function ciEliminarSesion(fecha, tipo){
 function _ciEliminarSesionOk(fecha, tipo){
   ciLoad();
   // Capturar IDs antes de filtrar para borrar en Firebase
-  var _ciIdsElim = safeArr(CI_DB).filter(function(r){ return r.fecha===fecha&&r.tipo===tipo&&r.id; }).map(function(r){ return r.id; });
+  var _ciIdsElim = (typeof ciIdsDe==='function') ? ciIdsDe(function(r){ return r.fecha===fecha&&r.tipo===tipo; }) : safeArr(CI_DB).filter(function(r){ return r.fecha===fecha&&r.tipo===tipo&&r.id; }).map(function(r){ return r.id; }); // v.138
   CI_DB = CI_DB.filter(function(r){ return !(r.fecha===fecha&&r.tipo===tipo); });
   ciSave();
   // Propagar borrado a Firebase — cada registro CI eliminado explícitamente por ID
@@ -35108,7 +35104,7 @@ select.inp,select{color-scheme:dark;}
     h+=sec('Mayor acumulación · 7 días')+(filas.length?topN(filas,5,function(x){ return row(dot(acwrCol(x.a)),nombre(x.j),[],x.u.toLocaleString('es-CO')+' UA'+(x.a!==null?' · ACWR '+x.a.toFixed(2):'')); }):"<div class='cq-more'>Sin carga registrada.</div>");
     h+=sec('Podrían necesitar carga adicional · ACWR < 0.8')+(bajas.length?topN(bajas,6,function(x){ return row(dot(C.amar),nombre(x.j),[],'ACWR '+x.a.toFixed(2)); }):"<div class='cq-more'>Ningún jugador por debajo de 0.8.</div>");
     if(sinHist) h+=nota(sinHist+' jugador'+(sinHist===1?'':'es')+' sin historial suficiente (menos de 14 días con carga): su ACWR no es confiable todavía. No se incluyen en "carga adicional" jugadores fuera por lesión o decisión técnica.');
-    try{ if(typeof ciDupContar==='function'){ var nd=ciDupContar(); if(nd>0) h+=nota('Atención: hay '+nd+' registros de carga duplicados. Las cifras de UA y ACWR pueden estar infladas. Revisar en Carga Interna.'); } }catch(e){}
+    try{ if(typeof ciDupContar==='function'){ var nd=ciDupContar(); if(nd>0) h+=nota('Hay '+nd+' registros de carga duplicados en la nube. Estas cifras ya los descartan; conviene limpiarlos en Carga Interna.'); } }catch(e){}
     return {titulo:'¿Cómo está la carga del plantel?',sub:'Carga interna',html:h};
   }
   function mcDia(f){ var h=ls('bfc_mc_hist'); for(var i=0;i<h.length;i++){ var d=h[i]&&h[i].data; if(!d) continue; for(var k=0;k<d.length;k++){ if(d[k].fecha===f) return d[k]; } } return null; }
@@ -35196,6 +35192,102 @@ select.inp,select{color-scheme:dark;}
 })();
 </script>
 
+<!-- v.138 · Carga interna estable: un registro por jugador+fecha+sesión, escritura solo de lo que cambia, lectura sin duplicados -->
+<script>
+(function(){
+  function lst(v){ try{ return (typeof safeArr==='function')?safeArr(v):(Array.isArray(v)?v:[]); }catch(e){ return []; } }
+  var PEND_KEY='BFC_CI_PEND';
+  function pendGet(){ try{ return JSON.parse(localStorage.getItem(PEND_KEY)||'{}')||{}; }catch(e){ return {}; } }
+  function pendSet(o){ try{ localStorage.setItem(PEND_KEY,JSON.stringify(o)); }catch(e){} }
+  function pidDe(r){ return r.pid||r.jugadorId; }
+  function llave(r){ return pidDe(r)+'|'+r.fecha+'|'+(r.sesN||1); }
+  // Antigüedad de ids antiguos (ci_recalc_<ms>_<jug>); los ids fijos actuales se consideran los más nuevos.
+  function rango(r){ var m=String(r.id||'').match(/^ci_recalc_(\d{12,})_/); if(m) return +m[1]; return String(r.id||'').indexOf('ci_recalc_')===0?9007199254740991:0; }
+  // Decide qué registros sobran (por jugador + día + n.º de sesión). No modifica nada.
+  // Regla: si algún registro lleva marca de escritura (act), gana el más reciente. Si no, el recálculo más reciente; si no hay recálculo y todos son
+  // del kiosko de la MISMA sesión, el último. Cualquier otro caso (p. ej. dos sesiones distintas sin marca) NO se toca: va a revisión manual.
+  function analizar(arr){
+    var g={}; lst(arr).forEach(function(r,i){ if(!r||!r.fecha||!pidDe(r)) return; (g[llave(r)]=g[llave(r)]||[]).push({r:r,i:i}); });
+    var out={grupos:0,eliminarIds:[],revisar:[],difieren:0,ejemplos:[],fechas:{},mantener:{}};
+    Object.keys(g).forEach(function(k){
+      var a=g[k]; if(a.length<2) return; out.grupos++;
+      if(a.filter(function(x){ return typeof x.r.id!=='string'||!x.r.id; }).length){ out.revisar.push({k:k,motivo:'registro sin identificador'}); return; }
+      var best=null, desc=[];
+      var conAct=a.filter(function(x){ return +x.r.act>0; });
+      var rec=a.filter(function(x){ return x.r.fuente==='recalculo_manual'; });
+      var ki=a.filter(function(x){ return x.r.fuente==='kiosko_auto'; });
+      if(conAct.length){
+        conAct.sort(function(x,y){ return (x.r.act-y.r.act)||(x.i-y.i); }); best=conAct[conAct.length-1];
+      } else if(rec.length){
+        rec.sort(function(x,y){ return (rango(x.r)-rango(y.r))||(x.i-y.i); }); best=rec[rec.length-1];
+      } else if(ki.length===a.length){
+        var ses={}; ki.forEach(function(x){ ses[x.r.sesId||'']=1; });
+        if(Object.keys(ses).length>1){ out.revisar.push({k:k,motivo:'posible doble sesión'}); return; }
+        ki.sort(function(x,y){ return x.i-y.i; }); best=ki[ki.length-1];
+      } else { out.revisar.push({k:k,motivo:'registros de origen mixto'}); return; }
+      desc=a.filter(function(x){ return x!==best; });
+      desc.forEach(function(x){ out.eliminarIds.push(x.r.id); var f=x.r.fecha; out.fechas[f]=out.fechas[f]||{grupos:0,sobrantes:0}; out.fechas[f].sobrantes++; });
+      out.fechas[best.r.fecha]=out.fechas[best.r.fecha]||{grupos:0,sobrantes:0}; out.fechas[best.r.fecha].grupos++;
+      out.mantener[best.r.id]=1;
+      var uas={}; desc.forEach(function(x){ if((x.r.ua||0)!==(best.r.ua||0)) uas[x.r.ua||0]=1; });
+      if(Object.keys(uas).length){ out.difieren++; if(out.ejemplos.length<4) out.ejemplos.push({fecha:best.r.fecha,pid:pidDe(best.r),antes:Object.keys(uas).join(' / '),despues:best.r.ua||0}); }
+    });
+    return out;
+  }
+  // Lista "limpia" para todas las pantallas: sin los registros sobrantes (no borra nada en la nube).
+  function normalizar(arr){
+    arr=lst(arr); var an=analizar(arr); if(!an.eliminarIds.length) return arr;
+    var set={}; an.eliminarIds.forEach(function(id){ set[id]=1; });
+    return arr.filter(function(r){ return !(r&&r.id&&set[r.id]); });
+  }
+  // Ids (locales y de la nube) que cumplen una condición; sirve para borrar también los que la vista limpia oculta.
+  function idsDe(fn){
+    var s={}; lst(CI_DB).concat(lst(window._ciRaw)).forEach(function(r){ if(r&&r.id&&fn(r)) s[r.id]=1; });
+    return Object.keys(s);
+  }
+  // ÚNICA puerta de escritura de carga interna: reemplaza cualquier registro del mismo jugador+fecha+sesión y marca solo lo cambiado para subir.
+  function upsert(rec){
+    rec.sesN=rec.sesN||1; rec.act=Date.now();
+    if(!rec.jugadorId) rec.jugadorId=rec.pid; if(!rec.pid) rec.pid=rec.jugadorId;
+    var pend=pendGet(), k=llave(rec);
+    idsDe(function(r){ return r.id!==rec.id && r.fecha===rec.fecha && pidDe(r) && llave(r)===k; }).forEach(function(id){ pend[id]=0; });
+    var out=lst(CI_DB).filter(function(r){ return r && r.id!==rec.id && !(r.fecha===rec.fecha && pidDe(r) && llave(r)===k); });
+    out.push(rec); CI_DB=out; pend[rec.id]=1; pendSet(pend);
+    return rec;
+  }
+  var enVuelo={}; // ids ya enviados y aún sin confirmar (evita reenviar lo mismo mientras llega la confirmación)
+  function subirPendientes(){
+    try{
+      if(!window.fbDB) return;
+      var pend=pendGet(), ids=Object.keys(pend); if(!ids.length) return;
+      var byId={}; lst(CI_DB).forEach(function(r){ if(r&&r.id) byId[r.id]=r; });
+      var upd={}, sent={}, tok={};
+      ids.forEach(function(id){
+        var t;
+        if(pend[id]===0){ t='d'; if(enVuelo[id]===t) return; upd['bfc/ci_db/'+id]=null; sent[id]=0; tok[id]=t; }
+        else if(byId[id]){ t='w'+(byId[id].act||0); if(enVuelo[id]===t) return; upd['bfc/ci_db/'+id]=byId[id]; sent[id]=1; tok[id]=t; }
+        else delete pend[id];
+      });
+      pendSet(pend);
+      var ks=Object.keys(upd); if(!ks.length) return;
+      Object.keys(tok).forEach(function(id){ enVuelo[id]=tok[id]; });
+      window.fbDB.ref().update(upd).then(function(){
+        var p=pendGet(); Object.keys(sent).forEach(function(id){ if(p[id]===sent[id]) delete p[id]; if(enVuelo[id]===tok[id]) delete enVuelo[id]; }); pendSet(p);
+      }).catch(function(e){
+        Object.keys(tok).forEach(function(id){ if(enVuelo[id]===tok[id]) delete enVuelo[id]; });
+        console.warn('[BFC] ci_db subir pendientes err:',e&&e.message);
+      });
+    }catch(e){}
+  }
+  // Tras restaurar un respaldo local: marca todo para subir (acción explícita del usuario).
+  function marcarTodo(){ var p=pendGet(); lst(CI_DB).forEach(function(r){ if(r&&r.id) p[r.id]=1; }); pendSet(p); }
+  window.ciAnalizar=analizar; window.ciNormalizar=normalizar; window.ciIdsDe=idsDe; window.ciUpsert=upsert;
+  window.ciSubirPendientes=subirPendientes; window.ciMarcarTodoPendiente=marcarTodo; window.ciPendientes=function(){ return Object.keys(pendGet()).length; };
+  // Al abrir: reintenta lo que quedó sin subir (p. ej. se cerró la página sin conexión).
+  setTimeout(subirPendientes,6000);
+})();
+</script>
+
 <!-- v.137 · Control de duplicados de carga interna (revisar → respaldo → confirmar). Nunca borra por sí solo. -->
 <script>
 (function(){
@@ -35204,47 +35296,19 @@ select.inp,select{color-scheme:dark;}
   function plantel(){ var b=lst(typeof JDB!=='undefined'?JDB:[]); if(!b.length) b=lst(typeof PL!=='undefined'?PL:[]); return b; }
   function nom(pid){ var j=plantel().filter(function(x){ return x.id===pid; })[0]; return j?(((j.nombre||'')+' '+(j.apellido||'')).trim()||pid):pid; }
   function fCorta(f){ var M=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic']; var a=String(f||'').split('-'); return a.length===3?((+a[2])+' '+M[+a[1]-1]):String(f||''); }
-  // Antigüedad de un registro: los ids antiguos llevan la hora de creación (ci_recalc_<ms>_<jug>); los ids fijos actuales son los más nuevos.
-  function rango(r){ var m=String(r.id||'').match(/^ci_recalc_(\d{12,})_/); if(m) return +m[1]; return String(r.id||'').indexOf('ci_recalc_')===0?9007199254740991:0; }
-  // Regla: por jugador y día se conserva UN registro: el recálculo manual más reciente (incluye minutos de GPS + sala). Si no hay recálculo y todos
-  // son del kiosko de la MISMA sesión, el más reciente. Cualquier otro caso (p. ej. dos sesiones distintas) NO se toca: va a revisión manual.
-  function analizar(arr){
-    var g={}; arr.forEach(function(r,i){ if(!r||!r.fecha) return; var pid=r.pid||r.jugadorId; if(!pid) return; var k=pid+'|'+r.fecha; (g[k]=g[k]||[]).push({r:r,i:i}); });
-    var out={grupos:0,eliminarIds:[],revisar:[],difieren:0,ejemplos:[],fechas:{},mantener:{}};
-    Object.keys(g).forEach(function(k){
-      var a=g[k]; if(a.length<2) return; out.grupos++;
-      var rec=a.filter(function(x){ return x.r.fuente==='recalculo_manual'; });
-      var ki=a.filter(function(x){ return x.r.fuente==='kiosko_auto'; });
-      var sinId=a.filter(function(x){ return typeof x.r.id!=='string'||!x.r.id; }).length;
-      var best=null, desc=[];
-      if(sinId){ out.revisar.push({k:k,motivo:'registro sin identificador'}); return; }
-      if(rec.length){
-        rec.sort(function(x,y){ return (rango(x.r)-rango(y.r))||(x.i-y.i); });
-        best=rec[rec.length-1]; desc=a.filter(function(x){ return x!==best; });
-      } else if(ki.length===a.length){
-        var ses={}; ki.forEach(function(x){ ses[x.r.sesId||'']=1; });
-        if(Object.keys(ses).length>1){ out.revisar.push({k:k,motivo:'posible doble sesión'}); return; }
-        ki.sort(function(x,y){ return x.i-y.i; }); best=ki[ki.length-1]; desc=a.filter(function(x){ return x!==best; });
-      } else { out.revisar.push({k:k,motivo:'registros de origen mixto'}); return; }
-      desc.forEach(function(x){ out.eliminarIds.push(x.r.id); var f=x.r.fecha; out.fechas[f]=out.fechas[f]||{grupos:0,sobrantes:0}; out.fechas[f].sobrantes++; });
-      out.fechas[best.r.fecha]=out.fechas[best.r.fecha]||{grupos:0,sobrantes:0}; out.fechas[best.r.fecha].grupos++;
-      out.mantener[best.r.id]=1;
-      var uas={}; desc.forEach(function(x){ if((x.r.ua||0)!==(best.r.ua||0)) uas[x.r.ua||0]=1; });
-      if(Object.keys(uas).length){ out.difieren++; if(out.ejemplos.length<4) out.ejemplos.push({fecha:best.r.fecha,jug:nom(best.r.pid||best.r.jugadorId),antes:Object.keys(uas).join(' / '),despues:best.r.ua||0}); }
-    });
-    return out;
-  }
+  function crudo(){ return lst(window._ciRaw&&window._ciRaw.length?window._ciRaw:CI_DB); }
+  function analizar(arr){ var an=window.ciAnalizar(arr); an.ejemplos=an.ejemplos.map(function(e){ return {fecha:e.fecha,jug:nom(e.pid),antes:e.antes,despues:e.despues}; }); return an; }
   function resumenAcwr(arr){
     var hoy=(function(){ var d=new Date(),p=function(n){return n<10?'0'+n:''+n;}; return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); })();
     var v=[]; plantel().forEach(function(j){ try{ var a=ciACWR(arr.filter(function(r){ return r.pid===j.id||r.jugadorId===j.id; }),hoy).acwr; if(a!==null&&a!==undefined) v.push(a); }catch(e){} });
     return {n:v.length,avg:v.length?Math.round(v.reduce(function(s,x){return s+x;},0)/v.length*100)/100:null,bajos:v.filter(function(x){return x<0.8;}).length,altos:v.filter(function(x){return x>1.5;}).length};
   }
-  function ciDupContar(){ try{ ciLoad(); return analizar(lst(CI_DB)).eliminarIds.length; }catch(e){ return 0; } }
+  function ciDupContar(){ try{ return window.ciAnalizar(crudo()).eliminarIds.length; }catch(e){ return 0; } }
   function ciDupBanner(){
     var n=ciDupContar(); if(!n) return '';
     return "<div style='display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px;padding:11px 14px;background:rgba(251,191,36,.10);border:1px solid rgba(251,191,36,.35);border-radius:12px;'>"
       +"<span style='width:8px;height:8px;border-radius:50%;background:#fbbf24;flex:none;'></span>"
-      +"<span style='flex:1;min-width:220px;font-size:12px;color:#e2e8f0;line-height:1.4;'><b>"+n+" registros de carga duplicados.</b> Pueden inflar la UA semanal y el ACWR. Revísalos antes de tomar decisiones con esas cifras.</span>"
+      +"<span style='flex:1;min-width:220px;font-size:12px;color:#e2e8f0;line-height:1.4;'><b>"+n+" registros de carga duplicados en la nube.</b> Las pantallas ya los descartan al calcular, pero conviene limpiarlos para dejar la base ordenada.</span>"
       +"<button type='button' onclick='ciDupRevisar()' style='background:transparent;border:1px solid rgba(251,191,36,.55);color:#fbbf24;border-radius:8px;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;'>Revisar</button></div>";
   }
   function box(inner){ return "<div style='padding:22px 24px;max-width:620px;width:100%;color:#e2e8f0;font-family:inherit;max-height:84vh;overflow-y:auto;'>"+inner+"</div>"; }
@@ -35252,7 +35316,7 @@ select.inp,select{color-scheme:dark;}
   function td(t,al){ return "<td style='text-align:"+(al||'left')+";font-size:12px;padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.05);'>"+t+"</td>"; }
   function btn(txt,fn,kind){ var s=kind==='p'?"background:#6366f1;border:1px solid #6366f1;color:#fff;":"background:transparent;border:1px solid rgba(255,255,255,.18);color:#cbd5e1;"; return "<button type='button' onclick=\""+fn+"\" style='"+s+"border-radius:9px;padding:9px 14px;font-size:12px;font-weight:700;cursor:pointer;'>"+txt+"</button>"; }
   function ciDupRevisar(){
-    ciLoad(); var arr=lst(CI_DB), an=analizar(arr);
+    var arr=crudo(), an=analizar(arr);
     if(!an.eliminarIds.length&&!an.revisar.length){ showModal(box("<div style='font-size:15px;font-weight:800;margin-bottom:8px;'>Sin duplicados</div><div style='font-size:12.5px;color:#9aa8bd;line-height:1.5;margin-bottom:16px;'>Cada jugador tiene un solo registro de carga interna por día. No hay nada que limpiar.</div>"+btn('Cerrar','closeModal()'))); return; }
     if(!an.eliminarIds.length){ showModal(box("<div style='font-size:16px;font-weight:800;margin-bottom:8px;'>Nada que eliminar automáticamente</div><div style='font-size:12.5px;color:#9aa8bd;line-height:1.55;margin-bottom:16px;'>Hay <b style='color:#e2e8f0'>"+an.revisar.length+"</b> combinación"+(an.revisar.length===1?'':'es')+" jugador-día con más de un registro que el sistema no puede resolver solo (por ejemplo, dos sesiones distintas el mismo día). No se toca nada: revísalas manualmente en Carga Interna.</div>"+btn('Cerrar','closeModal()'))); return; }
     var set={}; an.eliminarIds.forEach(function(id){ set[id]=1; });
@@ -35287,8 +35351,8 @@ select.inp,select{color-scheme:dark;}
     window._ciDupBusy=true; var bt=document.getElementById('ci-dup-btns'); if(bt) bt.style.display='none'; msg('Comprobando datos en la nube…','#a5b4fc');
     window.fbDB.ref('bfc/ci_db').once('value').then(function(snap){
       var v=snap.val(); var remoto=v?(Array.isArray(v)?v:Object.keys(v).map(function(k){ return v[k]; })):[];
-      ciLoad(); var local=lst(CI_DB);
-      if(remoto.length!==local.length) throw new Error('Los datos de este equipo no coinciden con la nube ('+local.length+' frente a '+remoto.length+'). Recarga la página e inténtalo de nuevo.');
+      var local=crudo();
+      if(!window._ciRaw||remoto.length!==local.length) throw new Error('Los datos de este equipo no coinciden con la nube ('+local.length+' frente a '+remoto.length+'). Recarga la página e inténtalo de nuevo.');
       var an=analizar(remoto); if(!an.eliminarIds.length) throw new Error('No hay duplicados que eliminar.');
       var ts=Date.now();
       var resp={ts:ts,por:(typeof BFC_USER_NAME!=='undefined'?BFC_USER_NAME:''),version:window.BFC_APP_VERSION||'',motivo:'Limpieza de duplicados de carga interna',total:remoto.length,eliminar:an.eliminarIds,registros:remoto};
@@ -35301,10 +35365,11 @@ select.inp,select{color-scheme:dark;}
       }).then(function(){ return {an:an,ts:ts}; });
     }).then(function(x){
       var set={}; x.an.eliminarIds.forEach(function(id){ set[id]=1; });
-      CI_DB=lst(CI_DB).filter(function(r){ return !(r&&r.id&&set[r.id]); });
+      window._ciRaw=crudo().filter(function(r){ return !(r&&r.id&&set[r.id]); });
+      CI_DB=window.ciNormalizar(window._ciRaw);
       try{ localStorage.setItem('BFC_CI',JSON.stringify(CI_DB)); }catch(e){}
       try{ fbAuditLog('carga-interna','Limpieza de duplicados: '+x.an.eliminarIds.length+' registros eliminados (respaldo bfc_backup/ci_db_limpieza/'+x.ts+')'); }catch(e){}
-      var rest=analizar(lst(CI_DB)).eliminarIds.length, ac=resumenAcwr(lst(CI_DB));
+      var rest=analizar(crudo()).eliminarIds.length, ac=resumenAcwr(lst(CI_DB));
       window._ciDupBusy=false;
       showModal(box("<div style='font-size:16px;font-weight:800;margin-bottom:6px;'>Limpieza completada</div><div style='font-size:12.5px;color:#9aa8bd;line-height:1.6;margin-bottom:14px;'>Se eliminaron <b style='color:#e2e8f0'>"+x.an.eliminarIds.length+"</b> registros duplicados. Quedan <b style='color:#e2e8f0'>"+lst(CI_DB).length+"</b> registros y <b style='color:#e2e8f0'>"+rest+"</b> duplicados.<br>ACWR del equipo: <b style='color:#e2e8f0'>"+(ac.avg===null?'—':ac.avg.toFixed(2))+"</b> · "+ac.bajos+" jugadores en carga baja.<br>El respaldo quedó guardado en el archivo descargado y en Firebase.</div>"+btn('Cerrar','closeModal()','p')));
       try{ toast('Duplicados eliminados: '+x.an.eliminarIds.length); }catch(e){}
@@ -35315,7 +35380,7 @@ select.inp,select{color-scheme:dark;}
       msg('No se eliminó nada. '+(e&&e.message?e.message:'Error desconocido'),'#f87171');
     });
   }
-  window.ciDupAnalizar=function(){ ciLoad(); return analizar(lst(CI_DB)); };
+  window.ciDupAnalizar=function(){ return analizar(crudo()); };
   window.ciDupContar=ciDupContar; window.ciDupBanner=ciDupBanner; window.ciDupRevisar=ciDupRevisar; window.ciDupEjecutar=ciDupEjecutar;
 })();
 </script>
