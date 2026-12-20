@@ -3463,7 +3463,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.140';
+var BFC_APP_VERSION = '20261213.141';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -3473,6 +3473,7 @@ var BFC_APP_VERSION = '20261213.140';
 var _bfcUltimaActividad = Date.now();
 var _bfcRecargaPendiente = false;
 var _bfcRecargaTimer = null;
+var _bfcRecargaDesde = 0; // v.141: desde cuándo está pendiente la recarga
 
 // Registrar cualquier interacción del usuario
 ['touchstart','touchend','mousedown','keydown','scroll','click'].forEach(function(ev){
@@ -3486,6 +3487,7 @@ var _bfcRecargaTimer = null;
 function _bfcProgramarRecargaSegura(){
   if(_bfcRecargaPendiente) return; // ya está programada
   _bfcRecargaPendiente = true;
+  _bfcRecargaDesde = Date.now();
   console.log('[BFC-SW] Recarga programada — esperando 20s de inactividad...');
   _bfcIntentarRecarga();
 }
@@ -3495,6 +3497,17 @@ function _bfcIntentarRecarga(){
   var INACTIVIDAD_REQUERIDA = 20000; // 20 segundos sin tocar la pantalla
   var tiempoInactivo = Date.now() - _bfcUltimaActividad;
   if(tiempoInactivo >= INACTIVIDAD_REQUERIDA){
+    // v.141: no recargar mientras haya un campo con el cursor dentro o una ventana abierta (podría perderse lo último que se estaba escribiendo).
+    // Máximo 15 min de espera; antes de recargar se guarda la sesión en edición si la pantalla "Sesión" está abierta.
+    try{
+      if(typeof _fbHayInteraccionActiva==='function' && _fbHayInteraccionActiva() && (Date.now()-_bfcRecargaDesde) < 15*60*1000){
+        console.log('[BFC-SW] Recarga en espera: hay un campo o ventana en uso');
+        _bfcRecargaTimer = setTimeout(_bfcIntentarRecarga, 10000);
+        return;
+      }
+      var _pgRec = document.querySelector('.page.on');
+      if(_pgRec && _pgRec.id==='page-sesion' && typeof sesSave==='function') sesSave();
+    }catch(e){}
     // El profe lleva más de 20 segundos sin tocar — recargar ahora
     console.log('[BFC-SW] Recargando — '+Math.round(tiempoInactivo/1000)+'s de inactividad');
     window.location.reload(true);
