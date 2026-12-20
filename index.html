@@ -2432,6 +2432,10 @@ function fbEscucharSubnodos(){
           }
         }catch(e){}
       }
+      if(typeof _histFirebaseLoaded!=='undefined' && _histFirebaseLoaded){
+        var _ob2 = _bfcSesObsoletas(_mergedSesHist);
+        if(_ob2.quitadas.length){ _bfcSesRespaldarObsoletas(_ob2.quitadas); _mergedSesHist = _ob2.limpio; }
+      }
       _mergedSesHist = _mergedSesHist.filter(function(s){ return (s.fecha||s.fechaSes||'') <= TODAY; });
       // Ordenar desc por fecha antes de recortar (más reciente primero)
       _mergedSesHist.sort(function(a,b){ var fa=a.fecha||a.fechaSes||''; var fb=b.fecha||b.fechaSes||''; return fb>fa?1:fb<fa?-1:0; });
@@ -3261,6 +3265,34 @@ function _bfcSesDedup(arr){
   });
   return out;
 }
+// v.146: una fila de bfc_ses_hist es "obsoleta" cuando su id corresponde a una sesión del Historial que hoy tiene OTRA fecha
+// (la sesión se movió de fecha y la fila de la fecha vieja quedó huérfana). Las filas sin id, las de jornadas cerradas sin sesión
+// planificada y las de la misma fecha del Historial no cumplen esta firma y nunca se tocan.
+function _bfcSesObsoletas(arr){
+  var mapa={};
+  try{ safeArr(HISTORIAL_DB).forEach(function(h){ if(h && h.id) mapa[h.id]=(h.fecha||h.fechaSes||''); }); }catch(e){}
+  var quitadas=[];
+  var limpio=(arr||[]).filter(function(s){
+    if(!s || typeof s!=='object' || !s.id) return true;
+    var f=s.fecha||s.fechaSes||'', fh=mapa[s.id];
+    if(fh && f && fh!==f){ quitadas.push(s); return false; }
+    return true;
+  });
+  return {limpio:limpio, quitadas:quitadas};
+}
+// Respaldo (una vez por fila) de lo que se retira, en la nube: bfc_backup/ses_hist_obsoletas/<ts>
+function _bfcSesRespaldarObsoletas(quitadas){
+  try{
+    var ya={}; try{ ya=JSON.parse(localStorage.getItem('BFC_SH_BK146')||'{}')||{}; }catch(e){}
+    var nuevas=(quitadas||[]).filter(function(s){ return !ya[s.id+'|'+(s.fecha||s.fechaSes||'')]; });
+    if(!nuevas.length || !window.fbDB) return;
+    var t=Date.now();
+    window.fbDB.ref('bfc_backup/ses_hist_obsoletas/'+t).set({ ts:t, filas:nuevas }).then(function(){
+      nuevas.forEach(function(s){ ya[s.id+'|'+(s.fecha||s.fechaSes||'')]=1; });
+      try{ localStorage.setItem('BFC_SH_BK146', JSON.stringify(ya)); }catch(e){}
+    }).catch(function(){});
+  }catch(e){}
+}
 function _bfcTrimLS(arr, maxItems){
   if(!Array.isArray(arr) || arr.length <= maxItems) return arr;
   return arr.slice(0, maxItems); // arrays ya vienen ordenados desc (reciente primero)
@@ -3454,7 +3486,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.145';
+var BFC_APP_VERSION = '20261213.146';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -26879,6 +26911,10 @@ function _histGuardarLocalSinImgs(){
     // incluso si la sesión fue planificada desde otro dispositivo (antes del fix de fallback a HISTORIAL_DB)
     try{
       var _sesHist2 = JSON.parse(localStorage.getItem('bfc_ses_hist')||'[]')||[];
+      if(_histFirebaseLoaded){
+        var _ob1 = _bfcSesObsoletas(_sesHist2);
+        if(_ob1.quitadas.length){ _bfcSesRespaldarObsoletas(_ob1.quitadas); _sesHist2 = _ob1.limpio; }
+      }
       var _sesHistMap = {};
       _sesHist2.forEach(function(s){ _sesHistMap[s.fecha||s.fechaSes||''] = true; });
       HISTORIAL_DB.forEach(function(ses){
@@ -27232,6 +27268,9 @@ function guardarEnHistorial(){
   // con formato de fecha ISO que el calendario necesita para hacer match por fecha.
   try {
     var sesHist = JSON.parse(localStorage.getItem('bfc_ses_hist')||'[]')||[];
+    // v.146: si esta sesión cambió de fecha, la fila de la fecha anterior (mismo id) ya no corresponde a nada: se retira
+    var _shViejas = sesHist.filter(function(s){ return s && s.id===_sesIdFinal && (s.fecha||s.fechaSes||'')!==fechaISO; });
+    if(_shViejas.length){ _bfcSesRespaldarObsoletas(_shViejas); sesHist = sesHist.filter(function(s){ return _shViejas.indexOf(s)<0; }); }
     var idxSesHist = sesHist.findIndex(function(s){ return (s.fecha||s.fechaSes||'')===fechaISO; });
     var sesHistEntry = {
       id: _sesIdFinal,       // Fix v53: incluir id para que _histEliminarOk pueda filtrarlo
