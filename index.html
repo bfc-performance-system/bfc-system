@@ -3486,7 +3486,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.148';
+var BFC_APP_VERSION = '20261213.150';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -30321,6 +30321,29 @@ function ciTabHoy(plantel){
 }
 
 // ── DETALLE JUGADOR desde CI (Cambio 2) ─────────────────────────
+// v.150: etiquetas de grupo en análisis individual (el jugador se ve completo; el filtro solo aplica a equipo/grupos)
+function _ciGrpColor(g){ return g==='diferenciado' ? '#f5b84a' : (g==='rehab' ? '#f87171' : (g==='no_entrena' ? '#64748b' : '#22c55e')); }
+function _ciGrpNombre(g){ return g==='diferenciado' ? 'Diferenciado' : (g==='rehab' ? 'Rehab' : (g==='no_entrena' ? 'No entrena' : 'Campo')); }
+function _ciBuildIdxCarga(){
+  var idx = {};
+  safeArr(CI_DB).forEach(function(r){ var p=r.pid||r.jugadorId; if(p && r.fecha && (r.ua||0)>0){ (idx[p]=idx[p]||{})[r.fecha]=1; } });
+  safeArr(BIEN).forEach(function(b){ var p=b.pid||b.jugadorId; if(p && b.fecha && b.rpe_post>0){ (idx[p]=idx[p]||{})[b.fecha]=1; } });
+  return idx;
+}
+// cuenta los días con carga del jugador en cada grupo dentro de una lista de fechas
+function _ciMezclaFechas(idx, pid, fechas){
+  var c = {campo:0, diferenciado:0, rehab:0};
+  var dias = idx[pid] || {};
+  fechas.forEach(function(f){ if(dias[f]){ var g = grupoEnFecha(pid, f); if(c[g]!==undefined) c[g]++; } });
+  return c;
+}
+function _ciMezclaHtml(c){
+  var t = '', tip = [];
+  ['campo','diferenciado','rehab'].forEach(function(g){
+    if(c[g]>0){ t += "<span style='color:"+_ciGrpColor(g)+";'>●</span>"+c[g]+" "; tip.push(_ciGrpNombre(g)+' '+c[g]+(c[g]===1?' día':' días')); }
+  });
+  return t ? "<span title='"+tip.join(' · ')+"' style='font-size:9px;color:#8b9bb4;white-space:nowrap;margin-left:6px;'>"+t.trim()+"</span>" : '';
+}
 function ciDetalleJugador(pid){
   var plantelAll = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var j = plantelAll.find(function(x){ return x.id===pid; });
@@ -31016,13 +31039,13 @@ function ciTabJugador(plantel){
   var nom2  = jug2?(jug2.nombre+' '+(jug2.apellido||'')).trim():'Jugador';
   var pos2  = jug2?(jug2.pos||jug2.posicion||''):'';
 
-  var bRegs2    = bAll.filter(function(b){ return (b.pid===selId||b.jugadorId===selId)&&enGrp(selId,b.fecha); }).sort(function(a,b){ return a.fecha.localeCompare(b.fecha); });
+  var bRegs2    = bAll.filter(function(b){ return (b.pid===selId||b.jugadorId===selId); }).sort(function(a,b){ return a.fecha.localeCompare(b.fecha); });
   var ultimas   = bRegs2.filter(function(b){ return b.fecha>=dMinS2; });
-  var ciRegs2   = ciAll.filter(function(r){ return (r.pid===selId||r.jugadorId===selId)&&r.fecha>=dMinS2&&enGrp(selId,r.fecha); }).sort(function(a,b){ return a.fecha.localeCompare(b.fecha); });
+  var ciRegs2   = ciAll.filter(function(r){ return (r.pid===selId||r.jugadorId===selId)&&r.fecha>=dMinS2; }).sort(function(a,b){ return a.fecha.localeCompare(b.fecha); });
 
   if(!bRegs2.length && !ciRegs2.length){
     h += "<div style='text-align:center;padding:50px;color:#9ca3af;background:var(--bg-card);border-radius:12px;border:1px solid var(--border);'>";
-    h += "<div style='font-size:36px;'>📋</div><div style='font-size:13px;font-weight:600;margin-top:10px;'>Sin datos para "+escHtml(nom2)+" en "+escHtml(_grpJ==='campo'?'Campo':_grpJ==='diferenciado'?'Diferenciado':'Rehab')+"</div></div>";
+    h += "<div style='font-size:36px;'>📋</div><div style='font-size:13px;font-weight:600;margin-top:10px;'>Sin datos para "+escHtml(nom2)+" en este periodo</div></div>";
     return h;
   }
 
@@ -31031,6 +31054,7 @@ function ciTabJugador(plantel){
   h += "<button onclick='window._ciIndVista=\"posicion\";window._ciJugSel=\"\";window._ciTab=\"jugador\";renderCargaInterna()' style='background:transparent;border:1px solid rgba(255,255,255,.12);color:#64748b;border-radius:8px;padding:5px 12px;font-size:11px;cursor:pointer;'>← Volver a posiciones</button>";
   h += "<span style='font-size:13px;font-weight:800;color:#e2e8f0;margin-left:14px;'>"+escHtml(nom2)+"</span>";
   if(pos2) h += "<span style='font-size:10px;color:#64748b;background:rgba(255,255,255,.05);border-radius:5px;padding:2px 8px;margin-left:8px;'>"+escHtml(pos2)+"</span>";
+  h += "<div style='font-size:10px;color:#8b9bb4;margin-top:8px;'>Vista completa del jugador · incluye todas las etiquetas (Campo, Diferenciado, Rehab), sin importar el filtro de arriba</div>";
   h += "</div>";
 
   // KPIs
@@ -31076,7 +31100,7 @@ function ciTabJugador(plantel){
   if(diasOrden.length>1){
     h += "<div style='background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:14px;'>";
     h += "<div style='font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em;margin-bottom:12px;'>📈 Evolución UA / RPE / Wellness — últimos "+selPer+" días</div>";
-    var svgW3=620,svgH3=180,pL3=46,pR3=20,pT3=14,pB3=28;
+    var svgW3=620,svgH3=192,pL3=46,pR3=20,pT3=14,pB3=40;
     var cW3=svgW3-pL3-pR3, cH3=svgH3-pT3-pB3;
     // Padding lateral para que las barras extremas no queden cortadas en el borde
     var _barPad3 = n3>1 ? Math.max(16, Math.floor(cW3/(n3*4))) : 0;
@@ -31117,12 +31141,20 @@ function ciTabJugador(plantel){
     var rPts3=diasOrden.map(function(d,i){ var r=unionDias[d].rpe; return r>0?{x:xPos3(i),y:pT3+cH3-(r/10)*cH3}:null; }).filter(Boolean);
     if(rPts3.length>1) h+="<polyline fill='none' stroke='"+COL_RPE_J+"' stroke-width='1.5' stroke-dasharray='3,2' stroke-linecap='round' stroke-linejoin='round' points='"+rPts3.map(function(p){return p.x+','+p.y;}).join(' ')+"'/>";
     // Etiquetas eje X
-    diasOrden.forEach(function(d,i){ if(i%Math.ceil(n3/8)===0||i===n3-1) h+="<text x='"+xPos3(i)+"' y='"+(svgH3-4)+"' text-anchor='middle' font-size='7' fill='#475569'>"+d.slice(5)+"</text>"; });
+    var _cntGrpJ = {campo:0, diferenciado:0, rehab:0};
+    diasOrden.forEach(function(d,i){
+      if(i%Math.ceil(n3/8)===0||i===n3-1) h+="<text x='"+xPos3(i)+"' y='"+(svgH3-16)+"' text-anchor='middle' font-size='7' fill='#475569'>"+d.slice(5)+"</text>";
+      var _gD = grupoEnFecha(selId, d); if(_cntGrpJ[_gD]!==undefined) _cntGrpJ[_gD]++;
+      h+="<circle cx='"+xPos3(i)+"' cy='"+(svgH3-6)+"' r='3' fill='"+_ciGrpColor(_gD)+"'><title>"+d+" · "+_ciGrpNombre(_gD)+"</title></circle>";
+    });
     h += "</svg></div>";
-    h += "<div style='display:flex;gap:14px;margin-top:8px;flex-wrap:wrap;'>";
+    h += "<div style='display:flex;gap:14px;margin-top:8px;flex-wrap:wrap;align-items:center;'>";
     h += "<div style='display:flex;align-items:center;gap:5px;'><div style='width:14px;height:8px;background:#f97316;border-radius:2px;opacity:.8;'></div><span style='font-size:9px;color:#94a3b8;'>⚡ UA sesión (barras)</span></div>";
     h += "<div style='display:flex;align-items:center;gap:5px;'><div style='width:14px;height:3px;background:#8b5cf6;border-radius:2px;'></div><span style='font-size:9px;color:#94a3b8;'>💜 Wellness</span></div>";
     h += "<div style='display:flex;align-items:center;gap:5px;'><div style='width:14px;height:2px;background:#38bdf8;border-radius:2px;'></div><span style='font-size:9px;color:#94a3b8;'>🔵 RPE (punteado)</span></div>";
+    h += "<div style='margin-left:auto;display:flex;gap:12px;font-size:9px;color:#94a3b8;'>";
+    ['campo','diferenciado','rehab'].forEach(function(g){ if(_cntGrpJ[g]>0) h += "<span><span style='color:"+_ciGrpColor(g)+";'>●</span> "+_ciGrpNombre(g)+" "+_cntGrpJ[g]+(_cntGrpJ[g]===1?' día':' días')+"</span>"; });
+    h += "</div>";
     h += "</div></div>";
   }
 
@@ -31743,6 +31775,81 @@ function ciTabSemanas(plantel){
     return o;
   })();
 
+  // v.149: Gráfica individual: barra por jugador (UA / RPE / Wellness), marca = semana anterior, línea = promedio del equipo
+  h += (function(){
+    var _D = GPS_DS;
+    var _iv = window._ciIndVar || 'ua'; if(_iv!=='ua' && _iv!=='rpe' && _iv!=='well') _iv='ua';
+    var _VMI = {
+      ua:  {col:SEM_COL_UA,   max:null, unit:''},
+      rpe: {col:SEM_COL_RPE,  max:10,   unit:'/10'},
+      well:{col:SEM_COL_WELL, max:10,   unit:'/10'}
+    };
+    var vm = _VMI[_iv];
+    var rows = [];
+    var _idxG = _ciBuildIdxCarga();
+    var _fechasSelG = []; for(var _qg=0;_qg<7;_qg++) _fechasSelG.push(_sumDias(_selLun,_qg));
+    (_vDef.jugs || []).forEach(function(j){
+      var pset = {}; pset[String(j.id)] = 1;
+      var wk = _buildSemanas(null, pset, [_sumDias(_selLun,-7), _selLun]);
+      var c = wk[1], pr = wk[0];
+      if(c.ua===null && c.rpe===null && c.well===null) return;
+      rows.push({j:j, v:c[_iv], pv:pr[_iv], pc:_ciDeltaPct(c[_iv], pr[_iv]), mix:_ciMezclaFechas(_idxG, j.id, _fechasSelG)});
+    });
+    rows.sort(function(a,b){
+      if(a.v===null && b.v===null) return _semNombreJug(a.j).localeCompare(_semNombreJug(b.j),'es');
+      if(a.v===null) return 1;
+      if(b.v===null) return -1;
+      if(b.v!==a.v) return b.v-a.v;
+      return _semNombreJug(a.j).localeCompare(_semNombreJug(b.j),'es');
+    });
+    var tm = _buildSemanas(_ciGrpSem, null, [_selLun])[0];
+    var tv = tm[_iv];
+    var mx = vm.max;
+    if(!mx){
+      mx = 1;
+      rows.forEach(function(r){ if(r.v!==null && r.v>mx) mx=r.v; if(r.pv!==null && r.pv>mx) mx=r.pv; });
+      if(tv!==null && tv>mx) mx=tv;
+      mx = Math.ceil(mx/50)*50;
+    }
+    var o = "<div style='background:"+_D.card+";border:1px solid "+_D.border+";border-radius:12px;padding:16px;margin-bottom:12px;'>";
+    o += "<div style='display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px;flex-wrap:wrap;'>";
+    o += "<div style='font-size:11px;font-weight:600;letter-spacing:.06em;color:"+_D.text3+";text-transform:uppercase;'>Individual · gráfica · "+semanas[_selDisp].rng+"</div>";
+    o += "<div style='display:inline-flex;align-items:center;gap:8px;background:#1a2340;border:1px solid "+_D.border+";border-radius:8px;padding:5px 12px;font-size:12px;color:"+_D.text2+";'>";
+    o += "⌀ Equipo <strong style='color:"+vm.col+";font-size:14px;font-weight:700;'>"+(tv!==null?tv:'—')+"</strong><span style='color:"+_D.text3+";font-size:10px;'>"+vm.unit+"</span></div></div>";
+    o += "<div style='display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;'>"
+       + _ciPillBtn(_iv==='ua',   'window._ciIndVar=\"ua\";renderCargaInterna()',   '⚡ UA')
+       + _ciPillBtn(_iv==='rpe',  'window._ciIndVar=\"rpe\";renderCargaInterna()',  '🔵 RPE')
+       + _ciPillBtn(_iv==='well', 'window._ciIndVar=\"well\";renderCargaInterna()', '💜 Wellness')
+       + "</div>";
+    if(!rows.length){
+      o += "<div style='text-align:center;padding:20px;font-size:11px;color:"+_D.text3+";'>Sin datos de jugadores esta semana ("+_grpLblS+").</div>";
+    } else {
+      var linePct = (tv!==null && mx>0) ? Math.min(100, tv/mx*100) : null;
+      o += "<div style='display:flex;flex-direction:column;gap:7px;'>";
+      rows.forEach(function(r){
+        var bw = (r.v!==null) ? Math.min(100, r.v/mx*100) : 0;
+        var pp = (r.pv!==null && r.pv>0) ? Math.min(100, r.pv/mx*100) : null;
+        var pcStr = r.pc!==null ? (r.pc>=0?'+':'')+r.pc+'%' : '—';
+        var pcCol = r.pc!==null ? _semColorCambio(r.pc,true) : _D.text3;
+        var pidG = String(r.j.id).replace(/["'<>\\]/g,'');
+        o += "<div onclick='ciDetalleJugador(\""+pidG+"\")' title='Semana anterior: "+(r.pv!==null?r.pv:'sin dato')+"' style='display:flex;align-items:center;gap:10px;cursor:pointer;'>";
+        o += "<div style='font-size:12px;font-weight:600;color:"+_D.text1+";width:250px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'>"+_semNombreJug(r.j).replace(/</g,'')+_ciMezclaHtml(r.mix)+"</div>";
+        o += "<div style='flex:1;height:18px;background:#1a2340;border-radius:5px;position:relative;'>";
+        if(r.v!==null) o += "<div style='height:100%;width:"+bw+"%;background:"+vm.col+";opacity:.9;border-radius:5px;'></div>";
+        if(linePct!==null) o += "<div style='position:absolute;top:-2px;bottom:-2px;border-left:1px dashed rgba(255,255,255,.4);left:"+linePct+"%;'></div>";
+        if(pp!==null) o += "<div style='position:absolute;top:-3px;bottom:-3px;width:2px;background:#fff;border-radius:1px;left:calc("+pp+"% - 1px);'></div>";
+        o += "</div>";
+        o += "<div style='width:46px;text-align:right;flex-shrink:0;font-size:12px;color:"+(r.v!==null?_D.text1:_D.text3)+";'>"+(r.v!==null?r.v:'—')+"</div>";
+        o += "<div style='font-size:10px;width:50px;text-align:right;flex-shrink:0;color:"+pcCol+";'>"+pcStr+"</div>";
+        o += "</div>";
+      });
+      o += "</div>";
+      o += "<div style='font-size:10px;color:"+_D.text3+";margin-top:12px;'><span style='color:"+vm.col+";'>▮</span> semana "+semanas[_selDisp].rng+" · <span style='color:#fff;'>│</span> semana anterior · <span style='color:"+_D.text2+";'>┆</span> promedio del equipo ("+_grpLblS+") · cada jugador con todos sus días (Campo, Diferenciado y Rehab) · ●n = días con carga por grupo · toca un jugador para ver su detalle</div>";
+    }
+    o += "</div>";
+    return o;
+  })();
+
   // v.103: Individual de la semana elegida: una fila por jugador con UA, RPE y Wellness (promedio semanal) y % vs semana anterior
   h += (function(){
     var _D = GPS_DS;
@@ -31753,12 +31860,15 @@ function ciTabSemanas(plantel){
       {k:'well', lbl:'💜 Wellness', col:SEM_COL_WELL}
     ];
     var rowsI = [], sinD = [];
+    var _idxC = _ciBuildIdxCarga();
+    var _fechasSelI = []; for(var _qi=0;_qi<7;_qi++) _fechasSelI.push(_sumDias(_selLun,_qi));
+    // v.150: análisis individual = todos los jugadores y todas las etiquetas (grupo null); el filtro solo aplica a equipo/posición/semanas
     (_vDef.jugs || []).forEach(function(j){
       var pset = {}; pset[String(j.id)] = 1;
-      var wk = _buildSemanas(_ciGrpSem, pset, [_sumDias(_selLun,-7), _selLun]);
+      var wk = _buildSemanas(null, pset, [_sumDias(_selLun,-7), _selLun]);
       var c = wk[1], pr = wk[0];
       if(c.ua===null && c.rpe===null && c.well===null){ sinD.push(j); return; }
-      rowsI.push({j:j, c:c, p:pr});
+      rowsI.push({j:j, c:c, p:pr, mix:_ciMezclaFechas(_idxC, j.id, _fechasSelI)});
     });
     rowsI.sort(function(a,b){
       var x=a.c[_sk], y=b.c[_sk];
@@ -31771,7 +31881,7 @@ function ciTabSemanas(plantel){
     var o = "<div style='background:"+_D.card+";border:1px solid "+_D.border+";border-radius:12px;padding:16px;margin-bottom:12px;'>";
     o += "<div style='display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px;flex-wrap:wrap;'>";
     o += "<div style='font-size:11px;font-weight:600;letter-spacing:.06em;color:"+_D.text3+";text-transform:uppercase;'>Individual · "+semanas[_selDisp].rng+"</div>";
-    o += "<div style='font-size:11px;color:"+_D.text3+";'>"+rowsI.length+" jugador"+(rowsI.length===1?'':'es')+" con datos · "+_grpLblS+"</div></div>";
+    o += "<div style='font-size:11px;color:"+_D.text3+";'>"+rowsI.length+" jugador"+(rowsI.length===1?'':'es')+" con datos · todas las etiquetas</div></div>";
     o += "<div style='display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:14px;'><span style='font-size:11px;color:"+_D.text3+";margin-right:2px;'>Ordenar por:</span>"
        + _ciPillBtn(_sk==='ua',   'window._ciIndSort=\"ua\";renderCargaInterna()',   '⚡ UA')
        + _ciPillBtn(_sk==='rpe',  'window._ciIndSort=\"rpe\";renderCargaInterna()',  '🔵 RPE')
@@ -31792,7 +31902,7 @@ function ciTabSemanas(plantel){
       rowsI.forEach(function(r){
         var pidS = String(r.j.id).replace(/["'<>\\]/g,'');
         o += "<tr onclick='ciDetalleJugador(\""+pidS+"\")' style='cursor:pointer;'>";
-        o += "<td style='padding:7px 8px;color:"+_D.text1+";font-weight:600;border-bottom:1px solid "+_D.border+";white-space:nowrap;'>"+_semNombreJug(r.j).replace(/</g,'')+"</td>";
+        o += "<td style='padding:7px 8px;color:"+_D.text1+";font-weight:600;border-bottom:1px solid "+_D.border+";white-space:nowrap;'>"+_semNombreJug(r.j).replace(/</g,'')+_ciMezclaHtml(r.mix)+"</td>";
         o += "<td style='padding:7px 8px;color:"+_D.text3+";border-bottom:1px solid "+_D.border+";'>"+_semPosLabelDe(r.j)+"</td>";
         _cols.forEach(function(cl){
           var v = r.c[cl.k], pc = _ciDeltaPct(v, r.p[cl.k]);
@@ -31806,7 +31916,7 @@ function ciTabSemanas(plantel){
     if(sinD.length){
       o += "<div style='font-size:10px;color:"+_D.text3+";margin-top:12px;'>Sin datos esta semana ("+sinD.length+"): "+sinD.map(function(j){ return _semNombreJug(j).replace(/</g,''); }).join(', ')+"</div>";
     }
-    o += "<div style='font-size:10px;color:"+_D.text3+";margin-top:"+(sinD.length?'6':'12')+"px;'>Promedio semanal por jugador · % vs semana anterior · toca un jugador para ver su detalle</div>";
+    o += "<div style='font-size:10px;color:"+_D.text3+";margin-top:"+(sinD.length?'6':'12')+"px;'>Promedio semanal por jugador con todos sus días (Campo, Diferenciado y Rehab) · % vs semana anterior · ●n = días con carga por grupo · toca un jugador para ver su detalle</div>";
     o += "</div>";
     return o;
   })();
