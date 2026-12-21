@@ -3486,7 +3486,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.151';
+var BFC_APP_VERSION = '20261213.152';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -30568,12 +30568,11 @@ function _ciPerfilDiarioHtml(lun, rngTxt, _vDef){
   var maxUAR=Math.ceil(maxUA/100)*100;
   var uaV = dataDias.filter(function(d){return d.ua!==null && d.ua>0;}).map(function(d){return d.ua;});
   var avgUA = uaV.length ? uaV.reduce(function(a,v){return a+v;},0)/uaV.length : 0;
-  var histHigh = avgUA*1.20, histLow = avgUA*0.70;   // misma banda y colores que el perfil diario de Carga Externa
   var avgUAr = avgUA>0 ? Math.round(avgUA) : null;
   var sinDatos = dataDias.every(function(d){ return !_tiene(d); });
 
   function _gd(id,c){ return "<linearGradient id='"+id+"' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='"+c+"' stop-opacity='.95'/><stop offset='1' stop-color='"+c+"' stop-opacity='.32'/></linearGradient>"; }
-  h += "<div style='overflow-x:auto;'><svg viewBox='0 0 "+svgW+" "+svgH+"' style='width:100%;display:block;'>"+_ciDefsSvg()+"<defs>"+_gd('ciPd_red','#FF4757')+_gd('ciPd_amb','#FFB74D')+_gd('ciPd_gry','#4a5c72')+"</defs>";
+  h += "<div style='overflow-x:auto;'><svg viewBox='0 0 "+svgW+" "+svgH+"' style='width:100%;display:block;'>"+_ciDefsSvg()+"";
   // Cuadrícula y ejes
   [0.25,0.5,0.75,1].forEach(function(f){
     var y=pT+cH-f*cH;
@@ -30584,25 +30583,16 @@ function _ciPerfilDiarioHtml(lun, rngTxt, _vDef){
     var y=pT+cH-(v/10)*cH;
     h+="<text x='"+(svgW-pR+4)+"' y='"+(y+3)+"' text-anchor='start' font-size='10' fill='rgba(220,231,243,.45)'>"+v+"</text>";
   });
-  // Banda del promedio de la semana (+20 % / −30 %)
+  // v.152: solo la línea del promedio de la semana (sin banda ni alertas por desvío)
   if(avgUA>0){
-    var yT=pT+cH-Math.min(histHigh/maxUAR,1)*cH, yB=pT+cH-Math.min(histLow/maxUAR,1)*cH;
-    h+="<rect x='"+pL+"' y='"+yT+"' width='"+cW+"' height='"+(yB-yT)+"' fill='rgba(0,212,255,.05)'/>";
-    h+="<line x1='"+pL+"' y1='"+yT+"' x2='"+(svgW-pR)+"' y2='"+yT+"' stroke='rgba(0,212,255,.22)' stroke-width='1' stroke-dasharray='6,4'/>";
-    h+="<line x1='"+pL+"' y1='"+yB+"' x2='"+(svgW-pR)+"' y2='"+yB+"' stroke='rgba(0,212,255,.22)' stroke-width='1' stroke-dasharray='6,4'/>";
     var yA=pT+cH-(avgUA/maxUAR)*cH;
     h+="<line x1='"+pL+"' y1='"+yA+"' x2='"+(svgW-pR)+"' y2='"+yA+"' stroke='rgba(0,212,255,.45)' stroke-width='1' stroke-dasharray='6,4'/>";
   }
-  // Barras UA (colores por desvío respecto al promedio de la semana, como Carga Externa)
+  // Barras UA: siempre cian (v.152)
   dataDias.forEach(function(d,i){
     if(d.ua===null) return;
     var cx=pL+i*bGap+bGap/2, bH=(d.ua/maxUAR)*cH, y=pT+cH-bH, x=cx-bW/2;
     var gid='ciG_ua', colT=COL_UA;
-    if(avgUA>0){
-      if(d.ua>histHigh){ gid='ciPd_red'; colT='#FF4757'; }
-      else if(d.ua>histHigh*0.95){ gid='ciPd_amb'; colT='#FFB74D'; }
-      else if(d.ua>0 && d.ua<histLow){ gid='ciPd_gry'; colT='#94a3b8'; }
-    }
     var esHoy=(d.fecha===TODAY);
     h+=_ciBarSvg(x,y,bW,bH,'url(#'+gid+')',(esHoy?1:.82),(esHoy?colT:null));
     h+=_ciBarTextSvg(cx,y,bH,pT+cH,d.ua,null,colT,esHoy,10);
@@ -30645,8 +30635,7 @@ function _ciPerfilDiarioHtml(lun, rngTxt, _vDef){
   });
   h += "</svg></div>";
   h += _ciInfoRowHtml(_D, avgUAr, _vDef, _grpLbl, (_indV && sinDatos), 'Semana', rngTxt, COL_UA);
-  h += "<div style='font-size:10px;color:"+_D.text3+";margin-top:6px;'>Barras: <span style='color:#FF4757;'>rojo</span> si pasan el promedio de la semana +20 % · <span style='color:#FFB74D;'>ámbar</span> cerca de ese límite · <span style='color:#94a3b8;'>gris</span> por debajo del 70 %. Banda = +20 % / −30 % del promedio.</div>";
-  h += "</div>";
+    h += "</div>";
   return h;
 }
 window._ciPerfilDiarioHtml = _ciPerfilDiarioHtml;
@@ -31116,17 +31105,18 @@ function ciTabJugador(plantel){
   if(diasOrden.length>1){
     h += "<div style='background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:14px;'>";
     h += "<div style='font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em;margin-bottom:12px;'>📈 Evolución UA / RPE / Wellness — últimos "+selPer+" días</div>";
-    var svgW3=620,svgH3=192,pL3=46,pR3=20,pT3=14,pB3=40;
+    var svgW3=_ciChartW(),svgH3=192,pL3=46,pR3=20,pT3=14,pB3=40;
     var cW3=svgW3-pL3-pR3, cH3=svgH3-pT3-pB3;
     // Padding lateral para que las barras extremas no queden cortadas en el borde
+    var n3=diasOrden.length;
     var _barPad3 = n3>1 ? Math.max(16, Math.floor(cW3/(n3*4))) : 0;
     var _cW3inner = cW3 - _barPad3*2;
-    var n3=diasOrden.length, stepX3=n3>1?_cW3inner/(n3-1):_cW3inner;
+    var stepX3=n3>1?_cW3inner/(n3-1):_cW3inner;
     var maxUA3=200;
     diasOrden.forEach(function(d){ if(unionDias[d].ua&&unionDias[d].ua>maxUA3) maxUA3=unionDias[d].ua; });
     maxUA3=Math.ceil(maxUA3/100)*100;
 
-    h += "<div style='overflow-x:auto;'><svg viewBox='0 0 "+svgW3+" "+svgH3+"' style='width:100%;max-width:"+svgW3+"px;'>";
+    h += "<div style='overflow-x:auto;'><svg viewBox='0 0 "+svgW3+" "+svgH3+"' style='width:100%;display:block;'>";
     // Guías — eje izquierdo escala /10 (RPE y Wellness)
     [2,4,6,8,10].forEach(function(v){
       var y3=pT3+cH3-(v/10)*cH3;
