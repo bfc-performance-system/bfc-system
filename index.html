@@ -3486,7 +3486,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.156';
+var BFC_APP_VERSION = '20261213.157';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -14044,14 +14044,14 @@ function ciTabGPS(plantel){
   var h2 = '';
 
   // Sub-tabs GPS
-  h2 += "<div style='display:flex;gap:2px;background:rgba(255,255,255,.05);border-radius:10px;padding:3px;margin-bottom:16px;overflow-x:auto;'>";
+  h2 += "<div style='display:flex;gap:2px;background:#10162b;border:1px solid rgba(0,212,255,.08);border-radius:10px;padding:3px;margin-bottom:16px;overflow-x:auto;'>";
   gpsTabs.forEach(function(t){
     var a = gpsTabSel===t.k;
     h2 += "<button onclick='window._ccGpsTab=&quot;"+t.k+"&quot;;renderControlCargas()' style='"
-       + "flex:1;min-width:max-content;padding:7px 12px;border:none;border-radius:7px;cursor:pointer;"
-       + "font-size:11px;font-weight:"+(a?'700':'400')+";"
-       + "background:"+(a?'rgba(255,255,255,.1)':'transparent')+";"
-       + "color:"+(a?'#fff':'#64748b')+";transition:all .15s;'>"+t.label+"</button>";
+       + "flex:1;min-width:max-content;padding:8px 14px;border:none;border-radius:7px;cursor:pointer;"
+       + "font-size:12px;font-weight:"+(a?'700':'400')+";"
+       + "background:"+(a?'#1a2340':'transparent')+";"
+       + "color:"+(a?'#fff':'#8fa3b8')+";box-shadow:"+(a?'inset 0 0 0 1px rgba(0,212,255,.55)':'none')+";transition:all .15s;'>"+t.label+"</button>";
   });
   h2 += "</div>";
 
@@ -14085,15 +14085,15 @@ function renderCarga() {
 
   var h = '';
   // Header
-  h += "<div class='ph'><div><div class='ph-title'>Control de Carga Externa GPS</div><div class='ph-sub'>Catapult OpenField — 8 variables • 4 informes</div></div></div>";
+  h += "<div class='ph'><div><div class='ph-title'>Control de Carga Externa GPS</div><div class='ph-sub'>Catapult OpenField — carga por jugador y evolución semanal frente al partido</div></div></div>";
 
   // Tabs
-  h += "<div style='display:flex;gap:2px;background:rgba(255,255,255,.05);border-radius:10px;padding:3px;margin-bottom:16px;overflow-x:auto;'>";
+  h += "<div style='display:flex;gap:2px;background:#10162b;border:1px solid rgba(0,212,255,.08);border-radius:10px;padding:3px;margin-bottom:16px;overflow-x:auto;'>";
   tabs.forEach(function(t){
     var active = GPS_TAB === t.k;
     h += "<button onclick='cambiarTabGPS(\""+t.k+"\")' style='"
       + "flex:1;min-width:max-content;padding:8px 14px;border:none;border-radius:7px;cursor:pointer;font-size:12px;font-weight:"+(active?'700':'400')+";"
-      + "background:"+(active?'rgba(255,255,255,.1)':'transparent')+";color:"+(active?'#fff':'#64748b')+";transition:all .15s;'>"+t.label+"</button>";
+      + "background:"+(active?'#1a2340':'transparent')+";color:"+(active?'#fff':'#8fa3b8')+";box-shadow:"+(active?'inset 0 0 0 1px rgba(0,212,255,.55)':'none')+";transition:all .15s;'>"+t.label+"</button>";
   });
   h += "</div>";
 
@@ -14199,9 +14199,10 @@ function cambiarTabGPS(tab){
   // Actualizar estilos de tabs
   document.querySelectorAll('[onclick^="cambiarTabGPS"]').forEach(function(btn){
     var isActive = btn.getAttribute('onclick').includes('"'+tab+'"');
-    btn.style.background = isActive ? 'rgba(255,255,255,.1)' : 'transparent';
-    btn.style.color = isActive ? '#fff' : '#64748b';
+    btn.style.background = isActive ? '#1a2340' : 'transparent';
+    btn.style.color = isActive ? '#fff' : '#8fa3b8';
     btn.style.fontWeight = isActive ? '700' : '400';
+    btn.style.boxShadow = isActive ? 'inset 0 0 0 1px rgba(0,212,255,.55)' : 'none';
   });
 }
 
@@ -15447,16 +15448,11 @@ function _semRenderPerfilCanvas(canvasId, infoRowId, cargaFil, plantelPids, fech
   var refPtsP=[];
   var activoB=datos.filter(function(d){return d.bVal>0;});
   var avgB=activoB.length?activoB.reduce(function(s,d){return s+d.bVal;},0)/activoB.length:0;
-  var histHigh=avgB*1.20, histLow=avgB*0.70;
-
-  // Banda histórica
+  // v.157: sin banda ±20% ni colores por desviación; solo una línea punteada con el promedio de las barras
   if (avgB>0) {
-    var bandTop=PAD_TOP+CHART_H-Math.min(histHigh/maxB,1)*CHART_H;
-    var bandBottom=PAD_TOP+CHART_H-Math.min(histLow/maxB,1)*CHART_H;
-    ctx.fillStyle='rgba(0,212,255,0.05)'; ctx.fillRect(PAD_H,bandTop,totalW,bandBottom-bandTop);
-    ctx.strokeStyle='rgba(0,212,255,0.15)'; ctx.lineWidth=1; ctx.setLineDash([6,4]);
-    ctx.beginPath(); ctx.moveTo(PAD_H,bandTop); ctx.lineTo(PAD_H+totalW,bandTop); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(PAD_H,bandBottom); ctx.lineTo(PAD_H+totalW,bandBottom); ctx.stroke();
+    var yAvgB=PAD_TOP+CHART_H-Math.min(avgB/maxB,1)*CHART_H;
+    ctx.strokeStyle='rgba(0,212,255,0.45)'; ctx.lineWidth=1; ctx.setLineDash([6,4]);
+    ctx.beginPath(); ctx.moveTo(PAD_H,yAvgB); ctx.lineTo(PAD_H+totalW,yAvgB); ctx.stroke();
     ctx.setLineDash([]);
   }
 
@@ -15466,9 +15462,6 @@ function _semRenderPerfilCanvas(canvasId, infoRowId, cargaFil, plantelPids, fech
     var hPx=maxB>0?(d.bVal/maxB)*CHART_H:0;
     var y=PAD_TOP+CHART_H-hPx;
     var barColor='#00D4FF';
-    if (d.bVal>histHigh) barColor='#FF4757';
-    else if (d.bVal>histHigh*0.95) barColor='#FFB74D';
-    else if (d.bVal>0 && d.bVal<histLow) barColor='#4a5c72';
     var grad=ctx.createLinearGradient(x,y,x,y+hPx);
     grad.addColorStop(0,barColor+'DD'); grad.addColorStop(1,barColor+'33');
     ctx.fillStyle=grad;
@@ -15531,7 +15524,7 @@ function _semRenderPerfilCanvas(canvasId, infoRowId, cargaFil, plantelPids, fech
     '<span style="display:inline-block;width:14px;height:2px;background:#00D4FF;border-radius:1px;vertical-align:middle;margin-right:6px;"></span>'+
     '<span>Línea: <strong style="color:'+DS.text1+'">'+lMeta.label+'</strong> &mdash; prom. sem. '+lAvg2Str+' '+lMeta.unit+'</span>'+
     (_ind ? _semVistaInfoHtml(vista, DS, datos.every(function(d){return d.bVal<=0 && d.lVal<=0;})) : '')+
-    '<span style="margin-left:auto;font-size:10px;color:'+DS.text3+';">Barras: prom. sem. '+bAvgStr+' '+bMeta.unit+' &nbsp;·&nbsp; banda ±20%</span>';
+    '<span style="margin-left:auto;font-size:10px;color:'+DS.text3+';">Barras: prom. sem. '+bAvgStr+' '+bMeta.unit+' &nbsp;·&nbsp; línea punteada = promedio de las barras</span>';
 }
 
 // v.87: grupo activo en los informes GPS (Actividad y Semanal). 'No entrena' no aplica a GPS (no tiene carga):
@@ -29977,12 +29970,12 @@ function renderCargaInterna(){
     {k:'evaluaciones', l:'Evaluaciones'}
   ];
   // v.156: misma barra segmentada oscura en Carga Interna y Carga Externa (sin emojis)
-  h += "<div style='display:flex;gap:2px;background:rgba(255,255,255,.05);border-radius:10px;padding:3px;margin-bottom:16px;overflow-x:auto;'>";
+  h += "<div style='display:flex;gap:2px;background:#10162b;border:1px solid rgba(0,212,255,.08);border-radius:10px;padding:3px;margin-bottom:16px;overflow-x:auto;'>";
   ciTabs.forEach(function(t){
     var a = tabAct===t.k;
     h += '<button onclick="window._ciTab=\''+t.k+'\';renderCargaInterna()" style="'
       + 'flex:1;min-width:max-content;padding:8px 14px;border:none;border-radius:7px;cursor:pointer;font-size:12px;font-weight:'+(a?'700':'400')+';'
-      + 'background:'+(a?'rgba(255,255,255,.1)':'transparent')+';color:'+(a?'#fff':'#64748b')+';transition:all .15s;">'+t.l+'</button>';
+      + 'background:'+(a?'#1a2340':'transparent')+';color:'+(a?'#fff':'#8fa3b8')+';box-shadow:'+(a?'inset 0 0 0 1px rgba(0,212,255,.55)':'none')+';transition:all .15s;">'+t.l+'</button>';
   });
   h += "</div>";
 
@@ -30113,6 +30106,55 @@ function _ciBarTextSvg(cx, y, bH, base, val, pct, col, activa, fs){
     if(hasP) s += "<text x='"+cx+"' y='"+(y-3-fs-2)+"' text-anchor='middle' font-size='"+(fs-1)+"' fill='"+cP+"' font-weight='"+(activa?'700':'500')+"'>"+pTxt+"</text>";
   }
   return s;
+}
+// v.157: ubicación de los números de las líneas Wellness y RPE (Perfil diario y Comparativa por semana).
+// Regla base: con los dos puntos en el mismo día/semana, el punto MÁS ALTO lleva su número arriba y el MÁS BAJO abajo (sin importar la serie).
+// Luego se comprueba que el número no toque ningún punto de esa columna (propios y anillos de referencia del equipo), otro número, ni el valor de la base
+// de la barra; si choca, se prueba el lado contrario, el costado o más lejos. Todo en la misma columna (mismo x), por eso basta comparar alturas.
+function _ciLblPos(wy, ry, base, refs, wTxt, rTxt, fs){
+  fs = fs || 9; refs = refs || [];
+  var hayW=(wy!==null && wy!==undefined), hayR=(ry!==null && ry!==undefined);
+  var puntos=[];
+  if(hayW) puntos.push([wy-5, wy+5]);
+  if(hayR) puntos.push([ry-4.5, ry+4.5]);
+  refs.forEach(function(y){ if(y!==null && y!==undefined) puntos.push([y-6, y+6]); });
+  var baseVal=[base-20, base-3];                       // valor de UA escrito en la base de la barra
+  var colocados=[];
+  function caja(yb){ return [yb-fs*0.85, yb+fs*0.25]; }
+  function choca(c, lado){
+    if(lado==='middle'){
+      for(var i=0;i<puntos.length;i++){ if(c[0]<puntos[i][1] && c[1]>puntos[i][0]) return true; }
+      if(c[0]<baseVal[1] && c[1]>baseVal[0]) return true;
+      if(c[1]>base || c[0]<2) return true;
+    }
+    for(var j=0;j<colocados.length;j++){ if(colocados[j].lado===lado && c[0]<colocados[j].c[1]+1 && c[1]>colocados[j].c[0]-1) return true; }
+    return false;
+  }
+  function ubicar(y, prefArriba){
+    var UP=8, DN=15;
+    var cand = prefArriba
+      ? [{y:y-UP,l:'middle'},{y:y+DN,l:'middle'},{y:y+3,l:'side'},{y:y-UP-11,l:'middle'},{y:y+DN+11,l:'middle'}]
+      : [{y:y+DN,l:'middle'},{y:y-UP,l:'middle'},{y:y+3,l:'side'},{y:y+DN+11,l:'middle'},{y:y-UP-11,l:'middle'}];
+    var elegido=null;
+    for(var k=0;k<cand.length;k++){ if(!choca(caja(cand[k].y), cand[k].l)){ elegido=cand[k]; break; } }
+    if(!elegido) elegido = {y:y+3, l:'side'};          // último recurso: al costado
+    colocados.push({c:caja(elegido.y), lado:elegido.l});
+    return elegido.l==='side' ? {y:elegido.y, dx:9, a:'start'} : {y:elegido.y, dx:0, a:'middle'};
+  }
+  var o={w:null, r:null};
+  var wArriba = (hayW && hayR) ? (wy<=ry) : true;
+  // el número del punto más alto se coloca primero
+  if(hayW && hayR){
+    if(wArriba){ o.w=ubicar(wy,true); o.r=ubicar(ry,false); }
+    else       { o.r=ubicar(ry,true); o.w=ubicar(wy,false); }
+  } else {
+    if(hayW) o.w=ubicar(wy,true);
+    if(hayR) o.r=ubicar(ry,false);
+  }
+  return o;
+}
+function _ciLblSvg(x, pos, v, col, fs, bgCol){
+  return "<text x='"+(x+pos.dx)+"' y='"+pos.y+"' text-anchor='"+pos.a+"' font-size='"+fs+"' font-weight='700' fill='"+col+"' stroke='"+bgCol+"' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>"+v+"</text>";
 }
 function _ciRefTick(x, w, y){ return "<line x1='"+(x-3)+"' y1='"+y+"' x2='"+(x+w+3)+"' y2='"+y+"' stroke='rgba(255,255,255,.9)' stroke-width='2'/>"; }
 function _ciRefRing(cx, cy){ return "<circle cx='"+cx+"' cy='"+cy+"' r='5' fill='none' stroke='rgba(255,255,255,.9)' stroke-width='1.6'/>"; }
@@ -30632,19 +30674,26 @@ function _ciPerfilDiarioHtml(lun, rngTxt, _vDef){
       h+=_ciRefTick(x,bW,ry);
     }
   });
-  // Líneas: Wellness (violeta, valor arriba) y RPE (azul punteada, valor abajo) — escala derecha /10
-  function _linea(key, col, dash, sw, rad, up){
-    var pts=dataDias.map(function(d,i){ return d[key]!==null?{x:pL+i*bGap+bGap/2,y:pT+cH-(d[key]/10)*cH,v:d[key]}:null; }).filter(Boolean);
-    if(pts.length>1) h+="<polyline fill='none' stroke='"+col+"' stroke-width='"+sw+"'"+(dash?" stroke-dasharray='5,3'":"")+" stroke-linecap='round' stroke-linejoin='round' points='"+pts.map(function(p){return p.x+','+p.y;}).join(' ')+"'/>";
-    pts.forEach(function(p){
-      h+="<circle cx='"+p.x+"' cy='"+p.y+"' r='"+rad+"' fill='"+col+"' stroke='"+_D.card+"' stroke-width='1.5'/>";
-      var _ly = up ? p.y-8 : p.y+15;
-      if(!up && _ly > pT+cH-22) _ly = p.y-8;   // no pisar el número de la base de la barra
-      h+="<text x='"+p.x+"' y='"+_ly+"' text-anchor='middle' font-size='9' font-weight='700' fill='"+col+"' stroke='"+_D.card+"' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>"+p.v+"</text>";
-    });
-  }
-  _linea('well', COL_WELL, false, 2.5, 4, true);
-  _linea('rpe',  COL_RPE,  true,  2,   3.5, false);
+  // Líneas: Wellness (blanca continua) y RPE (verde punteada) — escala derecha /10. v.157: números sin pisarse (ver _ciLblPos)
+  var _wP=[], _rP=[];
+  dataDias.forEach(function(d,i){
+    var cx=pL+i*bGap+bGap/2;
+    if(d.well!==null) _wP.push({i:i,x:cx,y:pT+cH-(d.well/10)*cH,v:d.well});
+    if(d.rpe!==null)  _rP.push({i:i,x:cx,y:pT+cH-(d.rpe/10)*cH,v:d.rpe});
+  });
+  if(_wP.length>1) h+="<polyline fill='none' stroke='"+COL_WELL+"' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' points='"+_wP.map(function(p){return p.x+','+p.y;}).join(' ')+"'/>";
+  if(_rP.length>1) h+="<polyline fill='none' stroke='"+COL_RPE+"' stroke-width='2' stroke-dasharray='5,3' stroke-linecap='round' stroke-linejoin='round' points='"+_rP.map(function(p){return p.x+','+p.y;}).join(' ')+"'/>";
+  _wP.forEach(function(p){ h+="<circle cx='"+p.x+"' cy='"+p.y+"' r='4' fill='"+COL_WELL+"' stroke='"+_D.card+"' stroke-width='1.5'/>"; });
+  _rP.forEach(function(p){ h+="<circle cx='"+p.x+"' cy='"+p.y+"' r='3.5' fill='"+COL_RPE+"' stroke='"+_D.card+"' stroke-width='1.5'/>"; });
+  dataDias.forEach(function(d,i){
+    var wq=null, rq=null;
+    _wP.forEach(function(p){ if(p.i===i) wq=p; });
+    _rP.forEach(function(p){ if(p.i===i) rq=p; });
+    var _rf=[]; if(_indV && refDias && refDias[i]){ if(refDias[i].well!==null) _rf.push(pT+cH-(refDias[i].well/10)*cH); if(refDias[i].rpe!==null) _rf.push(pT+cH-(refDias[i].rpe/10)*cH); }
+    var pos=_ciLblPos(wq?wq.y:null, rq?rq.y:null, pT+cH, _rf, wq?String(wq.v):'', rq?String(rq.v):'', 9);
+    if(wq) h+=_ciLblSvg(wq.x, pos.w, wq.v, COL_WELL, 9, _D.card);
+    if(rq) h+=_ciLblSvg(rq.x, pos.r, rq.v, COL_RPE, 9, _D.card);
+  });
   if(_indV && refDias){
     refDias.forEach(function(d,i){
       var cxr=pL+i*bGap+bGap/2;
@@ -31734,15 +31783,15 @@ function ciTabSemanas(plantel){
   if(_rPtsS.length>1) h+="<polyline fill='none' stroke='"+SEM_COL_RPE+"' stroke-width='2' stroke-dasharray='5,3' stroke-linecap='round' stroke-linejoin='round' points='"+_rPtsS.map(function(q){return q.x+','+q.y;}).join(' ')+"'/>";
   _wPtsS.forEach(function(q){ h+="<circle cx='"+q.x+"' cy='"+q.y+"' r='4' fill='"+SEM_COL_WELL+"' stroke='"+_DSs.card+"' stroke-width='1.5'/>"; });
   _rPtsS.forEach(function(q){ h+="<circle cx='"+q.x+"' cy='"+q.y+"' r='3.5' fill='"+SEM_COL_RPE+"' stroke='"+_DSs.card+"' stroke-width='1.5'/>"; });
-  // Valores de las líneas: Wellness arriba de su punto y RPE debajo (se invierten si la línea de RPE queda por encima)
+  // Valores de las líneas: el punto más alto lleva su número arriba y el más bajo abajo (v.157, ver _ciLblPos)
   semanas.forEach(function(s,i){
     var wq=null, rq=null;
     _wPtsS.forEach(function(q){ if(q.i===i) wq=q; });
     _rPtsS.forEach(function(q){ if(q.i===i) rq=q; });
-    var swap = (wq && rq && rq.y<=wq.y);
-    var _hlt = "font-weight='700' style='paint-order:stroke' stroke='"+_DSs.card+"' stroke-width='3'";
-    if(wq) h+="<text x='"+wq.x+"' y='"+(swap?wq.y+15:wq.y-9)+"' text-anchor='middle' font-size='"+_fsV+"' fill='rgba(255,255,255,.95)' "+_hlt+">"+wq.v+"</text>";
-    if(rq) h+="<text x='"+rq.x+"' y='"+(swap?rq.y-9:rq.y+15)+"' text-anchor='middle' font-size='"+_fsV+"' fill='"+SEM_COL_RPE+"' "+_hlt+">"+rq.v+"</text>";
+    var _rf=[]; if(_indV && refSem && refSem[i]){ if(refSem[i].well!==null) _rf.push(padT+cH-(refSem[i].well/10)*cH); if(refSem[i].rpe!==null) _rf.push(padT+cH-(refSem[i].rpe/10)*cH); }
+    var pos=_ciLblPos(wq?wq.y:null, rq?rq.y:null, padT+cH, _rf, wq?String(wq.v):'', rq?String(rq.v):'', _fsV);
+    if(wq) h+=_ciLblSvg(wq.x, pos.w, wq.v, 'rgba(255,255,255,.95)', _fsV, _DSs.card);
+    if(rq) h+=_ciLblSvg(rq.x, pos.r, rq.v, SEM_COL_RPE, _fsV, _DSs.card);
   });
   // Referencia del equipo (anillos blancos) cuando se mira una posición o un jugador
   if(_indV && refSem){
