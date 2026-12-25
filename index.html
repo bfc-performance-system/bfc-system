@@ -3486,7 +3486,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.155';
+var BFC_APP_VERSION = '20261213.156';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -14030,26 +14030,18 @@ function renderControlCargas(){
 function ciTabGPS(plantel){
   var gpsTabSel = window._ccGpsTab || 'actividad';
   var gpsTabs = [
-    {k:'actividad',    label:'📋 Actividad'},
-    {k:'semanal',      label:'📅 Semanal'},
-    {k:'longitudinal', label:'📈 Longitudinal'},
-    {k:'comparativa',  label:'⚖️ Comparativa'},
-    {k:'partido',      label:'🏆 Partido'},
-    {k:'catapult',     label:'📤 Importar CSV'},
+    {k:'actividad',    label:'Actividad'},
+    {k:'semanal',      label:'Semanal'},
+    {k:'longitudinal', label:'Longitudinal'},
+    {k:'comparativa',  label:'Comparativa'},
+    {k:'partido',      label:'Partido'},
+    {k:'catapult',     label:'Importar CSV'},
   ];
 
   // Sync GPS_TAB global so renderGPSTab reads the right tab
   GPS_TAB = gpsTabSel;
 
   var h2 = '';
-
-  // Sub-header con acciones
-  h2 += "<div style='display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:14px;'>";
-  h2 += "<div style='font-size:12px;font-weight:800;color:#fff;'>📡 GPS Externa — Catapult OpenField <span style='font-size:10px;font-weight:500;color:#64748b;'>· Importa tu CSV y el sistema calcula UA = tiempo × RPE Kiosko</span></div>";
-  h2 += "<div style='display:flex;gap:6px;'>";
-  h2 += "<button onclick='mostrarImportGPS()' style='padding:7px 14px;border:none;border-radius:8px;background:rgba(99,102,241,.25);color:#a5b4fc;font-size:11px;font-weight:700;cursor:pointer;border:1px solid rgba(99,102,241,.3);'>📥 Importar CSV</button>";
-  h2 += "<button onclick='mostrarEntradaManualGPS()' style='padding:7px 14px;border:none;border-radius:8px;background:rgba(255,255,255,.06);color:#94a3b8;font-size:11px;cursor:pointer;border:1px solid rgba(255,255,255,.1);'>✏️ Manual</button>";
-  h2 += "</div></div>";
 
   // Sub-tabs GPS
   h2 += "<div style='display:flex;gap:2px;background:rgba(255,255,255,.05);border-radius:10px;padding:3px;margin-bottom:16px;overflow-x:auto;'>";
@@ -14084,28 +14076,24 @@ function renderCarga() {
 
   // Tabs de informes
   var tabs = [
-    {k:'actividad',    label:'📋 Actividad',    desc:'Análisis de sesión individual'},
-    {k:'semanal',      label:'📅 Semanal',       desc:'Resumen de microciclo'},
-    {k:'longitudinal', label:'📈 Longitudinal',  desc:'Tendencia de temporada'},
-    {k:'comparativa',  label:'⚖️ Comparativa',   desc:'Comparación entre sesiones'},
-    {k:'partido',      label:'🏆 Partido',        desc:'Matchday Report estilo Catapult'}
+    {k:'actividad',    label:'Actividad',    desc:'Análisis de sesión individual'},
+    {k:'semanal',      label:'Semanal',       desc:'Resumen de microciclo'},
+    {k:'longitudinal', label:'Longitudinal',  desc:'Tendencia de temporada'},
+    {k:'comparativa',  label:'Comparativa',   desc:'Comparación entre sesiones'},
+    {k:'partido',      label:'Partido',        desc:'Matchday Report estilo Catapult'}
   ];
 
   var h = '';
   // Header
-  h += "<div class='ph'><div><div class='ph-title'>Control de Carga Externa GPS</div><div class='ph-sub'>Catapult OpenField — 8 variables • 4 informes</div></div>";
-  h += "<div style='display:flex;gap:8px;'>";
-  h += "<button class='btn' onclick='mostrarImportGPS()'>📥 Importar CSV</button>";
-  h += "<button class='btn-y' onclick='mostrarEntradaManualGPS()'>✏️ Entrada manual</button>";
-  h += "</div></div>";
+  h += "<div class='ph'><div><div class='ph-title'>Control de Carga Externa GPS</div><div class='ph-sub'>Catapult OpenField — 8 variables • 4 informes</div></div></div>";
 
   // Tabs
-  h += "<div style='display:flex;gap:2px;margin-bottom:14px;background:#e5e7eb;border-radius:var(--r-md);padding:4px;'>";
+  h += "<div style='display:flex;gap:2px;background:rgba(255,255,255,.05);border-radius:10px;padding:3px;margin-bottom:16px;overflow-x:auto;'>";
   tabs.forEach(function(t){
     var active = GPS_TAB === t.k;
     h += "<button onclick='cambiarTabGPS(\""+t.k+"\")' style='"
-      + "flex:1;padding:8px 6px;border:none;border-radius:var(--r-sm);cursor:pointer;font-size:11px;font-weight:"+(active?'800':'500')+";"
-      + "background:"+(active?'#1a1a1a':'transparent')+";color:"+(active?'#fff':'#6b7280')+";transition:all .2s;'>"+t.label+"</button>";
+      + "flex:1;min-width:max-content;padding:8px 14px;border:none;border-radius:7px;cursor:pointer;font-size:12px;font-weight:"+(active?'700':'400')+";"
+      + "background:"+(active?'rgba(255,255,255,.1)':'transparent')+";color:"+(active?'#fff':'#64748b')+";transition:all .15s;'>"+t.label+"</button>";
   });
   h += "</div>";
 
@@ -14211,9 +14199,9 @@ function cambiarTabGPS(tab){
   // Actualizar estilos de tabs
   document.querySelectorAll('[onclick^="cambiarTabGPS"]').forEach(function(btn){
     var isActive = btn.getAttribute('onclick').includes('"'+tab+'"');
-    btn.style.background = isActive ? '#1a1a1a' : 'transparent';
-    btn.style.color = isActive ? '#fff' : '#6b7280';
-    btn.style.fontWeight = isActive ? '800' : '500';
+    btn.style.background = isActive ? 'rgba(255,255,255,.1)' : 'transparent';
+    btn.style.color = isActive ? '#fff' : '#64748b';
+    btn.style.fontWeight = isActive ? '700' : '400';
   });
 }
 
@@ -16650,7 +16638,7 @@ function renderGPSPartido(){
     h += "<div style='text-align:center;padding:40px 20px;color:#9ca3af;background:var(--bg-card);border-radius:12px;'>"
       + "<div style='font-size:40px;margin-bottom:10px;'>🏆</div>"
       + "<div style='font-size:13px;font-weight:700;color:var(--text-1);margin-bottom:6px;'>Sin sesiones para &laquo;"+escHtml(_mdRefSel==='__todos__'?'Todos':_mdRefSel)+"&raquo;</div>"
-      + "<div style='font-size:11px;'>Registrá sesiones con esa referencia de microciclo en Entrada manual GPS</div>"
+      + "<div style='font-size:11px;'>Importa el CSV de Catapult en Jornada (paso GPS) para que aparezcan sesiones con esa referencia de microciclo</div>"
       + "</div>";
     return h;
   }
@@ -16936,7 +16924,7 @@ function renderGPSVacio(){
   return "<div style='text-align:center;padding:60px;color:#9ca3af;'>"
     + "<div style='font-size:48px;margin-bottom:12px;'>📊</div>"
     + "<div style='font-size:14px;font-weight:600;margin-bottom:6px;'>Sin datos de carga GPS</div>"
-    + "<div style='font-size:12px;'>Importa un CSV de Catapult o ingresa datos manualmente</div>"
+    + "<div style='font-size:12px;'>Importa el CSV de Catapult en Jornada (paso GPS)</div>"
     + "</div>";
 }
 function gpsEliminarSesion(){
@@ -29983,17 +29971,18 @@ function renderCargaInterna(){
 
   // ── TABS (4 tabs, activa = blanco) ──────────────────────────
   var ciTabs = [
-    {k:'hoy',          l:'📊 Hoy'},
-    {k:'tendencia',    l:'📈 Tendencia'},
-    {k:'jugador',      l:'👤 Jugador'},
-    {k:'evaluaciones', l:'🦵 Evaluaciones'}
+    {k:'hoy',          l:'Actividad'},
+    {k:'tendencia',    l:'Tendencia'},
+    {k:'jugador',      l:'Jugador'},
+    {k:'evaluaciones', l:'Evaluaciones'}
   ];
-  h += "<div style='display:flex;gap:2px;margin-bottom:14px;background:#e5e7eb;border-radius:var(--r-md);padding:4px;'>";
+  // v.156: misma barra segmentada oscura en Carga Interna y Carga Externa (sin emojis)
+  h += "<div style='display:flex;gap:2px;background:rgba(255,255,255,.05);border-radius:10px;padding:3px;margin-bottom:16px;overflow-x:auto;'>";
   ciTabs.forEach(function(t){
     var a = tabAct===t.k;
     h += '<button onclick="window._ciTab=\''+t.k+'\';renderCargaInterna()" style="'
-      + 'flex:1;padding:8px 6px;border:none;border-radius:var(--r-sm);cursor:pointer;font-size:11px;font-weight:'+(a?'800':'500')+';'
-      + 'background:'+(a?'#1a1a1a':'transparent')+';color:'+(a?'#fff':'#6b7280')+';transition:all .2s;">'+t.l+'</button>';
+      + 'flex:1;min-width:max-content;padding:8px 14px;border:none;border-radius:7px;cursor:pointer;font-size:12px;font-weight:'+(a?'700':'400')+';'
+      + 'background:'+(a?'rgba(255,255,255,.1)':'transparent')+';color:'+(a?'#fff':'#64748b')+';transition:all .15s;">'+t.l+'</button>';
   });
   h += "</div>";
 
@@ -31636,7 +31625,7 @@ function ciTabSemanas(plantel){
   semanas.concat(refSem||[]).forEach(function(s){ if(s.ua!==null && s.ua>maxUASem) maxUASem=s.ua; });
   var maxUASemR = Math.ceil(maxUASem/100)*100;
 
-  var svgW=_ciChartW(), svgH=240, padL=46, padR=44, padT=18, padB=30;
+  var svgW=_ciChartW(), svgH=284, padL=46, padR=44, padT=18, padB=74; // v.156: más alto para las 3 filas de ∆% bajo las semanas (el área de barras mantiene su altura)
   var cW=svgW-padL-padR, cH=svgH-padT-padB;
   var grpW=Math.floor(cW/semanas.length*0.78), bW=Math.min(30,Math.floor(grpW/3)-1), bGap=cW/semanas.length;
   var _fsL = bW>=22 ? 9.5 : 8; // tamaño de los números sobre las barras: más pequeño si la barra es angosta (pantallas estrechas)
@@ -31694,9 +31683,9 @@ function ciTabSemanas(plantel){
   h += "<div style='font-size:11px;font-weight:600;letter-spacing:.06em;color:"+_DSs.text3+";text-transform:uppercase;margin-bottom:14px;'>Comparativa por semana</div>";
   // Leyenda (izquierda) + selector Ver (derecha), como en Carga Externa
   h += "<div style='display:flex;gap:16px;margin-bottom:14px;flex-wrap:wrap;align-items:center;'>";
-  h += "<span style='display:flex;align-items:center;gap:5px;font-size:11px;color:#7fe6ff;'><span style='width:10px;height:10px;border-radius:2px;background:"+SEM_COL_UA+";display:inline-block;opacity:.85;'></span>UA (eje izq.)</span>";
-  h += "<span style='display:flex;align-items:center;gap:5px;font-size:11px;color:#eef3f9;'><span style='width:10px;height:10px;border-radius:2px;background:"+SEM_COL_WELL+";display:inline-block;opacity:.85;'></span>Wellness (/10, eje der.)</span>";
-  h += "<span style='display:flex;align-items:center;gap:5px;font-size:11px;color:#7df0c8;'><span style='width:10px;height:10px;border-radius:2px;background:"+SEM_COL_RPE+";display:inline-block;opacity:.85;'></span>RPE (/10, eje der.)</span>";
+  h += "<span style='display:flex;align-items:center;gap:5px;font-size:11px;color:#7fe6ff;'><span style='width:10px;height:10px;border-radius:2px;background:"+SEM_COL_UA+";display:inline-block;opacity:.85;'></span>UA (barras, eje izq.)</span>";
+  h += "<span style='display:flex;align-items:center;gap:5px;font-size:11px;color:#eef3f9;'><span style='display:inline-block;width:16px;height:0;border-top:2.5px solid "+SEM_COL_WELL+";'></span>Wellness (línea, /10)</span>";
+  h += "<span style='display:flex;align-items:center;gap:5px;font-size:11px;color:#7df0c8;'><span style='display:inline-block;width:16px;height:0;border-top:2px dashed "+SEM_COL_RPE+";'></span>RPE (línea, /10)</span>";
   h += "<div style='display:flex;gap:6px;margin-left:auto;'>"+_ciPillBtn(_nVent===4, 'window._ciSemN=\"4\";renderCargaInterna()', '4 sem')+_ciPillBtn(_nVent===10, 'window._ciSemN=\"10\";renderCargaInterna()', '10 sem')+"</div>";
   h += _ciVistaSelectorHtml(_vDef, _DSs);
   h += "</div>";
@@ -31718,25 +31707,61 @@ function ciTabSemanas(plantel){
     var _avgYs = padT+cH-(_avgUAs/maxUASemR)*cH;
     h+="<line x1='"+padL+"' y1='"+_avgYs+"' x2='"+(svgW-padR)+"' y2='"+_avgYs+"' stroke='rgba(0,212,255,.45)' stroke-width='1' stroke-dasharray='6,4'/>";
   }
-  // Barras (UA naranja, RPE azul, Wellness violeta) por semana, con valor, % vs semana anterior y marca del equipo
+  // v.156: mismo diseño del Perfil diario — UA en barras (eje izq.), Wellness en línea blanca continua y RPE en línea punteada (eje der., /10).
+  // Los ∆% vs la semana anterior van en tres filas bajo las semanas (semáforo solo en el número).
+  var _bWu = Math.max(14, Math.min(60, Math.floor(bGap*0.5)));
+  var _fsV = _bWu>=36 ? 11 : 9;
+  var _wPtsS=[], _rPtsS=[];
   semanas.forEach(function(s,i){
-    var xBase=padL+i*bGap+(bGap-grpW)/2;
-    var esAct = (i===_selDisp);
-    _serS.forEach(function(sr,si){
-      var v = s[sr.k];
-      var x = xBase + si*(bW+1);
-      if(v!==null){
-        var bH=(v/sr.max)*cH, y=padT+cH-bH;
-        h+=_ciBarSvg(x,y,bW,bH,'url(#'+sr.gid+')',(esAct?1:.72),(esAct?sr.col:null));
-        var _pvC = _showPctS ? _prevCal(i) : null; var pS = _pvC ? _ciDeltaPct(v, _pvC[sr.k]) : null;
-        h+=_ciBarTextSvg(x+bW/2,y,bH,padT+cH,v,pS,sr.col,esAct,_fsL);
+    var cx = padL+i*bGap+bGap/2, esAct = (i===_selDisp);
+    if(s.ua!==null){
+      var bH=(s.ua/maxUASemR)*cH, y=padT+cH-bH, x=cx-_bWu/2;
+      h+=_ciBarSvg(x,y,_bWu,bH,'url(#ciG_ua)',(esAct?1:.72),(esAct?SEM_COL_UA:null));
+      if(bH>=16) h+="<text x='"+cx+"' y='"+(padT+cH-7)+"' text-anchor='middle' font-size='"+_fsV+"' fill='"+(esAct?'rgba(255,255,255,.95)':'rgba(255,255,255,.75)')+"' font-weight='800'>"+s.ua+"</text>";
+      else h+="<text x='"+cx+"' y='"+(y-3)+"' text-anchor='middle' font-size='"+_fsV+"' fill='"+SEM_COL_UA+"' font-weight='700'>"+s.ua+"</text>";
+      if(_indV && refSem && refSem[i].ua!==null){
+        var ryU = Math.min(padT+cH, Math.max(padT, padT+cH-(refSem[i].ua/maxUASemR)*cH));
+        h+=_ciRefTick(x,_bWu,ryU);
       }
-      if(_indV && refSem && refSem[i][sr.k]!==null){
-        var ry = Math.min(padT+cH, Math.max(padT, padT+cH-(refSem[i][sr.k]/sr.max)*cH));
-        h+=_ciRefTick(x,bW,ry);
-      }
+    }
+    if(s.well!==null) _wPtsS.push({x:cx,y:padT+cH-(s.well/10)*cH,v:s.well,i:i});
+    if(s.rpe!==null)  _rPtsS.push({x:cx,y:padT+cH-(s.rpe/10)*cH,v:s.rpe,i:i});
+    h+="<text x='"+cx+"' y='"+(padT+cH+19)+"' text-anchor='middle' font-size='10' fill='"+(esAct?_DSs.accent:'#64748b')+"' font-weight='"+(esAct?'700':'400')+"'>"+(_nVent>6 ? (parseInt(s.lun.slice(8))+' '+_MESES[parseInt(s.lun.slice(5,7))-1]) : s.rng)+"</text>";
+  });
+  // Wellness: línea blanca continua con puntos
+  if(_wPtsS.length>1) h+="<polyline fill='none' stroke='"+SEM_COL_WELL+"' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' points='"+_wPtsS.map(function(q){return q.x+','+q.y;}).join(' ')+"'/>";
+  // RPE: línea punteada verde con puntos
+  if(_rPtsS.length>1) h+="<polyline fill='none' stroke='"+SEM_COL_RPE+"' stroke-width='2' stroke-dasharray='5,3' stroke-linecap='round' stroke-linejoin='round' points='"+_rPtsS.map(function(q){return q.x+','+q.y;}).join(' ')+"'/>";
+  _wPtsS.forEach(function(q){ h+="<circle cx='"+q.x+"' cy='"+q.y+"' r='4' fill='"+SEM_COL_WELL+"' stroke='"+_DSs.card+"' stroke-width='1.5'/>"; });
+  _rPtsS.forEach(function(q){ h+="<circle cx='"+q.x+"' cy='"+q.y+"' r='3.5' fill='"+SEM_COL_RPE+"' stroke='"+_DSs.card+"' stroke-width='1.5'/>"; });
+  // Valores de las líneas: Wellness arriba de su punto y RPE debajo (se invierten si la línea de RPE queda por encima)
+  semanas.forEach(function(s,i){
+    var wq=null, rq=null;
+    _wPtsS.forEach(function(q){ if(q.i===i) wq=q; });
+    _rPtsS.forEach(function(q){ if(q.i===i) rq=q; });
+    var swap = (wq && rq && rq.y<=wq.y);
+    var _hlt = "font-weight='700' style='paint-order:stroke' stroke='"+_DSs.card+"' stroke-width='3'";
+    if(wq) h+="<text x='"+wq.x+"' y='"+(swap?wq.y+15:wq.y-9)+"' text-anchor='middle' font-size='"+_fsV+"' fill='rgba(255,255,255,.95)' "+_hlt+">"+wq.v+"</text>";
+    if(rq) h+="<text x='"+rq.x+"' y='"+(swap?rq.y-9:rq.y+15)+"' text-anchor='middle' font-size='"+_fsV+"' fill='"+SEM_COL_RPE+"' "+_hlt+">"+rq.v+"</text>";
+  });
+  // Referencia del equipo (anillos blancos) cuando se mira una posición o un jugador
+  if(_indV && refSem){
+    refSem.forEach(function(rf,i){
+      var cxr=padL+i*bGap+bGap/2;
+      if(rf.well!==null) h+=_ciRefRing(cxr, padT+cH-(rf.well/10)*cH);
+      if(rf.rpe!==null)  h+=_ciRefRing(cxr, padT+cH-(rf.rpe/10)*cH);
     });
-    h+="<text x='"+(xBase+grpW/2)+"' y='"+(svgH-5)+"' text-anchor='middle' font-size='10' fill='"+(esAct?_DSs.accent:'#64748b')+"' font-weight='"+(esAct?'700':'400')+"'>"+(_nVent>6 ? (parseInt(s.lun.slice(8))+' '+_MESES[parseInt(s.lun.slice(5,7))-1]) : s.rng)+"</text>";
+  }
+  // Filas de ∆% vs la semana anterior (UA, RPE, Wellness)
+  var _fsD = bGap>=44 ? 11 : 9;
+  [{k:'ua',l:'UA Δ'},{k:'rpe',l:'RPE Δ'},{k:'well',l:'Well. Δ'}].forEach(function(rw,ri){
+    var yy = padT+cH+40+ri*16;
+    h+="<text x='"+(padL-6)+"' y='"+yy+"' text-anchor='end' font-size='9' fill='#64748b'>"+rw.l+"</text>";
+    semanas.forEach(function(s,i){
+      var cx=padL+i*bGap+bGap/2, esAct=(i===_selDisp);
+      var pv=_prevCal(i), pc=(s[rw.k]!==null && pv) ? _ciDeltaPct(s[rw.k], pv[rw.k]) : null;
+      h+="<text x='"+cx+"' y='"+yy+"' text-anchor='middle' font-size='"+_fsD+"' fill='"+_ciColorDelta(pc,rw.k)+"' font-weight='"+(esAct?'800':'600')+"' opacity='"+(esAct?1:.85)+"'>"+(pc!==null?((pc>=0?'+':'')+pc+'%'):'—')+"</text>";
+    });
   });
   // Detalle al pasar el mouse (una zona por semana)
   semanas.forEach(function(s,i){
