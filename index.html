@@ -3486,7 +3486,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.153';
+var BFC_APP_VERSION = '20261213.154';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -32198,7 +32198,7 @@ function catapultProcesarCSV(){
     // Esto ignora automáticamente todas las secciones 2, 3, 4, 5, etc.
     var lines = [];
     var headerFound = false;
-    var _jugCands = ['jugador','athlete','player','name'];
+    var _jugCands = ['jugador','athlete','player','name','nombre'];   // v.154: 'nombre' (cabecera nueva del analista: Tipo;Nombre;...)
     for(var li=0; li<allLines.length; li++){
       var ll = allLines[li];
       if(!headerFound){
@@ -32208,6 +32208,11 @@ function catapultProcesarCSV(){
         var _esHeader = _cols.length >= 3 && _jugCands.some(function(c){
           return _cols.some(function(h){ return h.indexOf(c)>-1; });
         });
+        // v.154: una fila de DATOS (varias celdas numéricas) nunca es la cabecera, aunque diga "JUGADOR" en la columna Tipo
+        if(_esHeader){
+          var _numCels = _cols.filter(function(h){ return h!=='' && !isNaN(parseFloat(h.replace(',','.'))) && /^[-+]?[0-9][0-9.,]*%?$/.test(h); }).length;
+          if(_numCels >= 3) _esHeader = false;
+        }
         if(_esHeader){
           headerFound = true;
           lines.push(ll);
@@ -32221,7 +32226,7 @@ function catapultProcesarCSV(){
         lines.push(ll);
       }
     }
-    if(lines.length < 2){ toast('❌ CSV vacío o sin datos reconocibles'); return; }
+    if(lines.length < 2){ toast(headerFound ? '❌ El CSV tiene cabecera pero no tiene filas de jugadores' : '❌ No se encontró la fila de cabecera (Jugador / Nombre / Athlete). Revisa el archivo'); return; }
 
     // Eliminar BOM UTF-8 si existe
     if(lines[0].charCodeAt(0) === 0xFEFF) lines[0] = lines[0].slice(1);
@@ -32284,11 +32289,17 @@ function catapultProcesarCSV(){
 
     // Columna "Tabla" — detectar si existe para filtrar filas de sección (INTENSIDAD CONTENIDOS, etc.)
     var colTabla = findCol(['tabla','table','section','seccion','sección']);
+    var colTipo  = headers.indexOf('tipo');   // v.154
     console.log('[BFC-GPS-CSV] colName='+colName+' colTabla='+colTabla+' colDist='+colDist+' totalLines='+lines.length);
 
     for(var i=1; i<lines.length; i++){
       var parts = lines[i].split(sep).map(function(p){ return p.replace(/"/g,'').trim(); });
       if(parts.length < 2) continue;
+      // v.154: si el archivo trae columna "Tipo", solo se importan las filas de jugadores (no TOTAL, PROMEDIO ni PERIODO)
+      if(colTipo>=0){
+        var _tipoV = (parts[colTipo]||'').trim().toLowerCase();
+        if(_tipoV && !/(jugador|player|athlete|atleta)/.test(_tipoV)) continue;
+      }
 
       // Log de diagnóstico para las primeras 2 filas de datos
       if(i<=2) console.log('[BFC-GPS-CSV] fila '+i+': parts[0]='+JSON.stringify(parts[0])+' parts[1]='+JSON.stringify(parts[1])+' partsLen='+parts.length);
@@ -32420,6 +32431,15 @@ function catapultProcesarCSV(){
       importados++;
     }
 
+    // v.154: si no se importó ningún jugador NO se guarda nada (así no se borran los datos que ya había de esa fecha) y se avisa claro
+    if(importados === 0){
+      var _resE0 = document.getElementById('cat-import-result');
+      if(_resE0) _resE0.innerHTML = "<div style='background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.25);border-radius:10px;padding:12px 14px;font-size:12px;color:#f87171;'>❌ No se importó ningún jugador del archivo. No se guardó nada ni se modificaron datos existentes."
+        + (noEncontrados.length ? "<div style='color:#fbbf24;font-size:11px;margin-top:6px;'>Nombres leídos que no coinciden con el plantel ("+noEncontrados.length+"): "+noEncontrados.slice(0,8).join(', ')+"</div>" : "")
+        + "<div style='font-size:10px;color:#64748b;margin-top:6px;'>Revisa que la cabecera tenga la columna Jugador / Nombre y que los nombres coincidan con la plantilla.</div></div>";
+      toast('❌ No se importó ningún jugador. Revisa el archivo');
+      return;
+    }
     try{ localStorage.setItem('BFC_GPS_CAT', JSON.stringify(gpsDB)); }catch(ex){ toast('❌ Error guardando'); return; }
     // R7-fix: escritura directa al sub-nodo gps_cat — .update() por ID para no borrar otras fechas
     if(window.fbDB){ try{ var _gpsUpC={}; safeArr(gpsDB).forEach(function(g){ if(g&&g.id) _gpsUpC[g.id]=g; }); if(Object.keys(_gpsUpC).length>0) window.fbDB.ref('bfc/gps_cat').update(_gpsUpC); }catch(ex2){} }
