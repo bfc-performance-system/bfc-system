@@ -3482,7 +3482,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.166';
+var BFC_APP_VERSION = '20261213.167';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -32977,8 +32977,8 @@ function dispTabDiaria(plantel, hoy){
     h += "<div style='font-size:9px;color:#9fb2c8;font-weight:700;margin-top:5px;letter-spacing:.06em;text-transform:uppercase;'>"+lbl+"</div>";
     h += "</div>";
   });
-  // Badges médicos (Baja + Rehabilitación — gestionados desde Novedades/Lesiones)
-  var totalMedico = (contadores.baja||0)+(contadores.rehabilitacion||0);
+  // Badges médicos (Baja + Rehabilitación + Readaptación — gestionados desde Novedades/Lesiones)
+  var totalMedico = (contadores.baja||0)+(contadores.rehabilitacion||0)+(contadores.readaptacion||0);
   if(totalMedico>0){
     h += "<div style='text-align:center;padding:10px 18px;background:#192036;border-radius:10px;border:1px solid rgba(124,58,237,.5);min-width:92px;'>";
     h += "<div style='font-size:26px;font-weight:900;color:#a78bfa;line-height:1;'>"+totalMedico+"</div>";
@@ -33426,7 +33426,7 @@ function dispTabSemaforo(plantel, hoy){
 
     if(cruce.alertas.length){
       h += "<div style='font-size:10px;color:"+brCard+";font-weight:600;line-height:1.5;'>";
-      cruce.alertas.forEach(function(a){ h += a+"<br>"; });
+      cruce.alertas.forEach(function(a){ h += "<div style='display:flex;gap:5px;align-items:flex-start;'><span style='flex-shrink:0;display:inline-flex;margin-top:1px;'>"+_plIc('warn',11)+"</span><span>"+String(a).replace(/^[^A-Za-zÁÉÍÓÚÑ>]+\s*/,'')+"</span></div>"; });
       h += "</div>";
     } else if(rpeAnterior!==null && rpeAnterior>=8){
       h += "<div style='font-size:10px;color:"+rpeColor+";font-weight:600;'>"+_plIc('warn',13)+" RPE elevado: revisar carga próxima sesión</div>";
