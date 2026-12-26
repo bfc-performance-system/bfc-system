@@ -3486,7 +3486,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.160';
+var BFC_APP_VERSION = '20261213.161';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -11459,7 +11459,8 @@ function renderProgramacion() {
 
     // Días pasados (antes del lunes de la semana activa) sin resultado registrado
     // se muestran apagados para no confundir con la semana activa
-    var _esPasado = esEsteMes && dStr2 < _lunStr;
+    // v.161: los días pasados ya no se apagan; todo el mes se ve con la misma intensidad
+    var _esPasado = false;
     var _esPartCal = (tprin2 === 'partido') || !!rinf2 || (!!mc4 && String(mc4.rel||'').trim().toUpperCase() === 'MD');
     var _enSemAct = esEsteMes && dStr2 >= _lunStr && dStr2 <= _domStr;
     // v.148: ficha de partido (MD + escudo grande, PARTIDO, vs Rival) cuando no hay resultado registrado
@@ -11477,7 +11478,7 @@ function renderProgramacion() {
       cbg2 = 'transparent'; cbord2 = '1px dashed rgba(255,255,255,.045)';
     }
 
-    h += "<div style='box-sizing:border-box;min-height:122px;padding:8px 8px;border-radius:12px;background:" + cbg2 + ";border:" + cbord2 + ";" + cshadow2 + "position:relative;cursor:pointer;" + (_esPasado&&!rinf2&&!_esPartCal?'opacity:.6;':'') + "' onclick='_progAbrirNotaDia(\"" + dStr2 + "\")'>";
+    h += "<div style='box-sizing:border-box;min-height:122px;padding:8px 8px;border-radius:12px;background:" + cbg2 + ";border:" + cbord2 + ";" + cshadow2 + "position:relative;cursor:pointer;" + '' + "' onclick='_progAbrirNotaDia(\"" + dStr2 + "\")'>";
 
     // Nota staff del día
     var _notaDia = null;
