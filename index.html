@@ -3486,7 +3486,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.162';
+var BFC_APP_VERSION = '20261213.164';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -4590,10 +4590,15 @@ function renderPlantilla(){
     var act = _plantillaFiltro===f[0];
     h += "<button onclick=\"plantillaSetFiltro(\'"+f[0]+"\');\" style=\"padding:4px 10px;border-radius:99px;font-size:10px;font-weight:700;cursor:pointer;border:1.5px solid "+(act?f[2]:'rgba(0,212,255,.15)')+";background:"+(act?f[2]+'22':'transparent')+";color:"+(act?f[2]:'#9fb2c8')+";\">" + (f[3]?_plIc(f[3],11)+' ':'') + f[1] + "</button>";
   });
-  h += "<button onclick=\"plantillaAgregarManual();\" style=\"padding:4px 11px;border-radius:99px;font-size:10px;font-weight:700;cursor:pointer;border:1.5px solid rgba(99,102,241,.5);background:rgba(99,102,241,.15);color:#a5b4fc;margin-left:4px;\">"+_plIc('plus',11)+" Agregar</button>";
-  h += "<button onclick=\"canchaToggleLabel();\" title='Cambiar entre mostrar nombre o apellido en cancha' style=\"padding:4px 11px;border-radius:99px;font-size:10px;font-weight:700;cursor:pointer;border:1.5px solid rgba(6,182,212,.5);background:rgba(6,182,212,.12);color:#67e8f9;margin-left:4px;\">"+_plIc('tag',11)+" "+(_canchaLabel==='apellido'?'Apellido':'Nombre')+"</button>";
+  // v.164: acciones (Agregar / Apellido / Reset) en un grupo unido, separado de los filtros
+  var _grpB = "display:inline-flex;align-items:center;gap:5px;padding:6px 11px;font-size:10px;font-weight:700;cursor:pointer;border:none;background:transparent;color:#b9c9dc;";
   var _hayPosMan = Object.keys(_canchaPos).length > 0;
-  h += "<button onclick=\"canchaResetPos();\" title='Restablecer posiciones automáticas' style=\"padding:4px 11px;border-radius:99px;font-size:10px;font-weight:700;cursor:pointer;border:1.5px solid rgba(251,146,60,.5);background:rgba(251,146,60,.12);color:#fdba74;margin-left:4px;"+ (_hayPosMan ? '' : 'opacity:.4;') +"\">"+_plIc('reset',11)+" Reset</button>";
+  h += "<span style='width:1px;height:22px;background:rgba(0,212,255,.25);margin:0 8px;'></span>";
+  h += "<span style='display:inline-flex;border:1px solid rgba(0,212,255,.22);border-radius:8px;overflow:hidden;background:#10162b;'>";
+  h += "<button onclick=\"plantillaAgregarManual();\" style=\""+_grpB+"\">"+_plIc('plus',12)+" Agregar</button>";
+  h += "<button onclick=\"canchaToggleLabel();\" title='Cambiar entre mostrar nombre o apellido en cancha' style=\""+_grpB+"border-left:1px solid rgba(0,212,255,.15);\">"+_plIc('tag',12)+" "+(_canchaLabel==='apellido'?'Apellido':'Nombre')+"</button>";
+  h += "<button onclick=\"canchaResetPos();\" title='Restablecer posiciones automáticas' style=\""+_grpB+"border-left:1px solid rgba(0,212,255,.15);"+ (_hayPosMan ? '' : 'opacity:.4;') +"\">"+_plIc('reset',12)+" Reset</button>";
+  h += "</span>";
   h += "</div></div>";
 
   // ── Cuerpo: 2 columnas ──
@@ -5066,8 +5071,8 @@ function renderPlantilla(){
     var _obsClick = (obsM||obsT) ? "onclick='plantillaMostrarJugador(\""+j.id+"\")' style='padding:9px 12px;max-width:180px;cursor:pointer;'" : "style='padding:9px 12px;max-width:180px;'";
     h += "<td "+_obsClick+">";
     if(obsM || obsT){
-      if(obsM) h += "<div style='font-size:10px;color:#c084fc;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' title='"+escHtml(obsM)+"'>"+_plIc('les',11)+" "+escHtml(obsM.length>30?obsM.slice(0,30)+'…':obsM)+"</div>";
-      if(obsT) h += "<div style='font-size:10px;color:#fbbf24;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:"+(obsM?'3':'0')+"px;' title='"+escHtml(obsT)+"'>"+_plIc('clip',11)+" "+escHtml(obsT.length>30?obsT.slice(0,30)+'…':obsT)+"</div>";
+      if(obsM) h += "<div style='font-size:10px;color:#b9c9dc;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' title='"+escHtml(obsM)+"'>"+_plIc('les',12).replace('currentColor','#9fb2c8')+" "+escHtml(obsM.length>30?obsM.slice(0,30)+'…':obsM)+"</div>";
+      if(obsT) h += "<div style='font-size:10px;color:#b9c9dc;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:"+(obsM?'3':'0')+"px;' title='"+escHtml(obsT)+"'>"+_plIc('clip',12).replace('currentColor','#9fb2c8')+" "+escHtml(obsT.length>30?obsT.slice(0,30)+'…':obsT)+"</div>";
     } else {
       h += "<span style='color:#5f7390;font-size:11px;'>—</span>";
     }
