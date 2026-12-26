@@ -3486,7 +3486,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.157';
+var BFC_APP_VERSION = '20261213.158';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -30793,8 +30793,7 @@ function _ciDiariaCardHtml(plantel, endFecha, nDias, _vDef){
       var cx=pL+i*bGapD+bGapD/2, bH=(d.ua/maxUAR)*cH, y=pT+cH-bH, x=cx-bWD/2;
       var esHoyD=(d.fecha===endFecha);
       h+=_ciBarSvg(x,y,bWD,bH,'url(#ciG_ua)',(esHoyD?1:.72),(esHoyD?COL_UA:null));
-      var _pD = (_showPctD && i>0) ? _ciDeltaPct(d.ua, dataDias[i-1].ua) : null;
-      h+=_ciBarTextSvg(cx,y,bH,pT+cH,d.ua,_pD,COL_UA,esHoyD,_fsD);
+      h+=_ciBarTextSvg(cx,y,bH,pT+cH,d.ua,null,COL_UA,esHoyD,_fsD); // v.158: solo el valor de UA, sin % de cambio
       if(_indV && refDias && refDias[i].ua!==null){
         var ryD = Math.min(pT+cH, Math.max(pT, pT+cH-(refDias[i].ua/maxUAR)*cH));
         h+=_ciRefTick(x,bWD,ryD);
@@ -30810,6 +30809,17 @@ function _ciDiariaCardHtml(plantel, endFecha, nDias, _vDef){
     var rPtsDi=dataDias.map(function(d,i){ return d.rpe!==null?{x:pL+i*bGapD+bGapD/2,y:pT+cH-(d.rpe/10)*cH,v:d.rpe}:null; }).filter(Boolean);
     if(rPtsDi.length>1) h+="<polyline fill='none' stroke='"+COL_RPE+"' stroke-width='2' stroke-dasharray='5,3' stroke-linecap='round' points='"+rPtsDi.map(function(p){return p.x+','+p.y;}).join(' ')+"'/>";
     rPtsDi.forEach(function(p){ h+="<circle cx='"+p.x+"' cy='"+p.y+"' r='3.5' fill='"+COL_RPE+"' stroke='"+_DSd.card+"' stroke-width='1.5'/>"; });
+    // v.158: valores de Wellness y RPE sobre la línea — el más alto arriba y el más bajo abajo, sin pisarse
+    dataDias.forEach(function(d,i){
+      var cxl=pL+i*bGapD+bGapD/2;
+      var wq=(d.well!==null)?{x:cxl,y:pT+cH-(d.well/10)*cH,v:d.well}:null;
+      var rq=(d.rpe!==null)?{x:cxl,y:pT+cH-(d.rpe/10)*cH,v:d.rpe}:null;
+      if(!wq && !rq) return;
+      var _rfD=[]; if(_indV && refDias && refDias[i]){ if(refDias[i].well!==null) _rfD.push(pT+cH-(refDias[i].well/10)*cH); if(refDias[i].rpe!==null) _rfD.push(pT+cH-(refDias[i].rpe/10)*cH); }
+      var posD=_ciLblPos(wq?wq.y:null, rq?rq.y:null, pT+cH, _rfD, wq?String(wq.v):'', rq?String(rq.v):'', 9);
+      if(wq) h+=_ciLblSvg(wq.x, posD.w, wq.v, COL_WELL, 9, _DSd.card);
+      if(rq) h+=_ciLblSvg(rq.x, posD.r, rq.v, COL_RPE, 9, _DSd.card);
+    });
 
     // Referencia del equipo en RPE y Wellness (anillos blancos) cuando se mira una posición o un jugador
     if(_indV && refDias){
@@ -30842,43 +30852,7 @@ function _ciDiariaCardHtml(plantel, endFecha, nDias, _vDef){
     h += _ciSinGruposNota(diasArr);
     h += "</div>";
 
-    // ── Tabla diaria con ∆% día a día ──
-    h += "<div style='background:var(--bg-card);border:1px solid var(--border);border-radius:12px;overflow:hidden;'>";
-    h += "<div style='padding:12px 16px;border-bottom:1px solid var(--border);font-size:10px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em;'>Detalle diario</div>";
-    h += "<div style='overflow-x:auto;'><table style='width:100%;border-collapse:collapse;font-size:11px;'>";
-    h += "<thead><tr style='background:rgba(255,255,255,.04);'>";
-    ['Fecha','UA','∆ UA','RPE','∆ RPE','Wellness','∆ Well','Estado'].forEach(function(col){
-      h += "<th style='padding:8px 12px;text-align:left;font-size:9px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap;'>"+col+"</th>";
-    });
-    h += "</tr></thead><tbody>";
-    function deltaStr2(v){ if(v===null) return '—'; var c=v>10?'#ef4444':v>5?'#f59e0b':v<-10?'#22c55e':'#94a3b8'; var a=v>0?'↑':'↓'; return "<span style='color:"+c+";font-weight:700;'>"+a+(v>0?'+':'')+v+"%</span>"; }
-    dataDias.slice().reverse().forEach(function(d,i,arr){
-      var prev = arr[i+1];
-      var dUA  = (d.ua!==null&&prev&&prev.ua!==null)   ? Math.round((d.ua-prev.ua)/prev.ua*100)     : null;
-      var dRpe = (d.rpe!==null&&prev&&prev.rpe!==null)  ? Math.round((d.rpe-prev.rpe)/prev.rpe*100)   : null;
-      var dWell= (d.well!==null&&prev&&prev.well!==null)? Math.round((d.well-prev.well)/prev.well*100): null;
-      var uaCol2 = d.ua===null?'#475569':d.ua>=400?'#ef4444':d.ua>=250?'#f59e0b':'#22c55e';
-      var rpeCol2= d.rpe===null?'#475569':''+COL_RPE;
-      var wCol2  = d.well===null?'#475569':''+COL_WELL;
-      var est='—',estCol='#64748b';
-      if(d.rpe!==null||d.well!==null){
-        if((d.rpe!==null&&d.rpe>=8)||(d.well!==null&&d.well<4)){ est='🔴 Alerta'; estCol='#ef4444'; }
-        else if((d.rpe!==null&&d.rpe>=6)||(d.well!==null&&d.well<7)){ est='🟡 Precaución'; estCol='#f59e0b'; }
-        else { est='🟢 OK'; estCol='#22c55e'; }
-      }
-      var esHoyRow=(d.fecha===endFecha);
-      h += "<tr style='border-top:1px solid var(--border);"+(esHoyRow?'background:rgba(255,255,255,.025);':'')+";'>";
-      h += "<td style='padding:8px 12px;color:"+(esHoyRow?'#e2e8f0':'#94a3b8')+";font-weight:"+(esHoyRow?'800':'400')+";white-space:nowrap;'>"+d.fecha+(esHoyRow?" <span style='font-size:8px;color:#818cf8;'>"+(endFecha===TODAY?'(hoy)':'(día elegido)')+"</span>":"")+"</td>";
-      h += "<td style='padding:8px 12px;font-weight:800;color:"+uaCol2+";'>"+(d.ua!==null?d.ua:'—')+"</td>";
-      h += "<td style='padding:8px 12px;'>"+deltaStr2(dUA)+"</td>";
-      h += "<td style='padding:8px 12px;font-weight:800;color:"+rpeCol2+";'>"+(d.rpe!==null?d.rpe:'—')+"</td>";
-      h += "<td style='padding:8px 12px;'>"+deltaStr2(dRpe)+"</td>";
-      h += "<td style='padding:8px 12px;font-weight:800;color:"+wCol2+";'>"+(d.well!==null?d.well:'—')+"</td>";
-      h += "<td style='padding:8px 12px;'>"+deltaStr2(dWell)+"</td>";
-      h += "<td style='padding:8px 12px;color:"+estCol+";font-weight:700;'>"+est+"</td>";
-      h += "</tr>";
-    });
-    h += "</tbody></table></div></div>";
+    // v.158: se eliminó la tabla "Detalle diario" (saturaba y no aportaba)
 
   }
   return h;
@@ -32184,6 +32158,48 @@ function ciTabEvaluaciones(plantel){
   return h;
 }
 
+// v.158: aviso al terminar de importar el CSV de Catapult (verde = importados · ámbar = revisar · azul = asignaciones por confirmar · gris = sin datos pero es normal)
+function _catAvisoHtml(I){
+  var fm=function(v){ return Math.round(v||0).toLocaleString('es-CO'); };
+  var GL={campo:'Campo', diferenciado:'Diferenciado', rehab:'Rehabilitación', no_entrena:'No entrena'};
+  var fila=function(col, nombre, det, tag, tagBg, tagCol){
+    return "<div style='display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 12px;border-radius:8px;font-size:12px;background:rgba(255,255,255,.04);margin-top:6px;'>"
+      + "<span style='color:"+col+";'>●</span><b style='color:#e2e8f0;'>"+escHtml(nombre)+"</b><span style='color:#8fa3b8;'>"+det+"</span>"
+      + (tag ? "<span style='margin-left:auto;font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;background:"+tagBg+";color:"+tagCol+";'>"+tag+"</span>" : "")
+      + "</div>";
+  };
+  var hayRev = I.noEnc.length || I.faltanAct.length || I.ceros.length || I.dup.length;
+  var o = "";
+  o += "<div style='background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.25);border-radius:12px;padding:14px 16px;margin-bottom:10px;'>";
+  o += "<div style='color:#4ade80;font-weight:800;font-size:13px;'>"+I.importados+(I.importados===1?" jugador importado":" jugadores importados")+" para el "+I.fecha+"</div>";
+  if(!hayRev && !I.ambig.length) o += "<div style='font-size:11px;color:#8fa3b8;margin-top:3px;'>Todas las filas del archivo coincidieron con la plantilla y todos los jugadores de Campo y Diferenciado tienen datos.</div>";
+  o += "</div>";
+  if(hayRev){
+    o += "<div style='background:rgba(245,158,11,.07);border:1px solid rgba(245,158,11,.35);border-radius:12px;padding:14px 16px;margin-bottom:10px;'>";
+    o += "<div style='color:#fbbf24;font-weight:800;font-size:13px;'>Revisar antes de seguir</div>";
+    o += "<div style='font-size:11px;color:#8fa3b8;margin:3px 0 6px;'>"+(I.noEnc.length ? "Los nombres del archivo deben ser idénticos a los de la plantilla. Corrige el apellido en la plantilla o en el archivo y vuelve a importar." : "Verifica estos casos y, si hace falta, corrige el archivo y vuelve a importar.")+"</div>";
+    I.noEnc.forEach(function(x){ o += fila('#fbbf24', x.nombre, "está en el archivo pero no en la plantilla"+((x.dist>0||x.dur>0)?" · "+fm(x.dist)+" m · "+fm(x.dur)+" min":""), 'Sin coincidencia','rgba(245,158,11,.15)','#fbbf24'); });
+    I.faltanAct.forEach(function(x){ o += fila('#fbbf24', x.nombre, "está en la plantilla (grupo ese día: "+(GL[x.grupo]||x.grupo)+") pero no viene en el archivo", 'Sin datos','rgba(245,158,11,.15)','#fbbf24'); });
+    I.ceros.forEach(function(x){ o += fila('#fbbf24', x.nombre, "viene en el archivo con "+fm(x.dist)+" m y "+fm(x.dur)+" min", 'Datos en 0','rgba(245,158,11,.15)','#fbbf24'); });
+    I.dup.forEach(function(x){ o += fila('#fbbf24', x.nombre, "aparece más de una vez en el archivo (se guardaron todas las filas)", 'Repetido','rgba(245,158,11,.15)','#fbbf24'); });
+    o += "</div>";
+  }
+  if(I.ambig.length){
+    o += "<div style='background:rgba(99,102,241,.07);border:1px solid rgba(99,102,241,.3);border-radius:12px;padding:14px 16px;margin-bottom:10px;'>";
+    o += "<div style='color:#a5b4fc;font-weight:800;font-size:13px;'>"+I.ambig.length+(I.ambig.length===1?" asignación por confirmar":" asignaciones por confirmar")+"</div>";
+    o += "<div style='font-size:11px;color:#8fa3b8;margin:3px 0 6px;'>El nombre del archivo encajaba con más de un jugador. Se asignó al primero. Verifica que sea el correcto.</div>";
+    I.ambig.forEach(function(x){ o += fila('#a5b4fc', x.csv, "en el archivo → <span style='color:#e2e8f0;'>"+escHtml(x.asig)+"</span>"+(x.otro?" <span style='color:#64748b;'>(también coincidía: "+escHtml(x.otro)+")</span>":""), '', '', ''); });
+    o += "</div>";
+  }
+  if(I.faltanNorm.length){
+    o += "<div style='background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px 16px;margin-bottom:10px;'>";
+    o += "<div style='color:#8fa3b8;font-weight:800;font-size:13px;'>Sin datos, pero es normal</div>";
+    o += "<div style='font-size:11px;color:#8fa3b8;margin:3px 0 6px;'>Estaban marcados como Rehabilitación o No entrena ese día.</div>";
+    I.faltanNorm.forEach(function(x){ o += fila('#64748b', x.nombre, GL[x.grupo]||x.grupo, '', '', ''); });
+    o += "</div>";
+  }
+  return "<div>"+o;
+}
 function ciTabCatapult(plantel, fechaForzada){
   var fechaDef = fechaForzada || (window._jornadaSesionActiva && window._jornadaSesionActiva.fecha) || TODAY;
   var h = "<div style='background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:20px;'>";
@@ -32220,7 +32236,7 @@ function ciTabCatapult(plantel, fechaForzada){
   h += "Tot PL → Player Load &nbsp;·&nbsp; Metraje por Minuto → m/min";
   h += "</div>";
 
-  h += "<div id='cat-import-result' style='margin-top:12px;'></div>";
+  h += "<div id='cat-import-result' style='margin-top:12px;'>"+((window._catAvisoFecha===fechaDef && window._catAvisoHtmlGuard) ? window._catAvisoHtmlGuard : '')+"</div>";
   h += "</div>";
   return h;
 }
@@ -32351,6 +32367,9 @@ function catapultProcesarCSV(){
     gpsDB = gpsDB.filter(function(r){ return r.fecha!==fecha; });
 
     var importados = 0, noEncontrados = [];
+    // v.158: novedades para el aviso posterior a la importación
+    var noEncDet=[], ambigDet=[], dupDet=[], cerosDet=[], cuentaPid={};
+    function _numCel(pp, idx){ if(idx<0 || idx>=pp.length || !pp[idx]) return 0; return parseFloat((pp[idx]||'').replace('%','').replace(',','.').trim())||0; }
 
     function normStr(s){ return (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim(); }
 
@@ -32393,7 +32412,7 @@ function catapultProcesarCSV(){
       // Estrategia: exigir que coincida AL MENOS UN token de nombre Y AL MENOS UN token de apellido.
       // Esto evita asignar datos al jugador equivocado cuando dos jugadores comparten nombre o apellido.
       var nameNorm = normStr(nameRaw);
-      var matched = null, bestScore = 0, secondScore = 0;
+      var matched = null, bestScore = 0, secondScore = 0, secondJ = null;
       var csvTokens = nameNorm.split(/\s+/);
       var csvFirst  = csvTokens[0] || '';
       var csvLast   = csvTokens[csvTokens.length-1] || '';
@@ -32438,18 +32457,21 @@ function catapultProcesarCSV(){
 
         // Sin coincidencia válida: score 0
 
-        if(score > bestScore){ secondScore = bestScore; bestScore = score; matched = j; }
-        else if(score > secondScore) secondScore = score;
+        if(score > bestScore){ secondScore = bestScore; secondJ = matched; bestScore = score; matched = j; }
+        else if(score > secondScore){ secondScore = score; secondJ = j; }
       });
 
       // Threshold mínimo: 15 (exige nombre + apellido). Score <15 = solo un lado → no match seguro
       if(!matched || bestScore < 15){
         console.log('[BFC-GPS-CSV] No match para:', nameRaw, '(bestScore='+bestScore+')');
-        noEncontrados.push(nameRaw); continue;
+        noEncontrados.push(nameRaw);
+        noEncDet.push({nombre:nameRaw, dist:_numCel(parts,colDist), dur:_numCel(parts,colDur)});
+        continue;
       }
       // Ambigüedad: si dos jugadores empataron en score alto → preferir el primero pero avisar
       if(secondScore >= 15){
         console.warn('[BFC-GPS-CSV] Ambigüedad en match para:', nameRaw, '(score='+bestScore+'/'+secondScore+') → asignado a', matched.apellido, matched.nombre);
+        ambigDet.push({csv:nameRaw, asig:((matched.apellido||matched.lastname||'')+' '+(matched.nombre||matched.name||'')).trim(), otro:secondJ?((secondJ.apellido||secondJ.lastname||'')+' '+(secondJ.nombre||secondJ.name||'')).trim():''});
       }
       console.log('[BFC-GPS-CSV] Match:', nameRaw, '→', matched.apellido, matched.nombre, '(score='+bestScore+')');
 
@@ -32496,6 +32518,10 @@ function catapultProcesarCSV(){
       if(_csvSesId) _gpsEntry.sesId = _csvSesId;
       gpsDB.push(_gpsEntry);
       importados++;
+      // v.158: repetidos y filas con 0 m / 0 min (solo si el archivo trae esas columnas)
+      cuentaPid[matched.id] = (cuentaPid[matched.id]||0) + 1;
+      if(cuentaPid[matched.id]===2) dupDet.push({nombre:_gpsEntry.nombre});
+      if((colDist>=0 && !(_gpsEntry.distancia>0)) || (colDur>=0 && !(_gpsEntry.duracion>0))) cerosDet.push({nombre:_gpsEntry.nombre, dist:_gpsEntry.distancia, dur:_gpsEntry.duracion});
     }
 
     // v.154: si no se importó ningún jugador NO se guarda nada (así no se borran los datos que ya había de esa fecha) y se avisa claro
@@ -32518,12 +32544,18 @@ function catapultProcesarCSV(){
     // Mostrar resultado
     var resEl = document.getElementById('cat-import-result');
     if(resEl){
-      var rh = "<div style='background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.2);border-radius:10px;padding:12px 14px;font-size:12px;'>";
-      rh += "<div style='color:#4ade80;font-weight:800;margin-bottom:8px;'>✅ "+importados+" jugador(es) importado(s) para el "+fecha+"</div>";
-      if(noEncontrados.length){
-        rh += "<div style='color:#fbbf24;font-size:11px;margin-top:2px;'>⚠️ No encontrados en plantel ("+noEncontrados.length+"): "+noEncontrados.slice(0,8).join(', ')+(noEncontrados.length>8?' …':'')+"</div>";
-        rh += "<div style='font-size:10px;color:#64748b;margin-top:2px;'>Verificá que el nombre en el CSV coincida con el plantel, o ingresá manualmente.</div>";
-      }
+      // v.158: jugadores de la plantilla que no vienen en el archivo, separados por el grupo que tenían ese día
+      var faltanAct=[], faltanNorm=[];
+      plantelAll.forEach(function(j){
+        if(cuentaPid[j.id]) return;
+        var g = (typeof grupoEnFecha==='function') ? grupoEnFecha(j.id, fecha) : 'campo';
+        var it = {nombre:((j.apellido||j.lastname||'')+' '+(j.nombre||j.name||'')).trim(), grupo:g};
+        if(g==='rehab' || g==='no_entrena') faltanNorm.push(it); else faltanAct.push(it);
+      });
+      var _ordN=function(x,y){ return x.nombre.localeCompare(y.nombre); };
+      faltanAct.sort(_ordN); faltanNorm.sort(_ordN);
+      var rh = _catAvisoHtml({importados:importados, fecha:fecha, noEnc:noEncDet, ambig:ambigDet, dup:dupDet, ceros:cerosDet, faltanAct:faltanAct, faltanNorm:faltanNorm});
+      window._catAvisoN = noEncDet.length + ambigDet.length + dupDet.length + cerosDet.length + faltanAct.length;
       var colDets = [];
       if(colDist>=0)    colDets.push('Distancia');
       if(colDur>=0)     colDets.push('Duración');
@@ -32536,11 +32568,12 @@ function catapultProcesarCSV(){
       if(colPL>=0)      colDets.push('Player Load');
       if(colMpm>=0)     colDets.push('Metraje/min');
       if(colNSpr>=0)    colDets.push('# Sprints');
-      rh += "<div style='font-size:10px;color:#64748b;margin-top:6px;'>Columnas detectadas: "+colDets.join(' · ')+"</div>";
-      rh += "</div>";
+      rh += "<div style='font-size:10px;color:#64748b;margin-top:2px;'>Columnas detectadas: "+colDets.join(' · ')+"</div>";
+      // el aviso se conserva si la pantalla se vuelve a dibujar (ej. el paso GPS de Jornada)
+      window._catAvisoFecha = fecha; window._catAvisoHtmlGuard = rh;
       resEl.innerHTML = rh;
     }
-    toast('✅ GPS importado: '+importados+' jugadores');
+    toast(((window._catAvisoN||0)>0 ? '⚠️ GPS importado: '+importados+' jugadores · '+window._catAvisoN+' por revisar' : '✅ GPS importado: '+importados+' jugadores'));
     if(window._jornadaPaso==='gps' && typeof renderJornada==='function') renderJornada();
   };
   reader.readAsText(file, 'UTF-8');
