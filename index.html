@@ -3485,7 +3485,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.172';
+var BFC_APP_VERSION = '20261213.173';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -3847,6 +3847,7 @@ function calcEstado3P(pid){
 // Las alertas INFORMAN; nunca cambian la disponibilidad (eso lo definen solo el área médica y el cuerpo técnico).
 // Fuentes: Wellness, ACWR (solo por encima de 1,3) y CMJ de VALD. El RPE post es un dato y no genera alerta.
 // Estados: 'ok' | 'warn' | 'danger' | 'grey' (sin dato).
+var CMJ_VIGENCIA_DIAS = 8; // una prueba de salto cuenta como alerta hasta 8 días después de hecha
 function alertasJugador(pid){
   var out = {
     pid:pid,
@@ -3894,6 +3895,9 @@ function alertasJugador(pid){
         var uu = CMJ_UMBRAL[peor.k];
         out.cmj.principal = uu.lbl+' '+(peor.d>0?'+':'−')+Math.abs(Math.round(peor.d))+' %';
       }
+      // Vigencia: una prueba vieja no cuenta como alerta de hoy (se sigue mostrando con su fecha)
+      out.cmj.vigente = (out.cmj.dias!=null && out.cmj.dias<=CMJ_VIGENCIA_DIAS);
+      if(!out.cmj.vigente) out.cmj.estado = 'grey';
     }
   }catch(x){}
   [['wellness','Wellness'],['acwr','ACWR'],['cmj','CMJ']].forEach(function(f){
@@ -3902,6 +3906,20 @@ function alertasJugador(pid){
   });
   out.n = out.fuentes.length;
   return out;
+}
+
+// Datos de la tarjeta "Salto (CMJ)" (ficha de Plantilla y Dashboard › Individual): estado + una línea de motivo
+function cmjTarjeta(pid){
+  var c = alertasJugador(pid).cmj;
+  var t = {hay:false, valor:'—', color:'#475569', sub:'sin prueba', fecha:''};
+  if(!c.fecha) return t;
+  t.hay = true; t.fecha = c.fecha.slice(5); t.color = '#64748b';
+  if(!c.vigente){ t.valor = 'Antigua'; t.sub = 'hace '+c.dias+' días'; return t; }
+  if(c.estadoVald==='sin_base'){ t.valor = 'Sin base'; t.sub = 'faltan pruebas de referencia'; return t; }
+  var L = {alerta:['Alerta','#ef4444'], atencion:['Atención','#f59e0b'], sin_senal:['Sin señal','#22c55e']}[c.estadoVald];
+  if(!L) return t;
+  t.valor = L[0]; t.color = L[1]; t.sub = c.principal || 'Sin cambios';
+  return t;
 }
 
 function tipoCls(t) {
@@ -5570,9 +5588,9 @@ function plantillaMostrarJugador(jid){
   html += "<div style='margin-top:7px;'><span style='display:inline-flex;align-items:center;gap:5px;background:"+semDot+"1a;border:1px solid "+semDot+"44;color:"+semDot+";font-size:10px;font-weight:700;padding:3px 11px;border-radius:99px;letter-spacing:.03em;'>"+semLbl+"</span></div>";
   html += "</div></div>";
 
-  // ── STATS 3 CARDS ──────────────────────────────────────────────────
+  // ── STATS 4 CARDS (v.173: se suma Salto CMJ) ───────────────────────
   var _cardSty = "background:rgba(255,255,255,.04);border-radius:12px;padding:12px 8px;text-align:center;";
-  html += "<div style='display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px;'>";
+  html += "<div style='display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px;'>";
   // Wellness
   html += "<div style='"+_cardSty+"border:1px solid "+(sc!==null?wellColor+'44':'rgba(255,255,255,.07)')+";'>";
   html += "<div style='font-size:21px;font-weight:900;color:"+wellColor+";line-height:1;'>"+(sc!==null?sc:'—')+"</div>";
@@ -5590,6 +5608,14 @@ function plantillaMostrarJugador(jid){
   html += "<div style='font-size:21px;font-weight:900;color:"+acwrCol+";line-height:1;'>"+(acwr?acwr.toFixed(2):'—')+"</div>";
   html += "<div style='font-size:9px;color:#64748b;margin-top:4px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;'>ACWR</div>";
   html += "<div style='font-size:8px;color:#475569;margin-top:2px;'>"+(acwr?(acwr>1.5?'🔴 Riesgo':acwr>1.3?'🟠 Alto':acwr>=0.8?'🟢 OK':'🔵 Bajo'):'—')+"</div>";
+  html += "</div>";
+  // Salto (CMJ) — estado VALD + motivo principal. Informativo: no modifica la disponibilidad.
+  var _cmjT = {hay:false,valor:'—',color:'#475569',sub:'sin prueba',fecha:''};
+  try{ _cmjT = cmjTarjeta(jid); }catch(_e){}
+  html += "<div style='"+_cardSty+"border:1px solid "+(_cmjT.hay&&_cmjT.color!=='#64748b'?_cmjT.color+'44':'rgba(255,255,255,.07)')+";'>";
+  html += "<div style='font-size:"+(_cmjT.hay?'14':'21')+"px;font-weight:900;color:"+_cmjT.color+";line-height:"+(_cmjT.hay?'21px':'1')+";'>"+_cmjT.valor+"</div>";
+  html += "<div style='font-size:9px;color:#64748b;margin-top:4px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;'>Salto (CMJ)</div>";
+  html += "<div style='font-size:8px;color:#475569;margin-top:2px;line-height:1.3;'>"+_cmjT.sub+(_cmjT.fecha?'<br>'+_cmjT.fecha:'')+"</div>";
   html += "</div>";
   html += "</div>";
 
@@ -13449,13 +13475,13 @@ function _dbTabIndividual(plantelAll){
   h += "<div style='font-size:9px;color:var(--text-3);font-weight:700;'>BIENESTAR</div>";
   h += "<div style='font-size:9px;color:var(--text-3);'>/ 10</div>";
   h += "</div>";
-  if(est.neuro.raw&&est.neuro.base){
-    var cmjPct = Math.round(est.neuro.raw.val/est.neuro.base*100);
-    var cmjCol = cmjPct>=95?"#22c55e":cmjPct>=85?"#eab308":"#ef4444";
+  // v.173: CMJ de VALD (estado + motivo principal) en lugar de la altura contra la primera prueba
+  var _cmjI = null; try{ _cmjI = cmjTarjeta(selPid); }catch(_e){}
+  if(_cmjI && _cmjI.hay){
     h += "<div style='text-align:center;padding:0 16px;border-left:1px solid var(--border);'>";
-    h += "<div style='font-size:22px;font-weight:900;color:"+cmjCol+"'>"+cmjPct+"%</div>";
-    h += "<div style='font-size:9px;color:var(--text-3);font-weight:700;'>CMJ vs BASE</div>";
-    h += "<div style='font-size:9px;color:var(--text-3);'>"+est.neuro.raw.val.toFixed(1)+"cm</div>";
+    h += "<div style='font-size:16px;font-weight:900;color:"+_cmjI.color+";line-height:26px;'>"+_cmjI.valor+"</div>";
+    h += "<div style='font-size:9px;color:var(--text-3);font-weight:700;'>SALTO (CMJ)</div>";
+    h += "<div style='font-size:9px;color:var(--text-3);'>"+_cmjI.sub+" · "+_cmjI.fecha+"</div>";
     h += "</div>";
   }
   // ── EffIndex KPI en header ──
