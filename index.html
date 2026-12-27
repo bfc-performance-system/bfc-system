@@ -3485,7 +3485,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.171';
+var BFC_APP_VERSION = '20261213.172';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -3824,8 +3824,9 @@ function calcEstado3P(pid){
     pN = pctCMJ < 85 ? "danger" : pctCMJ < 93 ? "warn" : "ok";
   }
 
-  // GLOBAL: el peor de los tres
-  var estados = [pB,pC,pN];
+  // GLOBAL: el peor de Bienestar y Carga. v.172: el CMJ (altura vs primera prueba) ya no entra aquí;
+  // el estado del salto sale de VALD (alertasJugador) y nunca modifica la disponibilidad.
+  var estados = [pB,pC];
   var global = "grey";
   if(estados.indexOf("danger")>=0) global="danger";
   else if(estados.indexOf("warn")>=0) global="warn";
@@ -3840,6 +3841,67 @@ function calcEstado3P(pid){
     carga:{estado:pC, raw:c, diasAlerta:tendencia.carga},
     neuro:{estado:pN, raw:cmjPruebas, base:cmjBase}
   };
+}
+
+// ── v.172: ALERTAS POR JUGADOR (una sola definición) ─────────────────────────────
+// Las alertas INFORMAN; nunca cambian la disponibilidad (eso lo definen solo el área médica y el cuerpo técnico).
+// Fuentes: Wellness, ACWR (solo por encima de 1,3) y CMJ de VALD. El RPE post es un dato y no genera alerta.
+// Estados: 'ok' | 'warn' | 'danger' | 'grey' (sin dato).
+function alertasJugador(pid){
+  var out = {
+    pid:pid,
+    wellness:{estado:'grey', valor:null},
+    acwr:{estado:'grey', valor:null},
+    cmj:{estado:'grey', estadoVald:'sin_base', motivo:'', principal:'', fecha:'', dias:null, esperable:false, provisional:false},
+    fuentes:[], n:0
+  };
+  // WELLNESS (mismo pilar y umbrales que el semáforo existente)
+  try{
+    var e3 = calcEstado3P(pid);
+    if(e3 && e3.bienestar){ out.wellness.estado = e3.bienestar.estado; out.wellness.valor = e3.bienestar.score; }
+  }catch(x){}
+  // ACWR: solo por encima de 1,3 es alerta (naranja); sobre 1,5 es rojo. Debajo de 0,8 es carga baja, sin alerta.
+  try{
+    var a = calcACWR(pid);
+    if(a && a.acwr!=null){
+      out.acwr.valor = a.acwr;
+      out.acwr.estado = a.acwr>1.5 ? 'danger' : a.acwr>1.3 ? 'warn' : 'ok';
+      out.acwr.cargaBaja = a.acwr<0.8;
+    }
+  }catch(x){}
+  // CMJ (VALD): última prueba evaluada contra la referencia propia del jugador
+  try{
+    var serie = cmjSerie(pid);
+    if(serie.length){
+      var ev = cmjEvaluarSerie(serie), u = ev[ev.length-1];
+      var map = {alerta:'danger', atencion:'warn', sin_senal:'ok', sin_base:'grey'};
+      out.cmj.estado = map[u.estado] || 'grey';
+      out.cmj.estadoVald = u.estado;
+      out.cmj.motivo = u.motivo || '';
+      out.cmj.fecha = u.test.fecha;
+      out.cmj.dias = cmjDiasDesde(u.test.fecha);
+      out.cmj.esperable = !!u.esperable;
+      out.cmj.provisional = !!u.provisional;
+      // Métrica principal: la que más se movió en dirección desfavorable (si ninguna, queda vacía = "Sin cambios")
+      var peor = null;
+      Object.keys(CMJ_UMBRAL).forEach(function(k){
+        var d = u.delta[k]; if(d==null) return;
+        if(u.senales.indexOf(k)<0 && u.cerca.indexOf(k)<0) return; // solo señales o métricas cerca del umbral
+        var m = d*CMJ_UMBRAL[k].dir*-1; // m<0 = movimiento desfavorable
+        if(m<0 && (peor===null || m<peor.m)) peor = {k:k, d:d, m:m};
+      });
+      if(peor){
+        var uu = CMJ_UMBRAL[peor.k];
+        out.cmj.principal = uu.lbl+' '+(peor.d>0?'+':'−')+Math.abs(Math.round(peor.d))+' %';
+      }
+    }
+  }catch(x){}
+  [['wellness','Wellness'],['acwr','ACWR'],['cmj','CMJ']].forEach(function(f){
+    var st = out[f[0]].estado;
+    if(st==='warn'||st==='danger'){ out.fuentes.push(f[1]); }
+  });
+  out.n = out.fuentes.length;
+  return out;
 }
 
 function tipoCls(t) {
@@ -4457,9 +4519,9 @@ function plantillaEstado(j){
   if(ovTactico && ovTactico.estado === 'disponible'){
     return 'ok';       // ✅ Técnico confirmó explícitamente disponible → no recalcular
   }
-  // Sin override o auto → calcular con bienestar + carga
-  var e = calcEstado3P(j.id);
-  return e ? e.global : 'ok';
+  // Sin estado médico ni decisión técnica → disponible.
+  // v.172: Wellness, carga, ACWR o CMJ NO modifican la disponibilidad (son alertas informativas).
+  return 'ok';
 }
 
 // v.162: iconos de línea para Plantilla (reemplazan los emojis; heredan el color del texto)
