@@ -3485,7 +3485,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.168';
+var BFC_APP_VERSION = '20261213.169';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -18771,12 +18771,24 @@ function valdIndexarPlantel(plantel){
   return idx;
 }
 // Devuelve {pid, via:'exacto'|'alias'} | {ambiguo:[ids]} | null
-function valdCruzar(nombreCsv, idx, alias){
+function valdCruzar(nombreCsv, idx, alias, plantel){
   var k=valdTokensKey(nombreCsv);
   if(alias && alias[valdNormTxt(nombreCsv)]) return {pid:alias[valdNormTxt(nombreCsv)], via:'alias'};
   var c=idx[k];
   if(c && c.length===1) return {pid:c[0].id, via:'exacto'};
   if(c && c.length>1) return {ambiguo:c.map(function(p){return p.id;})};
+  // v.169 (misma idea del importador GPS): al menos UNA palabra del nombre y UNA del apellido,
+  // escritas exactamente igual (sin letras distintas, sin abreviaturas, sin apellido solo).
+  // Si más de un jugador cumple, no se asigna: queda ambiguo.
+  var ct=valdNormTxt(nombreCsv).split(' ').filter(function(t){return t.length>1;}), hits=[];
+  (plantel||[]).forEach(function(p){
+    var nt=valdNormTxt(p.nombre||p.name||'').split(' ').filter(function(t){return t.length>1;});
+    var at=valdNormTxt(p.apellido||p.lastname||'').split(' ').filter(function(t){return t.length>1;});
+    var hn=ct.some(function(t){return nt.indexOf(t)>=0;}), ha=ct.some(function(t){return at.indexOf(t)>=0;});
+    if(hn&&ha) hits.push(p);
+  });
+  if(hits.length===1) return {pid:hits[0].id, via:'parcial'};
+  if(hits.length>1) return {ambiguo:hits.map(function(p){return p.id;})};
   return null;
 }
 // Convierte el texto CSV en filas normalizadas (sin cruzar con el plantel)
@@ -18826,7 +18838,7 @@ function valdArmarPreview(text, plantel, alias, existentes){
   var exIds={}; (existentes||[]).forEach(function(r){ if(r&&r.id) exIds[r.id]=1; });
   var vistos={};
   var items=L.filas.map(function(f){
-    var c=valdCruzar(f.nombre, idx, alias), estado, pid=null, via='';
+    var c=valdCruzar(f.nombre, idx, alias, plantel), estado, pid=null, via='';
     if(!c) estado='sin_cruce';
     else if(c.ambiguo) estado='ambiguo';
     else { pid=c.pid; via=c.via; }
@@ -18927,7 +18939,7 @@ function valdImpRender(){
     var sis;
     if(it.pid){
       var p=S.plantel.filter(function(x){return x.id===it.pid;})[0];
-      sis=escHtml(p?((p.apellido||'')+' '+(p.nombre||'')).trim():String(it.pid))+(it.via==='alias'?" <span style='color:#64748b;'>(alias)</span>":it.via==='manual'?" <span style='color:#64748b;'>(se guarda alias)</span>":"");
+      sis=escHtml(p?((p.apellido||'')+' '+(p.nombre||'')).trim():String(it.pid))+(it.via==='alias'?" <span style='color:#64748b;'>(alias)</span>":it.via==='parcial'?" <span style='color:#f59e0b;'>(nombre parcial)</span>":it.via==='manual'?" <span style='color:#64748b;'>(se guarda alias)</span>":"");
     } else {
       sis="<select onchange=\"valdImpAsignar("+it.linea+",this.value)\" style='background:#0f172a;color:#e2e8f0;border:1px solid rgba(239,68,68,.5);border-radius:6px;padding:3px 6px;font-size:11px;max-width:190px;'><option value=''>Asignar jugador…</option>"
         +plSorted.map(function(p){ return "<option value='"+escHtml(String(p.id))+"'>"+escHtml(((p.apellido||'')+' '+(p.nombre||'')).trim())+"</option>"; }).join('')+"</select>";
