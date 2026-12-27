@@ -3485,7 +3485,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.170';
+var BFC_APP_VERSION = '20261213.171';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -18671,6 +18671,7 @@ function buildCMJEval(){
       +"<div style='font-size:11px;color:#7f93aa;margin-top:6px;'>Usa el botón Importar Val / CSV con el archivo de ForceDecks (Results Export, Test Metrics).</div></div>";
   }
   var sel = (window._cmjFecha && fechas.indexOf(window._cmjFecha)>=0) ? window._cmjFecha : fechas[0];
+  window._cmjSelAct = sel;
   var plantel = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var filas=[];
   plantel.forEach(function(p){
@@ -18694,7 +18695,10 @@ function buildCMJEval(){
     +"<select onchange='window._cmjFecha=this.value;renderNeuro()' style='background:#10162b;color:#e2e8f0;border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:6px 10px;font-size:12px;'>"
     +fechas.map(function(f){ return "<option value='"+f+"'"+(f===sel?' selected':'')+">"+valdFechaCorta(f)+"</option>"; }).join('')+"</select>"
     +"<span>"+(dias<=0?'hoy':'hace '+dias+(dias===1?' día':' días'))+"</span><span>· Día: <b style='color:#e2e8f0;'>"+escHtml(etqTxt)+"</b></span><span>· Referencia: "+refTxt+"</span>"
-    +"</div><div>"+cmjBadgeCalib()+"</div></div>";
+    +"</div><div style='display:flex;align-items:center;gap:8px;flex-wrap:wrap;'>"+cmjBadgeCalib()
+    +"<button onclick='cmjCambiarDia()' style='display:inline-flex;align-items:center;gap:6px;background:#1a2438;border:1px solid #334155;color:#e5e7eb;border-radius:8px;padding:6px 10px;font-size:11px;cursor:pointer;'><svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 20h4l10.5-10.5a2.8 2.8 0 0 0-4-4L4 16v4'/><path d='M13.5 6.5l4 4'/></svg>Cambiar día</button>"
+    +"<button onclick='cmjElimImp()' style='display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid #ef4444;color:#f87171;border-radius:8px;padding:6px 10px;font-size:11px;cursor:pointer;'><svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 7h16'/><path d='M10 11v6M14 11v6'/><path d='M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12'/><path d='M9 7V4h6v3'/></svg>Eliminar importación</button>"
+    +"</div></div>";
   var kp=function(n,l,c){ return "<div style='flex:1;min-width:110px;background:#141b2e;border:1px solid rgba(255,255,255,.08);border-top:3px solid "+c+";border-radius:10px;padding:10px 14px;'><div style='font-size:22px;font-weight:800;color:#fff;line-height:1.1;'>"+n+"</div><div style='font-size:10px;color:#7f93aa;font-weight:600;margin-top:2px;'>"+l+"</div></div>"; };
   h+="<div style='display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;'>"+kp(filas.length,'Evaluados','#64748b')+kp(cnt.sin_senal,'Sin señal','#22c55e')+kp(cnt.atencion,'Atención','#f59e0b')+kp(cnt.alerta,'Alerta','#ef4444')+"</div>";
   var th="padding:8px;text-align:left;font-size:9px;font-weight:700;color:#7f93aa;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap;border-bottom:1px solid rgba(255,255,255,.08);background:#10162b;";
@@ -18725,6 +18729,80 @@ function buildCMJEval(){
   h+="<div style='margin-top:10px;font-size:10px;color:#7f93aa;line-height:1.6;'>Cada celda es el cambio frente a la propia referencia del jugador (promedio de sus últimas pruebas). Ordenado por gravedad. Tocar una fila abre su evolución. "
     +"Una alerta es una señal para revisar carga y recuperación; no cambia la disponibilidad."+(sinEv>0?" · "+sinEv+" del plantel sin prueba en esta fecha.":"")+"</div>";
   return h;
+}
+// ── v.171: etiqueta del día, eliminar importación y registro manual alineado ──────────
+var CMJ_EXTRA_VARS = [
+  {id:'imp100', label:'Impulso 100 ms',   unit:'N·s',  step:0.1, color:'#34d399'},
+  {id:'ppBM',   label:'Potencia pico/MC', unit:'W/kg', step:0.1, color:'#34d399'}
+];
+function cmjEtiquetaSelect(id, actual, obligatorio){
+  var o=(obligatorio?"<option value=''>— elegir —</option>":"");
+  VALD_ETIQ.forEach(function(e){ o+="<option value='"+e+"'"+(e===actual?' selected':'')+">"+e+"</option>"; });
+  return "<select id='"+id+"' class='inp' style='font-weight:600;'>"+o+"</select>";
+}
+function cmjPersistir(){
+  try{ localStorage.setItem('bfc_pruebas', JSON.stringify(PRUEBAS)); }catch(e){}
+  try{ localStorage.setItem('BFC_PRUEBAS', JSON.stringify(PRUEBAS)); }catch(e){}
+  fbGuardar();
+}
+function cmjRegsFecha(fecha, soloCsv){
+  return safeArr(PRUEBAS).filter(function(r){
+    return r && r.tipo==='cmj' && r.fecha===fecha && r.metricas && (!soloCsv || r.fuente==='vald-csv');
+  });
+}
+function cmjCambiarDia(){
+  var f=window._cmjSelAct; if(!f) return;
+  var regs=cmjRegsFecha(f,false); if(!regs.length) return;
+  var et={}; regs.forEach(function(r){ if(r.etiquetaDia) et[r.etiquetaDia]=1; });
+  var ks=Object.keys(et), actual=(ks.length===1?ks[0]:'');
+  var h="<div style='font-size:14px;font-weight:800;color:#fff;margin-bottom:4px;'>Cambiar etiqueta del día</div>"
+    +"<div style='font-size:11px;color:#94a3b8;margin-bottom:12px;'>"+valdFechaCorta(f)+" · "+regs.length+(regs.length===1?" prueba":" pruebas")+(ks.length>1?" · hoy con etiquetas distintas ("+escHtml(ks.join(', '))+")":"")+"</div>"
+    +cmjEtiquetaSelect('cmj-etq-nueva', actual, !actual)
+    +"<div style='font-size:11px;color:#94a3b8;margin:12px 0;line-height:1.5;'>La referencia y los estados se recalculan. Los datos de las pruebas no cambian.</div>"
+    +"<div style='display:flex;gap:8px;justify-content:flex-end;'>"
+    +"<button onclick='closeModal()' style='padding:9px 16px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:#e2e8f0;font-size:12px;cursor:pointer;'>Cancelar</button>"
+    +"<button onclick='cmjCambiarDiaOk()' style='padding:9px 16px;border-radius:8px;border:1px solid #22d3ee;background:#22d3ee;color:#04222a;font-size:12px;font-weight:700;cursor:pointer;'>Guardar</button></div>";
+  showModal(h);
+}
+function cmjCambiarDiaOk(){
+  var f=window._cmjSelAct, el=document.getElementById('cmj-etq-nueva'), v=el?el.value:'';
+  if(!f) return;
+  if(VALD_ETIQ.indexOf(v)<0){ toast('Elige la etiqueta del día'); return; }
+  cmjRegsFecha(f,false).forEach(function(r){ r.etiquetaDia=v; r.familia=valdFamilia(v); });
+  cmjPersistir(); closeModal(); toast('Etiqueta actualizada: '+v); renderNeuro();
+}
+function cmjElimImp(){
+  var f=window._cmjSelAct; if(!f) return;
+  var csv=cmjRegsFecha(f,true), otros=cmjRegsFecha(f,false).length-csv.length;
+  if(!csv.length){ toast('No hay pruebas importadas del CSV en esta fecha'); return; }
+  var conNota=csv.filter(function(r){return r.nota;}).length;
+  var h="<div style='font-size:14px;font-weight:800;color:#fff;margin-bottom:4px;'>Eliminar importación del "+valdFechaCorta(f)+"</div>"
+    +"<div style='font-size:11px;color:#94a3b8;margin-bottom:10px;'>"+csv.length+(csv.length===1?" prueba":" pruebas")+" de VALD importadas desde el CSV</div>"
+    +"<div style='font-size:12px;color:#fca5a5;line-height:1.5;margin-bottom:6px;'>No se puede deshacer."+(conNota?" "+conNota+(conNota===1?" prueba tiene":" pruebas tienen")+" nota y también se borrará.":"")+"</div>"
+    +"<div style='font-size:11px;color:#94a3b8;line-height:1.5;margin-bottom:14px;'>Solo borra pruebas importadas del CSV"+(otros?"; los "+otros+" registros manuales de esta fecha se conservan":"")+". No toca ningún otro módulo.</div>"
+    +"<div style='display:flex;gap:8px;justify-content:flex-end;'>"
+    +"<button onclick='closeModal()' style='padding:9px 16px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:#e2e8f0;font-size:12px;cursor:pointer;'>Cancelar</button>"
+    +"<button onclick='cmjElimImpOk()' style='padding:9px 16px;border-radius:8px;border:1px solid #dc2626;background:#dc2626;color:#fff;font-size:12px;font-weight:700;cursor:pointer;'>Eliminar "+csv.length+(csv.length===1?" prueba":" pruebas")+"</button></div>";
+  showModal(h);
+}
+function cmjElimImpOk(){
+  var f=window._cmjSelAct; if(!f) return;
+  var ids={}, lista=cmjRegsFecha(f,true);
+  lista.forEach(function(r){ if(r.id) ids[r.id]=1; });
+  var n=Object.keys(ids).length; if(!n){ closeModal(); return; }
+  // Firebase solo agrega/actualiza (update): hay que borrar cada id en la nube, si no reaparecen
+  var fallos=0;
+  if(typeof fbDB!=='undefined' && fbDB){
+    Object.keys(ids).forEach(function(id){
+      try{ fbDB.ref('bfc/pruebas/'+id).remove().catch(function(){ fallos++; }); }catch(e){ fallos++; }
+    });
+  }
+  PRUEBAS = safeArr(PRUEBAS).filter(function(r){ return !(r && r.id && ids[r.id]); });
+  try{ localStorage.setItem('bfc_pruebas', JSON.stringify(PRUEBAS)); }catch(e){}
+  try{ localStorage.setItem('BFC_PRUEBAS', JSON.stringify(PRUEBAS)); }catch(e){}
+  window._cmjFecha=null; closeModal();
+  toast(n+(n===1?' prueba eliminada':' pruebas eliminadas')+(fallos?' (no se pudo borrar en la nube)':''));
+  renderNeuro();
 }
 function cmjNota(id){
   var reg=safeArr(PRUEBAS).filter(function(r){return r&&r.id===id;})[0]; if(!reg) return;
@@ -19611,8 +19689,11 @@ function buildRegistrar(prueba){
     h += "<div style='display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;align-items:flex-end;'>";
     if(prueba === "cmj"){
       h += "<div class='fld' style='min-width:120px;'><label style='color:#8b5cf6;font-weight:800;'>CMJ Altura (cm)</label><input type='number' step='0.1' min='0' max='100' placeholder='38.5' id='rq-val' class='inp' style='font-size:18px;font-weight:800;color:#8b5cf6;text-align:center;'></div>";
-      h += "<div class='fld' style='min-width:110px;'><label style='font-size:9px;'>RSI (opcional)</label><input type='number' step='0.01' placeholder='—' id='rq-rsi' class='inp' style='text-align:center;'></div>";
-      h += "<div class='fld' style='min-width:110px;'><label style='font-size:9px;'>Tiempo vuelo (s)</label><input type='number' step='0.001' placeholder='—' id='rq-tv' class='inp' style='text-align:center;'></div>";
+      h += "<div class='fld' style='min-width:100px;'><label style='font-size:9px;'>RSImod</label><input type='number' step='0.01' placeholder='—' id='rq-rsi' class='inp' style='text-align:center;'></div>";
+      h += "<div class='fld' style='min-width:110px;'><label style='font-size:9px;'>T. contracción (ms)</label><input type='number' step='1' placeholder='—' id='rq-tc' class='inp' style='text-align:center;'></div>";
+      h += "<div class='fld' style='min-width:110px;'><label style='font-size:9px;'>Impulso 100 ms (N·s)</label><input type='number' step='0.1' placeholder='—' id='rq-i100' class='inp' style='text-align:center;'></div>";
+      h += "<div class='fld' style='min-width:110px;'><label style='font-size:9px;'>Potencia pico/MC (W/kg)</label><input type='number' step='0.1' placeholder='—' id='rq-ppbm' class='inp' style='text-align:center;'></div>";
+      h += "<div class='fld' style='min-width:130px;'><label style='font-size:9px;'>Día del microciclo</label>"+cmjEtiquetaSelect('rq-etq','',true)+"</div>";
     } else if(prueba === "vift"){
       h += "<div class='fld' style='min-width:130px;'><label style='color:#22c55e;font-weight:800;'>⚡ VIFT (km/h)</label><input type='number' step='0.5' min='0' max='30' placeholder='20.5' id='rq-val' class='inp' style='font-size:18px;font-weight:800;color:#22c55e;text-align:center;'></div>";
       h += "<div class='fld' style='min-width:110px;'><label style='font-size:9px;'>Estadio alcanzado</label><input type='number' step='1' placeholder='—' id='rq-est' class='inp' style='text-align:center;'></div>";
@@ -19669,7 +19750,11 @@ function buildRegistrar(prueba){
   ["Pre-entrenamiento","Post-entrenamiento","Post-partido","Dia libre","Evaluacion inicial","Evaluacion final"].forEach(function(m){
     h2 += "<option>"+m+"</option>";
   });
-  h2 += "</select></div></div>";
+  h2 += "</select></div>";
+  if(prueba === "cmj"){
+    h2 += "<div class='fld' style='min-width:170px;'><label>Día del microciclo <span style='color:#22d3ee;'>(obligatorio)</span></label>"+cmjEtiquetaSelect('pf-etq','',true)+"</div>";
+  }
+  h2 += "</div>";
   // alias para seguir usando 'h' con el resto del código original
   h = h + h2;
 
@@ -19697,6 +19782,9 @@ function buildRegistrar(prueba){
     varsActivas.forEach(function(v){
       h += "<th style='padding:9px 8px;text-align:center;font-size:11px;color:"+v.color+";font-weight:700;white-space:nowrap;'>"+v.label+(v.unit?" <span style='font-weight:400;opacity:.6;'>("+v.unit+")</span>":"")+"</th>";
     });
+    if(prueba==="cmj") CMJ_EXTRA_VARS.forEach(function(v){
+      h += "<th style='padding:9px 8px;text-align:center;font-size:11px;color:"+v.color+";font-weight:700;white-space:nowrap;'>"+v.label+" <span style='font-weight:400;opacity:.6;'>("+v.unit+")</span></th>";
+    });
     h += "<th style='padding:9px 10px;text-align:center;font-size:11px;color:rgba(255,255,255,.3);'>Obs.</th></tr></thead><tbody>";
 
     plantelActivo.forEach(function(p, idx){
@@ -19721,6 +19809,9 @@ function buildRegistrar(prueba){
         h += "<input type='number' step='"+v.step+"' placeholder='—' id='"+inputId+"' class='inp' ";
         h += "style='width:72px;text-align:center;font-weight:700;font-size:13px;padding:5px 4px;'>";
         h += "</td>";
+      });
+      if(prueba==="cmj") CMJ_EXTRA_VARS.forEach(function(v){
+        h += "<td style='padding:7px 6px;text-align:center;'><input type='number' step='"+v.step+"' placeholder='—' id='pf-m-"+pid+"-"+v.id+"' class='inp' style='width:84px;text-align:center;font-weight:700;font-size:13px;padding:5px 4px;'></td>";
       });
       h += "<td style='padding:7px 8px;text-align:center;'><input type='text' placeholder='—' id='pf-obs-"+pid+"' class='inp' style='width:80px;font-size:10px;padding:5px 4px;'></td>";
       h += "</tr>";
@@ -19958,6 +20049,7 @@ function neuroGuardarRapido(prueba){
 
   if(!pid){ if(msg) msg.innerHTML = "⚠️ Seleccioná un jugador"; return; }
   if(isNaN(val) || val <= 0){ if(msg) msg.innerHTML = "⚠️ Ingresá un valor válido"; return; }
+  if(prueba === "cmj"){ neuroGuardarRapidoCMJ(pid, fecha, mom, val, obs, msg); return; }
 
   if(!Array.isArray(PRUEBAS)) PRUEBAS = [];
   var reg = { pid:pid, fecha:fecha, tipo:prueba, momento:mom, obs:obs, val:val, ts: Date.now() };
@@ -19998,6 +20090,29 @@ function neuroGuardarRapido(prueba){
   // Refrescar para mostrar en tabla de últimos registros
   setTimeout(function(){ window._neuroTab="reg"; renderNeuro(); }, 800);
 }
+// v.171: el registro rápido de CMJ guarda en el mismo formato que el CSV y la tabla (métricas + día)
+function neuroGuardarRapidoCMJ(pid, fecha, mom, altura, obs, msg){
+  var num=function(id){ var v=parseFloat(String((document.getElementById(id)||{}).value||'').replace(',','.')); return isNaN(v)?null:v; };
+  var etq=(document.getElementById('rq-etq')||{}).value||'';
+  var m={altura:altura}, rsi=num('rq-rsi'), tc=num('rq-tc'), i100=num('rq-i100'), pp=num('rq-ppbm');
+  if(rsi!=null) m.rsiMod=rsi; if(tc!=null) m.tContr=tc; if(i100!=null) m.imp100=i100; if(pp!=null) m.ppBM=pp;
+  if(m.rsiMod==null && m.tContr==null){ if(msg) msg.innerHTML="⚠️ Ingresá RSImod o T. contracción (la evaluación los necesita)"; return; }
+  if(VALD_ETIQ.indexOf(etq)<0){ if(msg) msg.innerHTML="⚠️ Elegí el día del microciclo"; return; }
+  var d=new Date(), p2=function(x){ return (x<10?'0':'')+x; }, hora=p2(d.getHours())+':'+p2(d.getMinutes());
+  if(!Array.isArray(PRUEBAS)) PRUEBAS=[];
+  PRUEBAS.push({id:'pf'+Date.now()+pid, tipo:'cmj', pid:pid, fecha:fecha, hora:hora, mom:mom, momento:mom,
+    metricas:m, val:altura, obs:obs, etiquetaDia:etq, familia:valdFamilia(etq), fuente:'manual', ts:Date.now()});
+  try{ localStorage.setItem('bfc_pruebas', JSON.stringify(PRUEBAS)); }catch(e){}
+  try{ localStorage.setItem('BFC_PRUEBAS', JSON.stringify(PRUEBAS)); }catch(e){}
+  fbGuardar();
+  var jug=safeArr(JDB).find(function(x){return x.id===pid;})||safeArr(PL).find(function(x){return x.id===pid;});
+  var nom=jug?jug.nombre:pid;
+  if(msg) msg.innerHTML="✅ Guardado: "+nom+" — "+altura+" cm";
+  toast("✅ Prueba registrada: "+nom, true);
+  ['rq-val','rq-rsi','rq-tc','rq-i100','rq-ppbm','rq-obs','rq-pid'].forEach(function(i){ var e=document.getElementById(i); if(e) e.value=''; });
+  setTimeout(function(){ window._neuroTab="reg"; renderNeuro(); }, 800);
+}
+window.neuroGuardarRapidoCMJ = neuroGuardarRapidoCMJ;
 window.neuroGuardarRapido = neuroGuardarRapido;
 
 function guardarPrueba(prueba){
@@ -20031,14 +20146,20 @@ function guardarPrueba(prueba){
     // ── GUARDAR MULTI-MÉTRICA VALD ──
     var varsG = getVarsActivas(prueba);
     var plantelG = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
+    var etqG = '', fam171 = '';
+    if(prueba === "cmj"){
+      etqG = (document.getElementById("pf-etq")||{}).value || '';
+      if(VALD_ETIQ.indexOf(etqG) < 0){ toast("Elige el día del microciclo antes de guardar"); return; }
+      fam171 = valdFamilia(etqG);
+    }
     plantelG.forEach(function(p){
       var pid = p.id;
       var metricas = {};
       var tieneAlgun = false;
-      varsG.forEach(function(v){
+      varsG.concat(prueba==="cmj" ? CMJ_EXTRA_VARS : []).forEach(function(v){
         var inp = document.getElementById("pf-m-"+pid+"-"+v.id);
         if(inp && inp.value !== ""){
-          var n = parseFloat(inp.value);
+          var n = parseFloat(String(inp.value).replace(",","."));
           if(!isNaN(n)){ metricas[v.id] = n; tieneAlgun = true; }
         }
       });
@@ -20049,6 +20170,11 @@ function guardarPrueba(prueba){
       var entry = {id:"pf"+Date.now()+pid, tipo:prueba, pid:pid, fecha:fecha, mom:mom,
         metricas:metricas, val:valPrinc,
         obs:(document.getElementById("pf-obs-"+pid)||{}).value||""};
+      if(prueba === "cmj"){
+        var _d171 = new Date(), _p2 = function(x){ return (x<10?'0':'')+x; };
+        entry.hora = _p2(_d171.getHours())+':'+_p2(_d171.getMinutes());
+        entry.etiquetaDia = etqG; entry.familia = fam171; entry.fuente = 'manual';
+      }
       PRUEBAS.push(entry);
       guardados++;
     });
