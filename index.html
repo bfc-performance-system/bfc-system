@@ -2145,8 +2145,11 @@ function fbEscucharSubnodos(){
   window.fbDB.ref('bfc/pruebas').on('value', function(snap){
     var v = snap.val();
     if(!v) return;
-    if(JSON.stringify(v)===JSON.stringify(PRUEBAS)) return;
-    PRUEBAS = v;
+    // v.158: Firebase guarda las pruebas por id (objeto). Se convierten SIEMPRE a arreglo,
+    // porque el resto del sistema (importadores, fichas, Semáforo) espera un arreglo.
+    var _prArr = safeArr(v);
+    if(JSON.stringify(_prArr)===JSON.stringify(safeArr(PRUEBAS))) return;
+    PRUEBAS = _prArr;
     try{ localStorage.setItem('bfc_pruebas', JSON.stringify(PRUEBAS)); }catch(e){}
     // R1-fix: escribir también en clave mayúscula para compatibilidad con indexNeuromuscular()
     try{ localStorage.setItem('BFC_PRUEBAS', JSON.stringify(PRUEBAS)); }catch(e){}
@@ -3482,7 +3485,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.167';
+var BFC_APP_VERSION = '20261213.168';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -18670,7 +18673,320 @@ function neuroParseXLSX(ab){
   }
 }
 
+// ══ v.158 — IMPORTADOR VALD (ForceDecks CSV) ══════════════════════════════
+// Reglas heredadas del importador GPS: separador, BOM, cabecera, filas vacías,
+// id estable, reimportar reemplaza, avisos antes de guardar.
+// Excepción: el cruce de nombres es EXACTO (sin tolerancia) + tabla de alias aprobada por el usuario.
+
+function valdNormTxt(s){
+  return String(s==null?'':s).replace(/^\uFEFF/,'').toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/\s+/g,' ').trim();
+}
+// "Jump Height (Imp-Mom) [cm] " -> "jump height (imp-mom)"
+function valdNormHeader(h){
+  return valdNormTxt(String(h||'').replace(/\[[^\]]*\]/g,'').replace(/\s*\(%\)\s*$/,''));
+}
+// Parser CSV con comillas; detecta separador por la primera fila con >=3 columnas
+function valdParseCSV(text){
+  text = String(text||'').replace(/^\uFEFF/,'');
+  var firstLine = (text.split(/\r?\n/).find(function(l){return l.trim();})||'');
+  var sep = (firstLine.split(';').length > firstLine.split(',').length) ? ';' : ',';
+  var rows=[], row=[], cur='', q=false;
+  for(var i=0;i<text.length;i++){
+    var c=text[i];
+    if(q){
+      if(c==='"'){ if(text[i+1]==='"'){ cur+='"'; i++; } else q=false; }
+      else cur+=c;
+    } else {
+      if(c==='"') q=true;
+      else if(c===sep){ row.push(cur); cur=''; }
+      else if(c==='\n'||c==='\r'){
+        if(c==='\r'&&text[i+1]==='\n') i++;
+        row.push(cur); cur='';
+        if(row.some(function(x){return String(x).trim()!=='';})) rows.push(row);
+        row=[];
+      } else cur+=c;
+    }
+  }
+  row.push(cur);
+  if(row.some(function(x){return String(x).trim()!=='';})) rows.push(row);
+  return rows;
+}
+// ¿Es un export de ForceDecks de VALD?
+function valdEsExport(text){
+  var rows = valdParseCSV(String(text||'').slice(0,4000));
+  if(!rows.length) return false;
+  var h = rows[0].map(valdNormHeader);
+  return h.indexOf('name')>=0 && h.indexOf('test type')>=0 && h.indexOf('reps')>=0
+    && h.indexOf('jump height (imp-mom)')>=0;
+}
+function valdNum(v){
+  if(v==null) return null;
+  var s=String(v).replace(',','.').replace(/[^0-9.\-]/g,'');
+  if(s===''||s==='-'||s==='.') return null;
+  var n=parseFloat(s); return isNaN(n)?null:n;
+}
+// "13 R" -> 13 ; "4.6 L" -> 4.6 (valor absoluto, el lado se guarda aparte)
+function valdAsim(v){
+  var m=String(v||'').trim().match(/^(-?[0-9]+(?:[.,][0-9]+)?)\s*([LR])?$/i);
+  if(!m) return {v:null,lado:''};
+  return {v:Math.abs(parseFloat(m[1].replace(',','.'))), lado:(m[2]||'').toUpperCase()};
+}
+// MM/DD/YYYY (VALD) -> YYYY-MM-DD ; si el primer número >12 se lee como DD/MM
+function valdFecha(s){
+  var m=String(s||'').trim().match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if(m){
+    var a=+m[1], b=+m[2], y=m[3], mo=a, d=b;
+    if(a>12 && b<=12){ d=a; mo=b; }
+    return y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+  }
+  m=String(s||'').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? m[1]+'-'+m[2]+'-'+m[3] : '';
+}
+function valdHora(s){
+  var m=String(s||'').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  if(!m) return String(s||'').trim();
+  var h=+m[1]; if(m[3]){ var pm=m[3].toUpperCase()==='PM'; if(pm&&h<12)h+=12; if(!pm&&h===12)h=0; }
+  return String(h).padStart(2,'0')+':'+m[2];
+}
+// Etiquetas de día y familia de referencia
+var VALD_ETIQ = ['MD+1','MD+2','MD+3','MD-4','MD-3','MD-2','MD-1','SIN PARTIDO'];
+function valdFamilia(etq){
+  if(etq==='MD+1'||etq==='MD+2') return 'post';
+  if(etq==='SIN PARTIDO') return 'sinpartido';
+  if(VALD_ETIQ.indexOf(etq)>=0) return 'fresca';
+  return '';
+}
+// Índice de jugadores por nombre exacto normalizado (nombre+apellido en cualquier orden de palabras)
+function valdTokensKey(s){ return valdNormTxt(s).split(' ').filter(Boolean).sort().join(' '); }
+function valdIndexarPlantel(plantel){
+  var idx={};
+  (plantel||[]).forEach(function(p){
+    var nom=(p.nombre||p.name||''), ape=(p.apellido||p.lastname||'');
+    var k=valdTokensKey(nom+' '+ape);
+    if(!k) return;
+    (idx[k]=idx[k]||[]).push(p);
+  });
+  return idx;
+}
+// Devuelve {pid, via:'exacto'|'alias'} | {ambiguo:[ids]} | null
+function valdCruzar(nombreCsv, idx, alias){
+  var k=valdTokensKey(nombreCsv);
+  if(alias && alias[valdNormTxt(nombreCsv)]) return {pid:alias[valdNormTxt(nombreCsv)], via:'alias'};
+  var c=idx[k];
+  if(c && c.length===1) return {pid:c[0].id, via:'exacto'};
+  if(c && c.length>1) return {ambiguo:c.map(function(p){return p.id;})};
+  return null;
+}
+// Convierte el texto CSV en filas normalizadas (sin cruzar con el plantel)
+function valdLeerFilas(text){
+  var rows=valdParseCSV(text);
+  if(rows.length<2) return {filas:[], avisos:['El archivo no tiene filas de datos']};
+  var H={}; rows[0].forEach(function(h,i){ H[valdNormHeader(h)]=i; });
+  function g(r,name){ var i=H[name]; return i==null?'':(r[i]==null?'':String(r[i])); }
+  var filas=[], avisos=[];
+  for(var i=1;i<rows.length;i++){
+    var r=rows[i];
+    var nombre=String(g(r,'name')).replace(/\s+/g,' ').trim();
+    if(!nombre || /^(total|promedio|average|summary)$/i.test(nombre)) continue;
+    var fecha=valdFecha(g(r,'date'));
+    if(!fecha){ avisos.push('Fila '+(i+1)+': fecha no válida ('+nombre+')'); continue; }
+    var ttype=String(g(r,'test type')).trim().toUpperCase();
+    var asim=valdAsim(g(r,'concentric impulse % (asym)'));
+    var m={
+      altura: valdNum(g(r,'jump height (imp-mom)')),
+      rsiMod: valdNum(g(r,'rsi-modified')),
+      tContr: valdNum(g(r,'contraction time')),
+      epv:    valdNum(g(r,'eccentric peak velocity')),
+      asim:   asim.v,
+      imp100: valdNum(g(r,'concentric impulse-100ms')),
+      ppBM:   valdNum(g(r,'peak power / bm')),
+      ppW:    valdNum(g(r,'peak power')),
+      fExcBM: valdNum(g(r,'eccentric peak force / bm')),
+      prof:   valdNum(g(r,'countermovement depth')),
+      masa:   valdNum(g(r,'bodyweight in kilograms'))
+    };
+    Object.keys(m).forEach(function(k){ if(m[k]==null) delete m[k]; });
+    filas.push({
+      linea:i+1, nombre:nombre, fecha:fecha, hora:valdHora(g(r,'time')),
+      tipo:(ttype==='CMJ'?'cmj':ttype.toLowerCase()), reps:valdNum(g(r,'reps')),
+      ladoAsim:asim.lado, metricas:m
+    });
+  }
+  return {filas:filas, avisos:avisos};
+}
+// id estable: jugador + fecha + hora + tipo (reimportar el mismo archivo no duplica)
+function valdId(pid,fecha,hora,tipo){
+  return 'vald_'+String(pid)+'_'+fecha.replace(/-/g,'')+'_'+String(hora||'').replace(/[^0-9]/g,'')+'_'+tipo;
+}
+// Arma la vista previa. existentes = PRUEBAS actuales (para detectar reemplazos)
+function valdArmarPreview(text, plantel, alias, existentes){
+  var L=valdLeerFilas(text), idx=valdIndexarPlantel(plantel);
+  var exIds={}; (existentes||[]).forEach(function(r){ if(r&&r.id) exIds[r.id]=1; });
+  var vistos={};
+  var items=L.filas.map(function(f){
+    var c=valdCruzar(f.nombre, idx, alias), estado, pid=null, via='';
+    if(!c) estado='sin_cruce';
+    else if(c.ambiguo) estado='ambiguo';
+    else { pid=c.pid; via=c.via; }
+    var id=pid?valdId(pid,f.fecha,f.hora,f.tipo):'';
+    if(pid){
+      if(vistos[id]) estado='duplicado_archivo'; else vistos[id]=1;
+      if(!estado) estado = exIds[id] ? 'reemplaza' : 'nuevo';
+    }
+    var incompleto = (f.reps==null || f.reps<3);
+    return {linea:f.linea,nombre:f.nombre,fecha:f.fecha,hora:f.hora,tipo:f.tipo,reps:f.reps,
+            ladoAsim:f.ladoAsim,metricas:f.metricas,pid:pid,via:via,id:id,estado:estado,
+            incompleto:incompleto, incluir:(estado==='nuevo'||estado==='reemplaza')};
+  });
+  var fechas={}; items.forEach(function(it){ fechas[it.fecha]=(fechas[it.fecha]||0)+1; });
+  return {items:items, avisos:L.avisos, fechas:fechas};
+}
+// Registro final a guardar en PRUEBAS
+function valdRegistro(it, etiqueta){
+  return {
+    id:it.id, tipo:it.tipo, pid:it.pid, fecha:it.fecha, hora:it.hora, mom:'pre',
+    metricas:it.metricas, val:(it.metricas.altura!=null?it.metricas.altura:null),
+    reps:it.reps, incompleto:!!it.incompleto, ladoAsim:it.ladoAsim,
+    etiquetaDia:etiqueta, familia:valdFamilia(etiqueta), obs:'', fuente:'vald-csv'
+  };
+}
+
+// ── Interfaz: vista previa antes de guardar ─────────────────────────────
+function valdAliasGet(){ try{ return JSON.parse(localStorage.getItem('bfc_vald_alias')||'{}')||{}; }catch(e){ return {}; } }
+function valdFechaCorta(f){
+  var m=String(f).match(/^(\d{4})-(\d{2})-(\d{2})$/); if(!m) return f;
+  var meses=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  return (+m[3])+' '+meses[(+m[2])-1]+' '+m[1];
+}
+function valdImpIniciar(text){
+  var plantel = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
+  var alias = valdAliasGet();
+  var prev = valdArmarPreview(text, plantel, alias, safeArr(PRUEBAS));
+  if(!prev.items.length){
+    var st=document.getElementById('neuro-import-status');
+    if(st) st.innerHTML="<span style='color:#ef4444;'>El archivo no tiene pruebas reconocibles.</span>";
+    return;
+  }
+  var etq={}; Object.keys(prev.fechas).forEach(function(f){ etq[f]=''; });
+  window._valdImp = {prev:prev, etq:etq, plantel:plantel, alias:alias};
+  valdImpRender();
+}
+function valdImpReeval(it){
+  var ex={}; safeArr(PRUEBAS).forEach(function(r){ if(r&&r.id) ex[r.id]=1; });
+  if(!it.pid){ it.estado='sin_cruce'; it.id=''; it.incluir=false; return; }
+  it.id=valdId(it.pid,it.fecha,it.hora,it.tipo);
+  var dup=window._valdImp.prev.items.some(function(o){ return o!==it && o.id===it.id && o.incluir; });
+  it.estado = dup ? 'duplicado_archivo' : (ex[it.id]?'reemplaza':'nuevo');
+  it.incluir = !dup;
+}
+function valdImpAsignar(linea, pid){
+  var it=window._valdImp.prev.items.filter(function(x){return x.linea===linea;})[0]; if(!it) return;
+  it.pid = pid||null; it.via = pid?'manual':'';
+  valdImpReeval(it); valdImpRender();
+}
+function valdImpIncluir(linea, v){
+  var it=window._valdImp.prev.items.filter(function(x){return x.linea===linea;})[0]; if(it) it.incluir=!!v;
+  valdImpRender();
+}
+function valdImpEtiqueta(fecha, v){ window._valdImp.etq[fecha]=v; valdImpRender(); }
+function valdImpRender(){
+  var S=window._valdImp, prev=S.prev, items=prev.items;
+  var cnt={nuevo:0,reemplaza:0,sin:0,inc:0,sel:0};
+  items.forEach(function(it){
+    if(it.estado==='sin_cruce'||it.estado==='ambiguo') cnt.sin++;
+    if(it.incluir){ cnt.sel++; if(it.estado==='reemplaza') cnt.reemplaza++; else cnt.nuevo++; if(it.incompleto) cnt.inc++; }
+  });
+  var th="padding:6px 8px;text-align:left;font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.04em;border-bottom:1px solid rgba(255,255,255,.08);white-space:nowrap;";
+  var td="padding:6px 8px;font-size:11px;color:#cbd5e1;border-bottom:1px solid rgba(255,255,255,.05);white-space:nowrap;";
+  var ico={ok:"<svg width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M5 12l5 5L20 7'/></svg>",
+           warn:"<svg width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 4l9 16H3z'/><path d='M12 10v4M12 17.5v.01'/></svg>"};
+  var h="<div style='font-size:14px;font-weight:800;color:#fff;margin-bottom:2px;'>Importar evaluaciones VALD</div>"
+    +"<div style='font-size:11px;color:#94a3b8;margin-bottom:12px;'>Revisa la vista previa. Nada se guarda hasta que confirmes.</div>";
+  // Etiqueta de día por fecha
+  h+="<div style='background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:10px 12px;margin-bottom:12px;'>"
+    +"<div style='font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px;'>Día del microciclo de cada fecha</div>";
+  Object.keys(prev.fechas).sort().forEach(function(f){
+    var sel="<select onchange=\"valdImpEtiqueta('"+f+"',this.value)\" style='background:#0f172a;color:#e2e8f0;border:1px solid rgba(255,255,255,.15);border-radius:6px;padding:4px 8px;font-size:11px;'>"
+      +"<option value=''>Elegir…</option>"+VALD_ETIQ.map(function(e){ return "<option value='"+e+"'"+(S.etq[f]===e?" selected":"")+">"+e+"</option>"; }).join('')+"</select>";
+    h+="<div style='display:flex;align-items:center;gap:10px;margin:4px 0;font-size:11px;color:#cbd5e1;'><span style='min-width:92px;'>"+valdFechaCorta(f)+"</span><span style='color:#64748b;min-width:70px;'>"+prev.fechas[f]+(prev.fechas[f]===1?" prueba":" pruebas")+"</span>"+sel+(S.etq[f]?"<span style='color:#64748b;'>familia: "+({post:'post-partido',fresca:'fresca',sinpartido:'sin partido'}[valdFamilia(S.etq[f])])+"</span>":"<span style='color:#f59e0b;'>obligatorio</span>")+"</div>";
+  });
+  h+="</div>";
+  // Tabla
+  h+="<div style='max-height:300px;overflow:auto;border:1px solid rgba(255,255,255,.08);border-radius:8px;'><table style='border-collapse:collapse;width:100%;'><thead><tr>"
+    +["","Jugador del archivo","Jugador del sistema","Fecha","Hora","Saltos","Altura","RSImod","T. contr.","Estado"].map(function(t){return "<th style='"+th+"'>"+t+"</th>";}).join('')+"</tr></thead><tbody>";
+  var plSorted=S.plantel.slice().sort(function(a,b){ return ((a.apellido||'')+(a.nombre||'')).localeCompare((b.apellido||'')+(b.nombre||'')); });
+  items.forEach(function(it){
+    var m=it.metricas, estado, col;
+    if(it.estado==='sin_cruce'){ estado='Sin cruce'; col='#ef4444'; }
+    else if(it.estado==='ambiguo'){ estado='Ambiguo'; col='#ef4444'; }
+    else if(it.estado==='duplicado_archivo'){ estado='Repetida'; col='#f59e0b'; }
+    else if(it.estado==='reemplaza'){ estado='Reemplaza'; col='#f59e0b'; }
+    else { estado='Nueva'; col='#22c55e'; }
+    var sis;
+    if(it.pid){
+      var p=S.plantel.filter(function(x){return x.id===it.pid;})[0];
+      sis=escHtml(p?((p.apellido||'')+' '+(p.nombre||'')).trim():String(it.pid))+(it.via==='alias'?" <span style='color:#64748b;'>(alias)</span>":it.via==='manual'?" <span style='color:#64748b;'>(se guarda alias)</span>":"");
+    } else {
+      sis="<select onchange=\"valdImpAsignar("+it.linea+",this.value)\" style='background:#0f172a;color:#e2e8f0;border:1px solid rgba(239,68,68,.5);border-radius:6px;padding:3px 6px;font-size:11px;max-width:190px;'><option value=''>Asignar jugador…</option>"
+        +plSorted.map(function(p){ return "<option value='"+escHtml(String(p.id))+"'>"+escHtml(((p.apellido||'')+' '+(p.nombre||'')).trim())+"</option>"; }).join('')+"</select>";
+    }
+    var sal = it.reps==null?'?':it.reps;
+    var salTxt = it.incompleto ? "<span style='color:#f59e0b;display:inline-flex;align-items:center;gap:3px;'>"+ico.warn+sal+"</span>" : String(sal);
+    h+="<tr><td style='"+td+"'><input type='checkbox' "+(it.incluir?'checked':'')+((it.pid&&it.estado!=='duplicado_archivo')?'':' disabled')+" onchange='valdImpIncluir("+it.linea+",this.checked)'></td>"
+      +"<td style='"+td+"'>"+escHtml(it.nombre)+"</td><td style='"+td+"'>"+sis+"</td><td style='"+td+"'>"+valdFechaCorta(it.fecha)+"</td><td style='"+td+"'>"+escHtml(it.hora)+"</td>"
+      +"<td style='"+td+"'>"+salTxt+"</td><td style='"+td+"'>"+(m.altura!=null?m.altura:'-')+"</td><td style='"+td+"'>"+(m.rsiMod!=null?m.rsiMod:'-')+"</td><td style='"+td+"'>"+(m.tContr!=null?m.tContr:'-')+"</td>"
+      +"<td style='"+td+"color:"+col+";font-weight:700;'>"+estado+"</td></tr>";
+  });
+  h+="</tbody></table></div>";
+  // Resumen
+  var faltan = Object.keys(prev.fechas).filter(function(f){ return !S.etq[f] && items.some(function(it){return it.fecha===f&&it.incluir;}); });
+  h+="<div style='margin-top:10px;font-size:11px;color:#94a3b8;line-height:1.6;'>"
+    +"<strong style='color:#e2e8f0;'>"+cnt.sel+" a guardar</strong>: "+cnt.nuevo+" nuevas, "+cnt.reemplaza+" reemplazan una existente"
+    +(cnt.inc?", <span style='color:#f59e0b;'>"+cnt.inc+" con menos de 3 saltos (incompletas)</span>":"")
+    +(cnt.sin?"<br><span style='color:#ef4444;'>"+cnt.sin+" sin jugador asignado: no se guardan. Asígnalas arriba para crear el alias.</span>":"")
+    +(prev.avisos.length?"<br>"+prev.avisos.slice(0,3).map(escHtml).join('<br>'):"")
+    +(faltan.length?"<br><span style='color:#f59e0b;'>Falta elegir el día del microciclo de: "+faltan.map(valdFechaCorta).join(', ')+"</span>":"")
+    +"</div>";
+  var puede = cnt.sel>0 && !faltan.length;
+  var btn="padding:9px 16px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:#e2e8f0;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;";
+  h+="<div style='display:flex;gap:8px;margin-top:12px;'>"
+    +"<button "+(puede?"":"disabled ")+"onclick='valdImpConfirmar()' style='"+btn+(puede?"":"opacity:.4;cursor:not-allowed;")+"'>"+ico.ok+"Confirmar e importar</button>"
+    +"<button onclick='closeModal()' style='"+btn+"margin-left:auto;background:transparent;color:#94a3b8;'>Cancelar</button></div>";
+  showModal(h);
+}
+function valdImpConfirmar(){
+  var S=window._valdImp; if(!S) return;
+  var items=S.prev.items.filter(function(it){ return it.incluir && it.pid; });
+  var faltan = items.filter(function(it){ return !S.etq[it.fecha]; });
+  if(!items.length||faltan.length){ toast('Falta elegir el día del microciclo'); return; }
+  if(!Array.isArray(PRUEBAS)) PRUEBAS = safeArr(PRUEBAS);
+  var nuevas=0, reempl=0;
+  items.forEach(function(it){
+    var reg=valdRegistro(it, S.etq[it.fecha]);
+    var i=PRUEBAS.findIndex(function(r){ return r && r.id===reg.id; });
+    if(i>=0){ PRUEBAS[i]=reg; reempl++; } else { PRUEBAS.push(reg); nuevas++; }
+  });
+  // alias aprobados por el usuario (asignación manual en la vista previa)
+  var al=valdAliasGet(), nuevosAl=0;
+  S.prev.items.forEach(function(it){ if(it.via==='manual' && it.pid){ al[valdNormTxt(it.nombre)]=it.pid; nuevosAl++; } });
+  if(nuevosAl){
+    try{ localStorage.setItem('bfc_vald_alias', JSON.stringify(al)); }catch(e){}
+    try{ if(window.fbDB) window.fbDB.ref('bfc/vald_alias').set(al); }catch(e){}
+  }
+  try{ localStorage.setItem('bfc_pruebas', JSON.stringify(PRUEBAS)); }catch(e){}
+  try{ localStorage.setItem('BFC_PRUEBAS', JSON.stringify(PRUEBAS)); }catch(e){}
+  fbGuardar();
+  window._valdImp=null;
+  closeModal();
+  toast(nuevas+' evaluaciones nuevas, '+reempl+' reemplazadas');
+  if(typeof renderNeuro==='function'){ try{ renderNeuro(); }catch(e){} }
+}
+
 function neuroParseCSV(text){
+  // v.158: si es un export de ForceDecks (VALD Hub), usa el importador con vista previa
+  if(valdEsExport(text)){ valdImpIniciar(text); return; }
   var lines = text.split(/\r?\n/).filter(function(l){ return l.trim(); });
   if(lines.length<2){ var st=document.getElementById('neuro-import-status'); if(st) st.innerHTML="<span style='color:#ef4444;'>❌ El CSV está vacío</span>"; return; }
   var headers = lines[0].split(',').map(function(h){ return h.trim().toLowerCase().replace(/["""]/g,''); });
