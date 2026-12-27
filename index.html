@@ -3485,7 +3485,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.174';
+var BFC_APP_VERSION = '20261213.175';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -11433,16 +11433,15 @@ function renderProgramacion() {
       return tot + regsP.reduce(function(a,r){return a+(r.ua||0);},0);
     },0);
 
-    // Alertas ACWR >1.3 (solo jugadores con historial suficiente — ≥14 días con carga)
-    var nAlertas = acwrList2.filter(function(v){return v>1.3;}).length;
-    // Cuántos quedaron sin ACWR calculable (historial insuficiente)
-    var nSinHistorial = plantelProg.filter(function(p){
-      var regsP = safeArr(CI_DB).filter(function(r){return r.pid===p.id||r.jugadorId===p.id;});
-      return ciACWR(regsP,todayStr).acwr===null;
-    }).length;
+    // v.175: Alertas unificadas (misma fuente que el Dashboard: alertasJugador). Informan, no cambian la disponibilidad.
+    var _alR = alertaResumenPlantel(plantelProg);
+    var nAlertas = _alR.alerta;
+    var _alSrc = {ACWR:0, Wellness:0, CMJ:0};
+    _alR.filas.forEach(function(f){ if(f.a.estadoAlerta==='alerta') f.a.fuentes.forEach(function(x){ if(_alSrc[x]!==undefined) _alSrc[x]++; }); });
+    var _alDesglose = ['ACWR','Wellness','CMJ'].filter(function(k){return _alSrc[k]>0;}).map(function(k){return k+' '+_alSrc[k];}).join(' · ');
 
     // Sin datos: no mostrar el panel
-    if(avgAcwr2===null && avgBProg===null && uaSemEq===0) return;
+    if(avgAcwr2===null && avgBProg===null && uaSemEq===0 && nAlertas===0) return;
 
     var acwrCol2 = avgAcwr2===null ? '#b9c9dc' : (avgAcwr2>1.5 ? '#fca5a5' : (avgAcwr2>1.3 ? '#fcd34d' : '#e2e8f0'));
     // punto: verde = zona óptima (0.8–1.3); ámbar = fuera de zona (<0.8 o 1.3–1.5); rojo = riesgo (>1.5)
@@ -11494,10 +11493,10 @@ function renderProgramacion() {
     // Alertas — solo rojo si hay alertas reales, si no gris neutro
     var alertaCol = nAlertas>0 ? '#fca5a5' : '#e2e8f0';
     h += "<div style='flex:1;min-width:90px;background:#192036;border:1px solid "+(nAlertas>0?'rgba(239,68,68,.3)':'rgba(0,212,255,.12)')+";border-radius:10px;padding:10px 12px;text-align:center;cursor:pointer;' onclick=\"irA('dashboard');setTimeout(function(){window._dbTab='alertas';renderDashboard();},200);\">";
-    h += "<div style='font-size:9px;color:#b9c9dc;font-weight:700;text-transform:uppercase;margin-bottom:3px;'>Alertas ACWR</div>";
+    h += "<div style='font-size:9px;color:#b9c9dc;font-weight:700;text-transform:uppercase;margin-bottom:3px;'>Alertas</div>";
     h += "<div style='font-size:22px;font-weight:900;color:"+alertaCol+";'>"+nAlertas+"</div>";
-    h += "<div style='"+_subSt+"'>"+_pdot(nAlertas>0?'#f87171':'#4ade80')+(nAlertas>0?'jugadores >1.3':'Sin alertas')+"</div>";
-    if(nSinHistorial>0) h += "<div style='font-size:7px;color:#9fb2c8;margin-top:3px;'>"+nSinHistorial+" sin historial</div>";
+    h += "<div style='"+_subSt+"'>"+_pdot(nAlertas>0?'#f87171':'#4ade80')+(nAlertas>0?(nAlertas===1?'jugador':'jugadores'):'Sin alertas')+"</div>";
+    if(_alDesglose) h += "<div style='font-size:8px;color:#b9c9dc;font-weight:700;margin-top:3px;'>"+_alDesglose+"</div>";
     h += "</div>";
 
     h += "</div></div></div>";
