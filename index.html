@@ -3485,7 +3485,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.175';
+var BFC_APP_VERSION = '20261213.176';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -9043,6 +9043,7 @@ function renderJornada(){
   // Bug fix: SES_DB_RAW se usa antes de la declaración local — declarar aquí al inicio
   var SES_DB_RAW = []; try{ SES_DB_RAW = JSON.parse(localStorage.getItem('bfc_ses_hist')||'[]')||[]; }catch(e){}
   var paso = window._jornadaPaso || 'sesion';
+  if(paso==='evaluacion'){ paso='sesion'; window._jornadaPaso='sesion'; } // v.176: el paso Evaluación PRE ya no existe
   // plantelAll = plantel fijo + jugadoresExtra de la sesión de entrenamiento activa (invitados)
   var plantelAll = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   if(typeof sesData !== 'undefined' && sesData && safeArr(sesData.jugadoresExtra).length){
@@ -9111,9 +9112,6 @@ function renderJornada(){
   }
 
   // ── BARRA DE 5 PASOS ──────────────────────────────────────────────
-  var evalDB = {};
-  try{ var ev=localStorage.getItem('BFC_EVAL_PRE'); if(ev) evalDB=JSON.parse(ev)||{}; }catch(e){}
-  var evalHoy = evalDB[fechaEfectiva] ? Object.keys(evalDB[fechaEfectiva]).filter(function(k){ return k!=='_loaded'; }).length : 0;
   // ── Sin sesión activa: mostrar solo el panel de sesiones, sin barra de pasos ──
   if(!sesActiva){
     h += jornadaSesionesPanel();
@@ -9132,7 +9130,6 @@ function renderJornada(){
   var pasos = [
     {k:'sesion',     l:'Sesión',        icon:'cal', done: !!sesActiva},
     {k:'wellness',   l:'Wellness PRE',  icon:'sun', done: bWell.length>=Math.ceil(totalJug*0.5)},
-    {k:'evaluacion', l:'Evaluación PRE',icon:'flask', done: evalHoy>=Math.ceil(totalJug*0.5)},
     {k:'rpe',        l:'RPE POST',      icon:'dumb', done: bRpe.length>=Math.ceil(totalJug*0.5)},
     {k:'gps',        l:'GPS',           icon:'sat', done: gpsHoy.length>0},
     {k:'grupos',     l:'Grupos',        icon:'users', done: _gruposDone},
@@ -9169,11 +9166,8 @@ function renderJornada(){
       h += jornadaAnalisisPRE(plantelAll, fechaEfectiva);
     }
 
-  } else if(paso==='evaluacion'){
-    h += jornadaEvaluacionPRE(plantelAll, fechaEfectiva);
-
   } else if(paso==='rpe'){
-    // ── Info modo UA (configurado en Paso 5 GPS) ──────
+    // ── Info modo UA (configurado en Paso 4 GPS) ──────
     var _jSinGPS = window._ciSinGPS || false;
     var _jTiempoSes = parseInt(window._ciTiempoExtra)||0;
     h += "<div style='background:rgba(0,212,255,.07);border:1px solid rgba(0,212,255,.18);border-radius:12px;padding:10px 16px;margin-bottom:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;'>";
@@ -9182,10 +9176,10 @@ function renderJornada(){
       h += "<span style='font-size:11px;color:#e2e8f0;font-weight:700;display:inline-flex;align-items:center;gap:6px;'>"+_plIc('nogps',12)+" Sin GPS";
       if(_jTiempoSes>0) h += " — "+_jTiempoSes+" min sesión";
       h += "</span>";
-      h += "<span style='font-size:10px;color:#7f93aa;'>+ tiempo sala por grupo (Paso 6)</span>";
+      h += "<span style='font-size:10px;color:#7f93aa;'>+ tiempo sala por grupo (Paso 5)</span>";
     } else {
       h += "<span style='font-size:11px;color:#e2e8f0;font-weight:700;display:inline-flex;align-items:center;gap:6px;'>"+_plIc('sat',12)+" Con GPS</span>";
-      h += "<span style='font-size:10px;color:#7f93aa;'>tiempo GPS individual + tiempo sala por grupo (Paso 6)</span>";
+      h += "<span style='font-size:10px;color:#7f93aa;'>tiempo GPS individual + tiempo sala por grupo (Paso 5)</span>";
     }
     h += "<a href='#' onclick='window._jornadaPaso=\"gps\";renderJornada();return false;' style='font-size:10px;color:#00d4ff;font-weight:700;margin-left:auto;display:inline-flex;align-items:center;gap:5px;'>"+_plIc('pencil',11)+" Cambiar en Paso 5</a>";
     h += "</div>";
@@ -9239,7 +9233,7 @@ function renderJornada(){
       h += "<div style='background:#141b2e;border:1px solid rgba(0,212,255,.12);border-radius:16px;padding:20px;text-align:center;'>";
       h += "<div style='margin-bottom:8px;color:#9fb2c8;'>"+_plIc('nogps',28)+"</div>";
       h += "<div style='font-size:13px;font-weight:800;color:#e2e8f0;margin-bottom:6px;'>Sesión sin GPS</div>";
-      h += "<div style='font-size:11px;color:#9fb2c8;line-height:1.6;'>Ingresa el tiempo total de la sesión arriba.<br>En el Paso 6 (Grupos) puedes configurar el tiempo de sala por grupo.</div>";
+      h += "<div style='font-size:11px;color:#9fb2c8;line-height:1.6;'>Ingresa el tiempo total de la sesión arriba.<br>En el Paso 5 (Grupos) puedes configurar el tiempo de sala por grupo.</div>";
       h += "</div>";
     }
 
@@ -9254,26 +9248,27 @@ function renderJornada(){
 // ── Análisis PRE-sesión inline (después de registrar wellness) ─────────────
 function jornadaAnalisisPRE(plantelAll, fechaEf){
   var hoy = fechaEf || TODAY;
-  var listos=[], precaucion=[], alerta=[], sinDatos=[];
+  // v.176: grupos por alertas informativas (misma fuente que el Dashboard); no son disponibilidad.
+  var sinAlerta=[], conAlerta=[], sinDatos=[];
   plantelAll.forEach(function(j){
+    var _al = alertasJugador(j.id);
     var bHoy = safeArr(BIEN).filter(function(b){ return (b.pid===j.id||b.jugadorId===j.id)&&b.fecha===hoy&&(b.sueno||b.fatiga); });
-    if(!bHoy.length){ sinDatos.push(j); return; }
-    var sc = bienScore6(bHoy[bHoy.length-1]);
-    if(sc===null){ sinDatos.push(j); return; }
-    if(sc>=7) listos.push({j:j,sc:sc});
-    else if(sc>=5) precaucion.push({j:j,sc:sc});
-    else alerta.push({j:j,sc:sc});
+    var sc = bHoy.length ? bienScore6(bHoy[bHoy.length-1]) : null;
+    var item = {j:j, sc:sc, al:_al};
+    if(_al.estadoAlerta==='alerta') conAlerta.push(item);
+    else if(_al.estadoAlerta==='sin_alerta') sinAlerta.push(item);
+    else sinDatos.push(item);
   });
 
   var h = "<div style='margin-top:20px;border-top:1px solid rgba(0,212,255,.10);padding-top:20px;'>";
   h += "<div style='font-size:10px;font-weight:800;color:#b9c9dc;text-transform:uppercase;letter-spacing:.10em;display:flex;align-items:center;gap:7px;margin-bottom:16px;'>"+_plIc('chart',13)+" Análisis PRE-sesión</div>";
 
-  // Semáforo 3 columnas
+  // Grupos de alertas (3 columnas)
   h += "<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:20px;'>";
   [
-    {label:'Listos',    dot:'#22c55e', list:listos,    bg:'rgba(34,197,94,.08)', bc:'rgba(34,197,94,.25)',  col:'#4ade80', desc:'Score ≥ 7 — sin restricciones'},
-    {label:'Precaución',dot:'#f59e0b', list:precaucion,bg:'rgba(234,179,8,.08)', bc:'rgba(234,179,8,.25)',  col:'#fbbf24', desc:'Score 5-7 — monitorear hoy'},
-    {label:'Alerta',    dot:'#ef4444', list:alerta,    bg:'rgba(239,68,68,.08)', bc:'rgba(239,68,68,.25)',  col:'#f87171', desc:'Score < 5 — intervención necesaria'},
+    {label:'Sin alerta', dot:'#22c55e', list:sinAlerta, bg:'rgba(34,197,94,.08)',  bc:'rgba(34,197,94,.25)',  col:'#4ade80', desc:'Con datos y sin alertas', modo:'sc'},
+    {label:'Con alerta', dot:'#ef4444', list:conAlerta, bg:'rgba(239,68,68,.08)',  bc:'rgba(239,68,68,.25)',  col:'#f87171', desc:'Al menos una fuente en alerta · informa, no cambia la disponibilidad', modo:'fuentes'},
+    {label:'Sin datos',  dot:'#64748b', list:sinDatos,  bg:'rgba(100,116,139,.08)',bc:'rgba(100,116,139,.25)',col:'#94a3b8', desc:'Sin dato reciente', modo:'ninguno'}
   ].forEach(function(g){
     h += "<div style='background:"+g.bg+";border:1px solid "+g.bc+";border-radius:14px;padding:14px;'>";
     h += "<div style='font-size:12px;font-weight:800;color:"+g.col+";margin-bottom:4px;display:flex;align-items:center;gap:7px;'><i style='width:8px;height:8px;border-radius:50%;background:"+g.dot+";display:inline-block;'></i>"+g.label+" ("+g.list.length+")</div>";
@@ -9283,9 +9278,10 @@ function jornadaAnalisisPRE(plantelAll, fechaEf){
         var nm = nomChipDesambiguar(item.j, plantelAll);
         var nmFull = ((item.j.nombre||item.j.name||'')+(item.j.apellido||item.j.lastname?' '+(item.j.apellido||item.j.lastname):''))||nm;
         var jid = item.j.id||item.j._id||'';
-        h += "<div onclick='jornadaWellnessDetalle(\""+escHtml(jid)+"\",\""+escHtml(nmFull)+"\")' style='display:flex;justify-content:space-between;padding:5px 6px;border-bottom:1px solid rgba(0,212,255,.14);cursor:pointer;border-radius:7px;transition:background .15s;' onmouseover=\"this.style.background='rgba(0,212,255,.06)'\" onmouseout=\"this.style.background='transparent'\">";
+        var der = g.modo==='fuentes' ? item.al.fuentes.join(' · ') : (g.modo==='sc' && item.sc!==null ? item.sc+"/10" : '');
+        h += "<div onclick='jornadaWellnessDetalle(\""+escHtml(jid)+"\",\""+escHtml(nmFull)+"\")' style='display:flex;justify-content:space-between;gap:8px;padding:5px 6px;border-bottom:1px solid rgba(0,212,255,.14);cursor:pointer;border-radius:7px;transition:background .15s;' onmouseover=\"this.style.background='rgba(0,212,255,.06)'\" onmouseout=\"this.style.background='transparent'\">";
         h += "<span style='font-size:11px;color:#e2e8f0;'>"+escHtml(nm)+"</span>";
-        h += "<span style='font-size:11px;font-weight:800;color:"+g.col+";'>"+item.sc+"/10 <span style='font-size:9px;color:#7f93aa;font-weight:600;'>→</span></span></div>";
+        h += "<span style='font-size:11px;font-weight:800;color:"+g.col+";text-align:right;'>"+escHtml(der)+" <span style='font-size:9px;color:#7f93aa;font-weight:600;'>→</span></span></div>";
       });
     } else {
       h += "<div style='font-size:11px;color:#5f7390;'>Ninguno</div>";
@@ -9542,7 +9538,7 @@ function jornadaEliminarSesion(sesId){
   detalle += '• '+cntR+' registro(s) de RPE\n';
   detalle += '• '+cntCIConf+' registro(s) de carga interna\n';
   detalle += '• '+cntCargaConf+' registro(s) de GPS/carga externa\n';
-  detalle += '• '+cntEvalConf+' evaluación(es) pre-sesión\n';
+  if(cntEvalConf>0) detalle += '• '+cntEvalConf+' evaluación(es) pre-sesión\n';
   detalle += '\nEsta acción no se puede deshacer.';
   if(!confirm('¿Eliminar la jornada "'+ses.nombre+'" ('+ses.fecha+')?'+detalle)) return;
   // Eliminar la sesión
@@ -9867,8 +9863,6 @@ function jornadaSesionesPanel(){
     var cntRA = safeArr(BIEN).filter(function(b){ return b.fecha===activa.fecha&&b.rpe_post>0; }).length;
     var gpsDA=[]; try{ var gdA=localStorage.getItem('BFC_GPS_CAT'); if(gdA) gpsDA=JSON.parse(gdA)||[]; }catch(ee){}
     var cntGA = safeArr(gpsDA).filter(function(r){ return r.fecha===activa.fecha; }).length;
-    var evalDA={}; try{ var evA=localStorage.getItem('BFC_EVAL_PRE'); if(evA) evalDA=JSON.parse(evA)||{}; }catch(ee){}
-    var cntEA = evalDA[activa.fecha] ? Object.keys(evalDA[activa.fecha]).filter(function(k){return k!=='_loaded';}).length : 0;
     h += "<div style='background:#192036;border:1px solid rgba(0,212,255,.2);border-radius:12px;padding:14px 16px;margin-bottom:14px;'>";
     h += "<div style='display:flex;align-items:center;gap:8px;margin-bottom:10px;'>";
     h += "<div style='width:8px;height:8px;border-radius:50%;background:#00d4ff;box-shadow:0 0 8px rgba(0,212,255,.6);flex-shrink:0;'></div>";
@@ -9881,13 +9875,11 @@ function jornadaSesionesPanel(){
     h += "<span style='font-size:10px;padding:4px 10px;border-radius:8px;background:#10162b;border:1px solid rgba(0,212,255,.12);font-weight:700;color:"+(cntWA>0?'#e2e8f0':'#7f93aa')+";'>"+cntWA+" wellness</span>";
     h += "<span style='font-size:10px;padding:4px 10px;border-radius:8px;background:#10162b;border:1px solid rgba(0,212,255,.12);font-weight:700;color:"+(cntRA>0?'#e2e8f0':'#7f93aa')+";'>"+cntRA+" RPE</span>";
     h += "<span style='font-size:10px;padding:4px 10px;border-radius:8px;background:#10162b;border:1px solid rgba(0,212,255,.12);font-weight:700;color:"+(cntGA>0?'#e2e8f0':'#7f93aa')+";'>"+cntGA+" GPS</span>";
-    h += "<span style='font-size:10px;padding:4px 10px;border-radius:8px;background:#10162b;border:1px solid rgba(0,212,255,.12);font-weight:700;color:"+(cntEA>0?'#e2e8f0':'#7f93aa')+";'>"+cntEA+" eval PRE</span>";
     h += "</div>";
     // Botones de acción rápida
     h += "<div style='display:flex;gap:6px;flex-wrap:wrap;'>";
     h += "<button onclick=\"jornadaRenombrar('"+activa.id+"')\" style='padding:6px 12px;border-radius:9px;border:1px solid rgba(0,212,255,.22);background:#10162b;color:#b9c9dc;font-size:10px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;'>"+_plIc('pencil',12)+" Renombrar</button>";
     h += "<button onclick=\"window._jornadaPaso='gps';renderJornada()\" style='padding:6px 12px;border-radius:9px;border:1px solid rgba(0,212,255,.22);background:#10162b;color:#b9c9dc;font-size:10px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;'>"+_plIc('up',12)+" "+(cntGA>0?'Reimportar GPS':'Importar GPS')+"</button>";
-    h += "<button onclick=\"window._jornadaPaso='evaluacion';renderJornada()\" style='padding:6px 12px;border-radius:9px;border:1px solid rgba(0,212,255,.22);background:#10162b;color:#b9c9dc;font-size:10px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;'>"+_plIc('up',12)+" "+(cntEA>0?'Reimportar Eval PRE':'Importar Eval PRE')+"</button>";
     h += "<button data-sid='"+activa.id+"' onclick='jornadaEliminarSesion(this.dataset.sid)' style='padding:6px 12px;border-radius:9px;border:1px solid rgba(239,68,68,.35);background:#10162b;color:#f87171;font-size:10px;font-weight:700;cursor:pointer;margin-left:auto;display:inline-flex;align-items:center;gap:6px;'>"+_plIc('trash',12)+" Eliminar jornada</button>";
     h += "</div>";
     h += "</div>";
@@ -10277,7 +10269,7 @@ function jornadaDisponibilidad(plantelAll, fechaEf){
   h += "<button onclick='jornadaExportarDisponibilidad()' style='background:#10162b;border:1px solid rgba(0,212,255,.22);color:#b9c9dc;border-radius:9px;padding:7px 14px;font-size:11px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;'>"+_plIc('send',12)+" Enviar al técnico</button>";
   h += "</div><div style='overflow-x:auto;'><table style='width:100%;border-collapse:collapse;'>";
   h += "<thead><tr style='background:#10162b;'>";
-  ['Jugador','Pos','Wellness','RPE ayer','ACWR','Estado','Obs.'].forEach(function(th){
+  ['Jugador','Pos','Wellness','RPE ayer','ACWR','CMJ','Estado','Obs.'].forEach(function(th){
     h += "<th style='padding:9px 12px;text-align:left;font-size:9px;font-weight:700;color:#7f93aa;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;'>"+th+"</th>";
   });
   h += "</tr></thead><tbody>";
@@ -10290,20 +10282,11 @@ function jornadaDisponibilidad(plantelAll, fechaEf){
     var rpeAyer = bAyer.length ? bAyer[bAyer.length-1].rpe_post : null;
     var acwrObj = calcACWR(j.id);
     var acwr = acwrObj ? acwrObj.acwr : null;
-    var est = calcEstado3P(j.id);
-    // Verificar si hay decisión manual en evaluación PRE
-    var evalDB2={}; try{ var ev2=localStorage.getItem('BFC_EVAL_PRE'); if(ev2) evalDB2=JSON.parse(ev2)||{}; }catch(e){}
-    var evalJ2 = (evalDB2[hoy]||{})[j.id]||{};
-    var decManual = evalJ2.decision||'auto';
-    var semDot, semLbl;
-    if(decManual==='no_disp'){ semDot='#ef4444'; semLbl='No disp.'; }
-    else if(decManual==='precaucion'){ semDot='#f59e0b'; semLbl='Precaución'; }
-    else if(decManual==='disp'){ semDot='#22c55e'; semLbl='Apto'; }
-    else {
-      semDot = est.global==='ok'?'#22c55e':est.global==='warn'?'#f59e0b':'#ef4444';
-      semLbl = est.global==='ok'?'Apto':est.global==='warn'?'Duda':'No disp.';
-      if(!bHoy.length && !acwrObj){ semDot='#475569'; semLbl='Sin datos'; }
-    }
+    // v.176: el Estado es solo disponibilidad (estado médico + decisión técnica, igual que Plantilla). Wellness, carga y CMJ no lo modifican.
+    var _pe = plantillaEstado(j);
+    var semDot = _pe==='ok'?'#22c55e':_pe==='warn'?'#f59e0b':_pe==='lesion'?'#7c3aed':'#ef4444';
+    var semLbl = _pe==='ok'?'Apto':_pe==='warn'?'Duda':_pe==='lesion'?'Lesión':'No disp.';
+    var _ct = cmjTarjeta(j.id);
     var acwrCol = !acwr?'#64748b':acwr>1.5?'#ef4444':acwr>1.3?'#f97316':acwr>=0.8?'#22c55e':'#3b82f6';
     var bg = ri%2===0?'#141b2e':'#10162b';
     h += "<tr style='background:"+bg+";border-bottom:1px solid rgba(0,212,255,.06);'>";
@@ -10312,12 +10295,13 @@ function jornadaDisponibilidad(plantelAll, fechaEf){
     h += "<td style='padding:10px 12px;text-align:center;'>"+(sc!==null?"<span style='font-size:13px;font-weight:900;color:"+(sc>=7?'#22c55e':sc>=5?'#f59e0b':'#ef4444')+";'>"+sc+"</span><span style='font-size:9px;color:#7f93aa;'>/10</span>":"<span style='color:#5f7390;'>—</span>")+"</td>";
     h += "<td style='padding:10px 12px;text-align:center;'>"+(rpeAyer!==null?"<span style='font-size:13px;font-weight:700;color:#e2e8f0;'>"+rpeAyer+"</span><span style='font-size:9px;color:#7f93aa;'>/10</span>":"<span style='color:#5f7390;'>—</span>")+"</td>";
     h += "<td style='padding:10px 12px;text-align:center;'>"+(acwr?"<span style='font-size:13px;font-weight:800;color:"+acwrCol+";'>"+acwr+"</span>":"<span style='color:#5f7390;'>—</span>")+"</td>";
+    h += "<td style='padding:10px 12px;'>"+(_ct.hay?"<span style='display:inline-block;font-size:10px;font-weight:700;padding:2px 8px;border-radius:6px;background:"+_ct.color+"22;border:1px solid "+_ct.color+"55;color:"+_ct.color+";'>"+escHtml(_ct.valor)+"</span><div style='font-size:9px;color:#9fb2c8;margin-top:3px;'>"+escHtml(_ct.sub)+"</div>":"<span style='color:#5f7390;'>—</span>")+"</td>";
     h += "<td style='padding:10px 12px;'><span style='display:inline-flex;align-items:center;gap:5px;background:"+semDot+"22;border:1px solid "+semDot+"55;color:"+semDot+";font-size:10px;font-weight:700;padding:3px 10px;border-radius:99px;'>"+semLbl+"</span></td>";
     h += "<td style='padding:10px 12px;'><input placeholder='Observación…' style='background:#10162b;border:1px solid rgba(0,212,255,.15);border-radius:8px;padding:5px 10px;color:#e2e8f0;font-size:11px;width:140px;' id='obs-"+j.id+"'></td>";
     h += "</tr>";
   });
   h += "</tbody></table></div></div>";
-  h += "<div style='background:#141b2e;border:1px solid rgba(0,212,255,.12);border-radius:12px;padding:12px 16px;font-size:11px;color:#9fb2c8;display:flex;gap:8px;align-items:flex-start;'><span style='color:#b9c9dc;flex:none;'>"+_plIc('info',13)+"</span><span>El estado se calcula cruzando wellness de hoy + ACWR. Para ajustar manualmente, usá el campo de observación.</span></div>";
+  h += "<div style='background:#141b2e;border:1px solid rgba(0,212,255,.12);border-radius:12px;padding:12px 16px;font-size:11px;color:#9fb2c8;display:flex;gap:8px;align-items:flex-start;'><span style='color:#b9c9dc;flex:none;'>"+_plIc('info',13)+"</span><span>El estado lo definen el médico y el cuerpo técnico. Wellness, ACWR y CMJ son alertas informativas y no lo modifican.</span></div>";
   return h;
 }
 
@@ -30833,6 +30817,7 @@ function renderCargaInterna(){
   if(window._ciTab==='individual') window._ciTab='jugador';
   if(window._ciTab==='semanas')    window._ciTab='tendencia';
   var tabAct = window._ciTab||'hoy';
+  if(tabAct==='evaluaciones') tabAct='hoy'; // v.176: la pestaña Evaluaciones ya no existe
 
   // v.91: mismo marco que Carga Externa (sin relleno ni tope de ancho propios, encabezado .ph y barra de pestañas segmentada)
   var h = "<div style='padding-bottom:18px;'>";
@@ -30841,12 +30826,11 @@ function renderCargaInterna(){
   h += "<div class='ph'><div><div class='ph-title'>Control de Carga Interna</div><div class='ph-sub'>RPE · Wellness · CMJ — percepción subjetiva y estado neuromuscular del equipo</div></div></div>";
   try{ if(typeof ciDupBanner==='function') h += ciDupBanner(); }catch(e){}
 
-  // ── TABS (4 tabs, activa = blanco) ──────────────────────────
+  // ── TABS (3 tabs, activa = blanco) ──────────────────────────
   var ciTabs = [
     {k:'hoy',          l:'Actividad'},
     {k:'tendencia',    l:'Tendencia'},
-    {k:'jugador',      l:'Jugador'},
-    {k:'evaluaciones', l:'Evaluaciones'}
+    {k:'jugador',      l:'Jugador'}
   ];
   // v.156: misma barra segmentada oscura en Carga Interna y Carga Externa (sin emojis)
   h += "<div style='display:flex;gap:2px;background:#10162b;border:1px solid rgba(0,212,255,.08);border-radius:10px;padding:3px;margin-bottom:16px;overflow-x:auto;'>";
@@ -30861,7 +30845,6 @@ function renderCargaInterna(){
   if(tabAct==='hoy')          h += ciTabHoy(plantel);
   if(tabAct==='tendencia')    h += ciTabTendencia(plantel);
   if(tabAct==='jugador')      h += ciTabJugador(plantel);
-  if(tabAct==='evaluaciones') h += ciTabEvaluaciones(plantel);
 
   h += "</div>";
   el.innerHTML = h;
@@ -34195,10 +34178,11 @@ function dispTabSemaforo(plantel, hoy){
 
   h += "<div style='background:#141b2e;border:1px solid rgba(0,212,255,.12);border-radius:16px;padding:18px 20px;margin-bottom:14px;margin-bottom:14px;padding:12px 16px;background:#141b2e;'>";
   h += "<div style='font-size:10px;font-weight:800;color:#b9c9dc;letter-spacing:.10em;text-transform:uppercase;margin-bottom:8px;display:flex;align-items:center;gap:7px;'>"+_plIc('flask',13)+" Metodología de Cruce — BFC 2027-I</div>";
-  h += "<div style='display:grid;grid-template-columns:repeat(3,1fr);gap:10px;'>";
+  h += "<div style='display:grid;grid-template-columns:repeat(4,1fr);gap:10px;'>";
   h += "<div style='font-size:10px;color:#9fb2c8;'><span style='color:#e2e8f0;font-weight:700;'>ACWR (7:28d)</span><br>Rico-González 2024 · Zona óptima 0.8–1.3</div>";
   h += "<div style='font-size:10px;color:#9fb2c8;'><span style='color:#e2e8f0;font-weight:700;'>Bienestar (5 ítems)</span><br>Hooper Index · Sueño + Dolor + Fatiga + Estrés + Disposición</div>";
-  h += "<div style='font-size:10px;color:#9fb2c8;'><span style='color:#e2e8f0;font-weight:700;'>RPE anterior</span><br>Foster 2001 · Percepción de esfuerzo última sesión (0–10)</div>";
+  h += "<div style='font-size:10px;color:#9fb2c8;'><span style='color:#e2e8f0;font-weight:700;'>RPE anterior</span><br>Foster 2001 · Percepción de esfuerzo última sesión (0–10) · dato informativo, no genera alerta</div>";
+  h += "<div style='font-size:10px;color:#9fb2c8;'><span style='color:#e2e8f0;font-weight:700;'>CMJ (VALD)</span><br>Comparado con la referencia propia del jugador (media de sus últimas 8 pruebas) · en calibración</div>";
   h += "</div></div>";
 
   h += "<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin-bottom:14px;'>";
@@ -34208,15 +34192,28 @@ function dispTabSemaforo(plantel, hoy){
     var dispEst = dispGetEstado(j.id, fecha);
     var dispInf = dispGetInfo(dispEst.estado);
     var cruce = cruzarBienestarCarga(j.id, fecha);
-    var neuro  = indexNeuromuscular(j.id);
+    // v.176: color y mensaje salen de la fuente única de alertas (hoy); en fechas pasadas se evalúa con los datos de esa fecha.
+    var _hoyS = (fecha===hoy);
+    var _A = _hoyS ? alertasJugador(j.id) : null;
+    var _bienV = _hoyS ? _A.wellness.valor : _bienV; if(_bienV===undefined) _bienV=null;
+    var _acwrV = _hoyS ? _A.acwr.valor : _acwrV; if(_acwrV===undefined) _acwrV=null;
+    var _fu=[], _peor=false, _estS;
+    if(_hoyS){
+      _fu=_A.fuentes.slice(); _peor=[_A.wellness.estado,_A.acwr.estado,_A.cmj.estado].indexOf('danger')>=0; _estS=_A.estadoAlerta;
+    } else {
+      if(_bienV!==null && _bienV<7){ _fu.push('Wellness'); if(_bienV<5) _peor=true; }
+      if(_acwrV!==null && _acwrV>1.3){ _fu.push('ACWR'); if(_acwrV>1.5) _peor=true; }
+      _estS = _fu.length ? 'alerta' : ((_bienV!==null||_acwrV!==null) ? 'sin_alerta' : 'sin_datos');
+    }
+    var _rk = _estS==='alerta' ? (_peor?'rojo':'amarillo') : (_estS==='sin_alerta'?'verde':'gris');
 
-    var bgCard = cruce.riesgo==='rojo'?'#fee2e2':cruce.riesgo==='amarillo'?'#fef9c3':'#f0fdf4';
-    var brCard = cruce.riesgo==='rojo'?'#ef4444':cruce.riesgo==='amarillo'?'#f59e0b':'#22c55e';
+    var bgCard = _rk==='rojo'?'#fee2e2':_rk==='amarillo'?'#fef9c3':_rk==='gris'?'#f1f5f9':'#f0fdf4';
+    var brCard = _rk==='rojo'?'#ef4444':_rk==='amarillo'?'#f59e0b':_rk==='gris'?'#64748b':'#22c55e';
 
     var fotoSem = j.foto
       ? "<div style='width:52px;height:52px;border-radius:50%;border:2.5px solid "+brCard+";overflow:hidden;flex-shrink:0;box-shadow:0 0 14px "+brCard+"60;'><img src='"+j.foto+"' style='width:100%;height:100%;object-fit:cover;'></div>"
       : "<div style='width:52px;height:52px;border-radius:50%;border:2.5px solid "+brCard+";display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:900;color:"+brCard+";background:"+brCard+"20;flex-shrink:0;'>"+ini(nombre)+"</div>";
-    var bgCard2 = cruce.riesgo==='rojo'?'rgba(239,68,68,.08)':cruce.riesgo==='amarillo'?'rgba(245,158,11,.08)':'rgba(16,185,129,.07)';
+    var bgCard2 = _rk==='rojo'?'rgba(239,68,68,.08)':_rk==='amarillo'?'rgba(245,158,11,.08)':_rk==='gris'?'rgba(100,116,139,.08)':'rgba(16,185,129,.07)';
     h += "<div style='background:"+bgCard2+";border:1.5px solid "+brCard+"40;border-radius:var(--r-lg);padding:12px;'>";
     h += "<div style='display:flex;align-items:center;gap:10px;margin-bottom:10px;'>";
     h += fotoSem;
@@ -34227,16 +34224,16 @@ function dispTabSemaforo(plantel, hoy){
     h += "<span title='"+dispEstadoLabel(dispEst.estado)+"' style='display:inline-flex;align-items:center;background:"+dispInf.bg+";color:"+dispInf.color+";padding:5px 7px;border-radius:99px;border:1px solid "+(dispInf.ring||dispInf.color)+"66;flex-shrink:0;'>"+_plIc(dispInf.ic,12)+"</span>";
     h += "</div>";
 
-    h += "<div style='display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px;'>";
+    h += "<div style='display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;margin-bottom:8px;'>";
 
-    var bienColor = cruce.bienScore===null?'#9fb2c8':cruce.bienScore>=7?'#22c55e':cruce.bienScore>=5?'#f59e0b':'#ef4444';
+    var bienColor = _bienV===null?'#9fb2c8':_bienV>=7?'#22c55e':_bienV>=5?'#f59e0b':'#ef4444';
     h += "<div style='text-align:center;background:#10162b;border-radius:var(--r-sm);padding:6px 4px;border:1px solid #10162b;'>";
-    h += "<div style='font-size:14px;font-weight:900;color:"+bienColor+";'>"+(cruce.bienScore!==null?cruce.bienScore.toFixed(1):'—')+"</div>";
+    h += "<div style='font-size:14px;font-weight:900;color:"+bienColor+";'>"+(_bienV!==null?_bienV.toFixed(1):'—')+"</div>";
     h += "<div style='font-size:8px;color:#9fb2c8;font-weight:600;'>BIENESTAR</div></div>";
 
-    var acwrInf = ciColorACWR(cruce.acwr);
+    var acwrInf = ciColorACWR(_acwrV);
     h += "<div style='text-align:center;background:#10162b;border-radius:var(--r-sm);padding:6px 4px;border:1px solid #10162b;'>";
-    h += "<div style='font-size:14px;font-weight:900;color:"+acwrInf.color+";'>"+(cruce.acwr!==null?cruce.acwr:'—')+"</div>";
+    h += "<div style='font-size:14px;font-weight:900;color:"+acwrInf.color+";'>"+(_acwrV!==null?_acwrV:'—')+"</div>";
     h += "<div style='font-size:8px;color:#9fb2c8;font-weight:600;'>ACWR</div></div>";
 
     // RPE anterior: buscar el último registro de BIEN con rpe_post para este jugador
@@ -34253,16 +34250,22 @@ function dispTabSemaforo(plantel, hoy){
     h += "<div style='font-size:14px;font-weight:900;color:"+rpeColor+";'>"+(rpeAnterior!==null?rpeAnterior:'—')+"</div>";
     h += "<div style='font-size:8px;color:#9fb2c8;font-weight:600;'>RPE ANT.</div></div>";
 
+    var _ct = _hoyS ? cmjTarjeta(j.id) : null;
+    h += "<div style='text-align:center;background:#10162b;border-radius:var(--r-sm);padding:6px 4px;border:1px solid #10162b;'>";
+    if(_ct && _ct.hay) h += "<div style='font-size:11px;font-weight:900;color:"+_ct.color+";padding-top:2px;'>"+escHtml(_ct.valor)+"</div>";
+    else h += "<div style='font-size:14px;font-weight:900;color:#9fb2c8;'>—</div>";
+    h += "<div style='font-size:8px;color:#9fb2c8;font-weight:600;'>CMJ</div>";
+    h += "<div style='font-size:8px;color:#9fb2c8;margin-top:1px;'>"+(_ct ? (_ct.hay ? escHtml(_ct.sub) : 'sin prueba') : 'solo hoy')+"</div>";
     h += "</div>";
 
-    if(cruce.alertas.length){
-      h += "<div style='font-size:10px;color:"+brCard+";font-weight:600;line-height:1.5;'>";
-      cruce.alertas.forEach(function(a){ h += "<div style='display:flex;gap:5px;align-items:flex-start;'><span style='flex-shrink:0;display:inline-flex;margin-top:1px;'>"+_plIc('warn',11)+"</span><span>"+String(a).replace(/^[^A-Za-zÁÉÍÓÚÑ>]+\s*/,'')+"</span></div>"; });
-      h += "</div>";
-    } else if(rpeAnterior!==null && rpeAnterior>=8){
-      h += "<div style='font-size:10px;color:"+rpeColor+";font-weight:600;'>"+_plIc('warn',13)+" RPE elevado: revisar carga próxima sesión</div>";
+    h += "</div>";
+
+    if(_estS==='alerta'){
+      h += "<div style='font-size:10px;color:"+brCard+";font-weight:600;line-height:1.5;display:flex;gap:5px;align-items:flex-start;'><span style='flex-shrink:0;display:inline-flex;margin-top:1px;'>"+_plIc('warn',13)+"</span><span>"+(_fu.length>1?'Alertas':'Alerta')+": "+_fu.join(' · ')+"</span></div>";
+    } else if(_estS==='sin_alerta'){
+      h += "<div style='font-size:10px;color:#22c55e;font-weight:600;'>"+_plIc('ok',13)+" Sin alertas</div>";
     } else {
-      h += "<div style='font-size:10px;color:#22c55e;font-weight:600;'>"+_plIc('ok',13)+" Sin alertas detectadas</div>";
+      h += "<div style='font-size:10px;color:#94a3b8;font-weight:600;'>Sin datos</div>";
     }
 
     if(dispEst.restriccion){
