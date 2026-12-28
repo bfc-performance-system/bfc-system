@@ -3485,7 +3485,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.177';
+var BFC_APP_VERSION = '20261213.178';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -4392,7 +4392,33 @@ function plantillaGuardarDisp(pid, val, obs){
   renderPlantilla();
 }
 
+// v.178: selección de botón del modal técnico (gris = opción; resaltado = seleccionado)
+function plantillaPdSel(v){
+  window._pdSelVal = v;
+  var bs = document.querySelectorAll('.pd-btn');
+  for(var i=0;i<bs.length;i++){
+    var b = bs[i], on = (b.getAttribute('data-val')===v), c = b.getAttribute('data-col');
+    b.style.background = on ? c+'22' : 'rgba(255,255,255,.04)';
+    b.style.borderColor = on ? c : 'rgba(255,255,255,.1)';
+    b.style.color = on ? c : '#9fb2c8';
+  }
+}
+function plantillaPdGuardar(pid){
+  var v = window._pdSelVal || '';
+  if(window._pdMedLimita===true && v!=='no_disponible'){ toast('Marca "No disponible" para guardar'); return; }
+  var o = (document.getElementById('pd-obs-inp')||{}).value||'';
+  if(v==='disponible' && window._pdTieneReg!==true) v = 'auto'; // sin decisión previa: no crear registro
+  closeModal(); plantillaGuardarDisp(pid, v, o); toast('Disponibilidad guardada');
+}
+function plantillaPdQuitar(pid){
+  var lim = (window._pdMedLimita===true);
+  closeModal(); plantillaGuardarDisp(pid,'auto');
+  toast(lim ? 'Marca levantada: vuelve a su estado médico' : 'Decisión quitada');
+}
+
 // Abre el modal de decisión técnica de disponibilidad para un jugador
+// v.178: el técnico puede marcar "No disponible" sobre cualquier estado médico, sin cambiarlo.
+// Con estado médico que limita solo existe "No disponible"; al levantarlo el jugador vuelve a su estado médico.
 function plantillaModalDisp(pid){
   dispLoad();
   var plantelAll = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
@@ -4408,54 +4434,63 @@ function plantillaModalDisp(pid){
   // Estado clínico actual (de Disponibilidad)
   var dispEst = dispGetEstado(pid, TODAY);
   var dispKey = (dispEst && dispEst.estado) ? dispEst.estado : 'disponible';
-  var bloqueadoPorMedico = (dispKey==='rehabilitacion'||dispKey==='baja'||dispKey==='readaptacion'||dispKey==='recuperacion');
+  var _MED_LBL = {rehabilitacion:'Rehabilitación',baja:'Baja',readaptacion:'Readaptación',lesionado:'Lesionado',recuperacion:'Recuperación',restriccion:'Restricción',duda:'Duda'};
+  var _MED_COL = {rehabilitacion:'#a78bfa',baja:'#a78bfa',readaptacion:'#a78bfa',lesionado:'#a78bfa',recuperacion:'#f87171',restriccion:'#fbbf24',duda:'#fbbf24'};
+  var medLimita = !!_MED_LBL[dispKey];
 
-  // Override táctico actual
+  // Decisión técnica actual (solo cuentan los valores 'disponible' / 'no_disponible')
+  var hayMarca = plantillaTecnicoMarca(pid);
   var ovActual = _plantillaDisp[pid] || null;
-  var valActual = ovActual ? ovActual.estado : 'auto';
-  var obsActual = ovActual ? (ovActual.obs||'') : '';
+  var ovTec = (ovActual && typeof ovActual==='object' && (ovActual.estado==='disponible'||ovActual.estado==='no_disponible')) ? ovActual : (hayMarca ? {estado:'no_disponible'} : null);
+  var obsActual = (ovTec && ovTec.obs) ? ovTec.obs : '';
+  var tieneReg = !!ovTec;
+  var selIni = hayMarca ? 'no_disponible' : (medLimita ? '' : 'disponible');
+  window._pdSelVal = selIni; window._pdMedLimita = medLimita; window._pdTieneReg = tieneReg;
 
+  var _btnSec = "background:#10162b;color:#b9c9dc;border:1px solid rgba(0,212,255,.22);border-radius:10px;padding:10px 12px;font-size:12px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;";
   var html = "<div style='padding:24px;max-width:420px;'>";
-  html += "<div style='font-size:16px;font-weight:900;color:#fff;margin-bottom:4px;'>📋 Disponibilidad técnica</div>";
-  html += "<div style='font-size:12px;color:#64748b;margin-bottom:16px;'>"+escHtml(nombre)+"</div>";
+  html += "<div style='font-size:16px;font-weight:900;color:#fff;margin-bottom:4px;display:flex;align-items:center;gap:8px;'>"+_plIc('clip',17)+" Disponibilidad técnica</div>";
+  html += "<div style='font-size:12px;color:#9fb2c8;margin-bottom:14px;'>"+escHtml(nombre)+"</div>";
 
-  if(bloqueadoPorMedico){
-    // Estado médico activo → solo mostrar info, sin botones de cambio
-    var _DISP_LABELS = {rehabilitacion:'Rehabilitación',baja:'Baja',readaptacion:'Readaptación',recuperacion:'Recuperación',restriccion:'Restricción'};
-    var _DISP_COLORS = {rehabilitacion:'#7c3aed',baja:'#7c3aed',readaptacion:'#7c3aed',recuperacion:'#ef4444',restriccion:'#f59e0b'};
-    var labelMed = _DISP_LABELS[dispKey]||dispKey;
-    var colorMed = _DISP_COLORS[dispKey]||'#ef4444';
-    html += "<div style='background:rgba(124,58,237,.12);border:1px solid rgba(124,58,237,.4);border-radius:14px;padding:16px;margin-bottom:16px;'>";
-    html += "<div style='font-size:10px;font-weight:700;color:#a78bfa;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;'>🔒 Bloqueado por área médica</div>";
-    html += "<div style='font-size:14px;font-weight:800;color:"+colorMed+";'>"+labelMed+"</div>";
-    html += "<div style='font-size:11px;color:#64748b;margin-top:4px;'>Este estado fue registrado por médico/PF/fisio y no puede ser modificado desde la Plantilla.</div>";
-    if(dispEst && dispEst.notas) html += "<div style='font-size:11px;color:#94a3b8;margin-top:6px;font-style:italic;'>\""+escHtml(dispEst.notas)+"\"</div>";
+  if(medLimita){
+    var _cm = _MED_COL[dispKey]||'#a78bfa';
+    html += "<div style='background:#10162b;border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px 12px;margin-bottom:12px;'>";
+    html += "<div style='display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800;color:"+_cm+";'>"+_plIc('lock',14)+" Médico: "+_MED_LBL[dispKey]+"</div>";
+    html += "<div style='font-size:11px;color:#9fb2c8;margin-top:4px;line-height:1.45;'>Se mantiene. Aquí solo puedes marcar &quot;No disponible&quot; cuando no va a estar presente en la sesión (permiso, selección, cita...).</div>";
+    if(dispEst && dispEst.notas) html += "<div style='font-size:11px;color:#9fb2c8;margin-top:5px;font-style:italic;'>&quot;"+escHtml(dispEst.notas)+"&quot;</div>";
     html += "</div>";
-    html += "<button onclick='closeModal()' style='width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#94a3b8;border-radius:12px;padding:11px;font-size:13px;cursor:pointer;'>Cerrar</button>";
   } else {
-    // Médicamente disponible → técnico puede definir disponibilidad táctica
-    html += "<div style='font-size:11px;color:#64748b;margin-bottom:14px;'>Estado médico: <b style='color:#22c55e;'>Disponible</b> — define si el jugador participa en la sesión de hoy.</div>";
-    html += "<div style='display:flex;gap:8px;margin-bottom:14px;'>";
-    [['disponible','✅ Disponible','#22c55e'],['no_disponible','❌ No disponible','#ef4444']].forEach(function(opt){
-      var sel = valActual === opt[0];
-      html += "<button onclick='document.querySelectorAll(\".pd-btn\").forEach(function(b){b.style.background=\"rgba(255,255,255,.04)\";b.style.borderColor=\"rgba(255,255,255,.1)\";b.style.color=\"#64748b\"});this.style.background=\""+opt[2]+"22\";this.style.borderColor=\""+opt[2]+"\";this.style.color=\""+opt[2]+"\";window._pdSelVal=\""+opt[0]+"\"' "
-        +"class='pd-btn' style='flex:1;padding:10px 8px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer;"
-        +"border:2px solid "+(sel?opt[2]:'rgba(255,255,255,.1)')+";background:"+(sel?opt[2]+'22':'rgba(255,255,255,.04)')+";color:"+(sel?opt[2]:'#64748b')+";"
-        +"'>"+opt[1]+"</button>";
-    });
-    html += "</div>";
-    html += "<div id='pd-obs-row' style='margin-bottom:14px;'>";
-    html += "<label style='font-size:10px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em;display:block;margin-bottom:5px;'>Observación <span style=\'color:#475569;font-weight:500;text-transform:none;\'>· visible para todo el staff</span></label>";
-    html += "<input id='pd-obs-inp' class='inp' placeholder='Ej: Carga controlada, viene de lesión, Selección Colombia...' value='"+escHtml(obsActual)+"' style='width:100%;padding:8px 12px;background:#1e293b;border:1px solid rgba(255,255,255,.1);border-radius:10px;color:#fff;font-size:13px;box-sizing:border-box;'>";
-    html += "</div>";
-    html += "<div style='display:flex;gap:8px;'>";
-    html += "<button onclick='(function(){ var v=window._pdSelVal||\""+valActual+"\"; var o=(document.getElementById(\"pd-obs-inp\")||{}).value||\"\"; closeModal(); plantillaGuardarDisp(\""+pid+"\",v,o); toast(\"Disponibilidad guardada\"); })()' class='btn-y' style='flex:1;border-radius:10px;padding:10px;font-size:13px;'>Guardar</button>";
-    html += "<button onclick='closeModal(); plantillaGuardarDisp(\""+pid+"\",\"auto\"); toast(\"Reseteado a automático\")' style='background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#94a3b8;border-radius:10px;padding:10px 12px;font-size:12px;cursor:pointer;'>⬜ Auto</button>";
-    html += "<button onclick='closeModal()' style='background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#94a3b8;border-radius:10px;padding:10px 12px;font-size:12px;cursor:pointer;'>Cancelar</button>";
-    html += "</div>";
-    // Inicializar la variable de selección en el estado actual
-    html += "<script>window._pdSelVal='"+valActual+"';<\/script>";
+    html += "<div style='font-size:11px;color:#9fb2c8;margin-bottom:12px;'>Estado médico: <b style='color:#22c55e;'>Disponible</b> — define si el jugador participa en la sesión de hoy.</div>";
   }
+
+  if(hayMarca){
+    html += "<div style='display:flex;align-items:center;gap:6px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.35);border-radius:8px;padding:6px 9px;margin-bottom:10px;font-size:11px;font-weight:700;color:#f87171;'>"+_plIc('no',14)+" Decisión guardada: No disponible</div>";
+  }
+
+  var opts = medLimita ? [['no_disponible','No disponible','#ef4444','no']]
+                       : [['disponible','Disponible','#22c55e','ok'],['no_disponible','No disponible','#ef4444','no']];
+  html += "<div style='display:flex;gap:8px;margin-bottom:14px;'>";
+  opts.forEach(function(opt){
+    var sel = (selIni === opt[0]);
+    html += "<button type='button' class='pd-btn' data-val='"+opt[0]+"' data-col='"+opt[2]+"' onclick='plantillaPdSel(\""+opt[0]+"\")' "
+      +"style='flex:1;padding:10px 8px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;"
+      +"border:2px solid "+(sel?opt[2]:'rgba(255,255,255,.1)')+";background:"+(sel?opt[2]+'22':'rgba(255,255,255,.04)')+";color:"+(sel?opt[2]:'#9fb2c8')+";'>"
+      +_plIc(opt[3],14)+" "+opt[1]+"</button>";
+  });
+  html += "</div>";
+
+  html += "<div id='pd-obs-row' style='margin-bottom:14px;'>";
+  html += "<label style='font-size:10px;font-weight:700;color:#9fb2c8;text-transform:uppercase;letter-spacing:.06em;display:block;margin-bottom:5px;'>Observación <span style=\'color:#7f93aa;font-weight:500;text-transform:none;\'>· visible para todo el staff</span></label>";
+  html += "<input id='pd-obs-inp' class='inp' placeholder='Ej: permiso, selección, cita médica...' value='"+escHtml(obsActual)+"' style='width:100%;padding:8px 12px;background:#1e293b;border:1px solid rgba(255,255,255,.1);border-radius:10px;color:#fff;font-size:13px;box-sizing:border-box;'>";
+  html += "</div>";
+
+  html += "<div style='display:flex;gap:8px;flex-wrap:wrap;'>";
+  html += "<button type='button' onclick='plantillaPdGuardar(\""+pid+"\")' style='"+_btnSec+"flex:1;'>"+_plIc('save',14)+" Guardar</button>";
+  html += "<button type='button' onclick='closeModal()' style='"+_btnSec+"'>Cancelar</button>";
+  if(medLimita ? hayMarca : tieneReg){
+    html += "<button type='button' onclick='plantillaPdQuitar(\""+pid+"\")' style='"+_btnSec+"flex:1 1 100%;'>"+_plIc('reset',14)+" "+(medLimita?'Levantar: vuelve a su estado médico':'Quitar decisión')+"</button>";
+  }
+  html += "</div>";
   html += "</div>";
   showModal(html);
 }
@@ -4515,10 +4550,28 @@ function plantillaGrupo(linea){
   return 'DEL';
 }
 
+// v.178: decisión técnica "No disponible" vigente para un jugador, sea cual sea su estado médico.
+// Normaliza valores viejos tipo string. Regla: el técnico solo puede RESTRINGIR más; nunca libera a quien el médico limita.
+function plantillaTecnicoMarca(pid){
+  var ov = (typeof _plantillaDisp!=='undefined' && _plantillaDisp) ? _plantillaDisp[pid] : null;
+  if(typeof ov==='string'){ return !(ov==='ok'||ov==='auto'); }
+  return !!(ov && ov.estado==='no_disponible');
+}
+// v.178: botón de decisión técnica para filas con estado médico (Plantilla › tabla)
+function plantillaTecBtnHtml(pid, marca, ov){
+  if(marca){
+    var _o = (ov && ov.obs) ? escHtml(ov.obs) : 'No disponible';
+    return "<button onclick='plantillaModalDisp(\""+pid+"\")' title='"+_o+"' style='display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;color:#f87171;background:#ef444418;border:1px solid #ef444444;border-radius:99px;padding:3px 9px;cursor:pointer;'>"+_plIc('no',11)+" No disp. · técnico</button>";
+  }
+  return "<button onclick='plantillaModalDisp(\""+pid+"\")' title='Marcar No disponible por decisión técnica' style='display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;color:#b9c9dc;background:#10162b;border:1px solid rgba(0,212,255,.22);border-radius:99px;padding:3px 9px;cursor:pointer;'>"+_plIc('clip',11)+" Decisión técnica</button>";
+}
+
 // Estado efectivo para la Plantilla.
-// JERARQUÍA: estado clínico (Disponibilidad) tiene prioridad total.
-// Solo si el área médica marcó 'disponible', el cuerpo técnico puede
-// marcar al jugador como no_disponible (por motivos tácticos/logísticos).
+// JERARQUÍA (v.178): el estado clínico (Disponibilidad) nunca lo libera el técnico.
+// El cuerpo técnico puede marcar 'no_disponible' (permiso, selección, cita...):
+//  · médico Disponible, Restricción o Duda → pasa a 'danger' (no disponible)
+//  · médico con estado propio (rehab, baja, readaptación, lesionado, recuperación) → se mantiene el estado médico
+// Al levantar la marca el jugador vuelve a su estado médico.
 function plantillaEstado(j){
   // Jugadores manuales (sub-20, a prueba, invitados): médicamente siempre disponibles,
   // pero el cuerpo técnico SÍ puede marcarlos 'no_disponible' desde _plantillaDisp.
@@ -4541,9 +4594,11 @@ function plantillaEstado(j){
     return 'danger';   // ❌ rojo — fuera del campo clínicamente
   }
   if(dispKey==='duda'){
+    if(plantillaTecnicoMarca(j.id)) return 'danger'; // v.178: decisión técnica prevalece
     return 'warn';     // ⚠️ amarillo — estado incierto, pendiente evolución
   }
   if(dispKey==='restriccion'){
+    if(plantillaTecnicoMarca(j.id)) return 'danger'; // v.178: decisión técnica prevalece
     return 'ok';       // ✅ verde claro — apto pero con restricción (se ve en Aptos con indicador visual)
   }
 
@@ -4987,7 +5042,7 @@ function renderPlantilla(){
       var dispEstP = dispGetEstado(j.id, hoy);
       var dispKeyP = (dispEstP && dispEstP.estado) ? dispEstP.estado : 'disponible';
       var tieneDispP = dispKeyP !== 'disponible';
-      var bloqP = (dispKeyP==='rehabilitacion'||dispKeyP==='baja'||dispKeyP==='readaptacion'||dispKeyP==='recuperacion');
+      var bloqP = (dispKeyP==='rehabilitacion'||dispKeyP==='baja'||dispKeyP==='readaptacion'||dispKeyP==='recuperacion'||dispKeyP==='lesionado');
       // Color del dot
       var dotColor;
       var esRestriccion = (dispKeyP==='restriccion');
@@ -5004,7 +5059,8 @@ function renderPlantilla(){
       // Tooltip del punto
       var dotTip;
       if(j._esManual){                                                           dotTip='Jugador manual — clic para disponibilidad'; }
-      else if(bloqP){ var _DLdot={'rehabilitacion':'Rehabilitación','baja':'Baja','readaptacion':'Readaptación','recuperacion':'Recuperación'}; dotTip=(_DLdot[dispKeyP]||dispKeyP)+' (médico)'; }
+      else if(bloqP){ var _DLdot={'rehabilitacion':'Rehabilitación','baja':'Baja','readaptacion':'Readaptación','recuperacion':'Recuperación','lesionado':'Lesionado'}; dotTip=(_DLdot[dispKeyP]||dispKeyP)+' (médico)'+(plantillaTecnicoMarca(j.id)?' · No disp. técnico'+(ovP&&ovP.obs?' · '+escHtml(ovP.obs):''):' — clic para decisión técnica'); }
+      else if(plantillaTecnicoMarca(j.id)){                                      dotTip='No disp. técnico'+(ovP&&ovP.obs?' · '+escHtml(ovP.obs):'')+(esRestriccion?' (restricción médica)':(dispKeyP==='duda'?' (duda médica)':'')); }
       else if(esRestriccion){                                                    dotTip='Con restricción'+(dispEstP&&dispEstP.restriccion?' · '+dispEstP.restriccion:''); }
       else if(ovP && ovP.estado==='no_disponible'){                              dotTip='No disp. técnico'+(ovP.obs?' · '+ovP.obs:''); }
       else if(est2==='warn'){                                                    dotTip='Duda — evolución pendiente'; }
@@ -5022,7 +5078,7 @@ function renderPlantilla(){
         h += "<div style='width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#1e293b,#0f172a);border:2px solid "+dotColor+";box-shadow:0 0 8px "+dotColor+"55;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#e2e8f0;'>"+primerNombre.charAt(0).toUpperCase()+"</div>";
       }
       // Punto de estado sobre el avatar (esquina inferior derecha) — abre modal de disponibilidad
-      h += "<button onclick=\"event.stopPropagation();"+(bloqP?"":"plantillaModalDisp('"+j.id+"')")+"\" title='"+dotTip+"' style='position:absolute;bottom:-1px;right:-1px;width:10px;height:10px;border-radius:50%;background:"+dotColor+";border:1.5px solid #0f172a;"+(bloqP?"cursor:default;":"cursor:pointer;")+"padding:0;box-shadow:0 0 4px "+dotColor+";'></button>";
+      h += "<button onclick=\"event.stopPropagation();"+"plantillaModalDisp('"+j.id+"')"+"\" title='"+dotTip+"' style='position:absolute;bottom:-1px;right:-1px;width:10px;height:10px;border-radius:50%;background:"+dotColor+";border:1.5px solid #0f172a;"+"cursor:pointer;"+"padding:0;box-shadow:0 0 4px "+dotColor+";'></button>";
       // Icono lesión en esquina superior izquierda
       if(est2==='lesion') h += "<div style='position:absolute;top:-3px;left:-3px;width:13px;height:13px;border-radius:50%;background:#7c3aed;border:1.5px solid #0f172a;display:flex;align-items:center;justify-content:center;font-size:7px;color:#fff;'>"+_plIc('les',8)+"</div>";
       h += "</div>";
@@ -5165,14 +5221,16 @@ function renderPlantilla(){
     var bloqT = (dispKeyT==='rehabilitacion'||dispKeyT==='baja'||dispKeyT==='readaptacion'||dispKeyT==='recuperacion');
     var esRestriccionT = (dispKeyT==='restriccion');
     var esDudaT = (dispKeyT==='duda');
+    var esLesT = (dispKeyT==='lesionado');
+    var marcaT = plantillaTecnicoMarca(j.id); // v.178
     // Badge alerta retorno estimado
     var _retT = (dispEstT && dispEstT.retornoEstimado) ? dispEstT.retornoEstimado : '';
     var _retVencT = _retT && _retT <= hoy;
     var _retProxT = _retT && _retT > hoy && (function(){ var d=new Date(); d.setDate(d.getDate()+3); return d.toISOString().slice(0,10); })() >= _retT;
     h += "<td style='padding:9px 12px;'>";
-    if(bloqT){
-      var _DL={'rehabilitacion':'Rehabilitación','baja':'Baja','readaptacion':'Readaptación','recuperacion':'Recuperación'};
-      var _DC={'rehabilitacion':'#a78bfa','baja':'#a78bfa','readaptacion':'#a78bfa','recuperacion':'#f87171'};
+    if(bloqT||esLesT){
+      var _DL={'rehabilitacion':'Rehabilitación','baja':'Baja','readaptacion':'Readaptación','recuperacion':'Recuperación','lesionado':'Lesionado'};
+      var _DC={'rehabilitacion':'#a78bfa','baja':'#a78bfa','readaptacion':'#a78bfa','recuperacion':'#f87171','lesionado':'#a78bfa'};
       h += "<div style='display:flex;flex-direction:column;gap:4px;'>";
       h += "<span style='display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;color:"+(_DC[dispKeyT]||'#a78bfa')+";background:"+(_DC[dispKeyT]||'#a78bfa')+"18;border:1px solid "+(_DC[dispKeyT]||'#a78bfa')+"44;border-radius:99px;padding:3px 9px;'>"+_plIc('lock',11)+" "+(_DL[dispKeyT]||dispKeyT)+"</span>";
       if(_retVencT){
@@ -5182,13 +5240,20 @@ function renderPlantilla(){
         var _rdTxt = _retDiasT===0 ? "Retorno hoy" : ("Retorno en "+_retDiasT+"d");
         h += "<span onclick='plantillaMostrarJugador(\""+j.id+"\")' style='display:inline-flex;align-items:center;gap:3px;font-size:9px;font-weight:700;color:#fde68a;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);border-radius:99px;padding:2px 7px;cursor:pointer;'>"+_plIc('cal',10)+" "+_rdTxt+"</span>";
       }
+      h += plantillaTecBtnHtml(j.id, marcaT, ovT); // v.178: decisión técnica también sobre estado médico
       h += "</div>";
     } else if(esRestriccionT){
       // Disponible con restricción → aparece en Aptos con badge verde claro + texto restricción
       var _restT = (dispEstT&&dispEstT.restriccion) ? dispEstT.restriccion : 'Restricción';
+      h += "<div style='display:flex;flex-direction:column;gap:4px;align-items:flex-start;'>";
       h += "<button onclick='plantillaModalDisp(\""+j.id+"\")' style='display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;color:#86efac;background:rgba(134,239,172,.12);border:1px solid rgba(134,239,172,.4);border-radius:99px;padding:3px 9px;cursor:pointer;'>"+_plIc('bolt',11)+" "+escHtml(_restT.length>22?_restT.slice(0,22)+'…':_restT)+"</button>";
+      if(marcaT) h += plantillaTecBtnHtml(j.id, true, ovT);
+      h += "</div>";
     } else if(esDudaT){
+      h += "<div style='display:flex;flex-direction:column;gap:4px;align-items:flex-start;'>";
       h += "<button onclick='plantillaModalDisp(\""+j.id+"\")' style='display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;color:#fbbf24;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.4);border-radius:99px;padding:3px 9px;cursor:pointer;'>"+_plIc('help',11)+" Duda</button>";
+      if(marcaT) h += plantillaTecBtnHtml(j.id, true, ovT);
+      h += "</div>";
     } else if(ovT && ovT.estado==='no_disponible'){
       h += "<button onclick='plantillaModalDisp(\""+j.id+"\")' title='"+(ovT.obs?escHtml(ovT.obs):'No disponible')+"' style='display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;color:#f87171;background:#ef444418;border:1px solid #ef444444;border-radius:99px;padding:3px 9px;cursor:pointer;'>"+_plIc('no',11)+" No disp.</button>";
     } else {
@@ -5584,7 +5649,7 @@ function plantillaMostrarJugador(jid){
   var _ovTM     = _plantillaDisp[jid]||null;
   var _dispEstM = dispGetEstado(jid, TODAY);
   var _dispKeyM = (_dispEstM && _dispEstM.estado) ? _dispEstM.estado : 'disponible';
-  var _bloqM    = (_dispKeyM==='rehabilitacion'||_dispKeyM==='baja'||_dispKeyM==='readaptacion'||_dispKeyM==='recuperacion'||_dispKeyM==='restriccion');
+  var _bloqM    = (_dispKeyM==='rehabilitacion'||_dispKeyM==='baja'||_dispKeyM==='readaptacion'||_dispKeyM==='recuperacion'||_dispKeyM==='restriccion'||_dispKeyM==='lesionado');
 
   // Lesiones
   var _lesJug = safeArr(LESIONES_DB).filter(function(l){ return l.pid===jid; })
@@ -5665,13 +5730,23 @@ function plantillaMostrarJugador(jid){
   }
 
   if(_bloqM){
-    var _DLM = {rehabilitacion:'Rehabilitación',baja:'Baja',readaptacion:'Readaptación',recuperacion:'Recuperación',restriccion:'Restricción'};
-    var _DCM = {rehabilitacion:'#a78bfa',baja:'#a78bfa',readaptacion:'#a78bfa',recuperacion:'#f87171',restriccion:'#fbbf24'};
+    var _DLM = {rehabilitacion:'Rehabilitación',baja:'Baja',readaptacion:'Readaptación',recuperacion:'Recuperación',restriccion:'Restricción',lesionado:'Lesionado'};
+    var _DCM = {rehabilitacion:'#a78bfa',baja:'#a78bfa',readaptacion:'#a78bfa',recuperacion:'#f87171',restriccion:'#fbbf24',lesionado:'#a78bfa'};
     var _cBloq = _DCM[_dispKeyM]||'#a78bfa';
     html += "<div style='display:flex;align-items:center;gap:10px;background:"+_cBloq+"0f;border:1px solid "+_cBloq+"33;border-radius:10px;padding:10px 13px;'>";
     html += "<span style='font-size:18px;'>🔒</span>";
     html += "<div><div style='font-size:12px;font-weight:800;color:"+_cBloq+";'>"+(_DLM[_dispKeyM]||_dispKeyM)+"</div>";
     html += "<div style='font-size:10px;color:#475569;margin-top:2px;'>Estado médico — no modificable desde Plantilla</div></div></div>";
+    // v.178: decisión técnica sobre estado médico
+    var _marcaM = plantillaTecnicoMarca(jid);
+    html += "<div style='display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;'>";
+    html += _marcaM ? "<span style='display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;color:#f87171;'>"+_plIc('no',13)+" No disponible · técnico</span>"
+                    : "<span style='font-size:10px;color:#9fb2c8;'>Sin decisión técnica</span>";
+    html += "<button onclick='closeModal();setTimeout(function(){plantillaModalDisp(\""+jid+"\")},50)' style='display:inline-flex;align-items:center;gap:5px;background:#10162b;border:1px solid rgba(0,212,255,.22);color:#b9c9dc;border-radius:8px;padding:6px 13px;font-size:11px;font-weight:700;cursor:pointer;'>"+_plIc('clip',12)+" Decisión técnica</button>";
+    html += "</div>";
+    if(_marcaM && _ovTM && _ovTM.obs){
+      html += "<div style='font-size:11px;color:#e2e8f0;margin-top:6px;line-height:1.45;'>"+escHtml(_ovTM.obs)+"</div>";
+    }
     if(_dispEstM && _dispEstM.notas){
       html += "<div style='display:flex;align-items:flex-start;gap:8px;background:rgba(192,132,252,.07);border:1px solid rgba(192,132,252,.18);border-radius:9px;padding:9px 12px;margin-top:8px;'>";
       html += "<span style='font-size:13px;flex-shrink:0;margin-top:1px;'>🏥</span>";
@@ -9966,6 +10041,8 @@ function jornadaGruposPanel(plantelAll, fechaEf, sesActiva){
   // Función para obtener grupo inicial desde Plantilla + Disponibilidad médica
   function grupoInicial(j){
     if(grupos[j.id]) return grupos[j.id]; // ya fue guardado manualmente → respetar
+    // v.178: decisión técnica 'No disponible' (permiso, selección, cita...) → No entrena, aunque tenga estado médico
+    if(plantillaTecnicoMarca(j.id)) return 'no_entrena';
     // 1. Estado médico (Disponibilidad) — máxima prioridad
     var dispEst = (typeof dispGetEstado==='function') ? dispGetEstado(j.id, fechaEf) : null;
     var dispKey = (dispEst && dispEst.estado) ? dispEst.estado : 'disponible';
@@ -10120,7 +10197,8 @@ function jornadaGuardarGruposFirebase(sesId){
       var dispEst = (typeof dispGetEstado==='function') ? dispGetEstado(j.id, sesActFecha) : null;
       var dispKey = (dispEst && dispEst.estado) ? dispEst.estado : 'disponible';
       var grpCalc = 'campo';
-      if(dispKey==='rehabilitacion'||dispKey==='readaptacion'||dispKey==='baja') grpCalc='rehab';
+      if(plantillaTecnicoMarca(j.id)) grpCalc='no_entrena'; // v.178: decisión técnica primero
+      else if(dispKey==='rehabilitacion'||dispKey==='readaptacion'||dispKey==='baja') grpCalc='rehab';
       else if(dispKey==='restriccion'||dispKey==='recuperacion') grpCalc='diferenciado';
       else {
         var ov = (_plantillaDisp||{})[j.id]||null;
@@ -10372,19 +10450,20 @@ function dispGenerarImagen(){
   fechaLabel = fechaLabel.charAt(0).toUpperCase()+fechaLabel.slice(1);
 
   // ── Clasificar en grupos ──
-  var g = {disponible:[],restriccion:[],recuperacion:[],readaptacion:[],rehabilitacion:[],baja:[],tecnico:[]};
+  var g = {disponible:[],restriccion:[],duda:[],recuperacion:[],readaptacion:[],rehabilitacion:[],baja:[],lesionado:[],tecnico:[]};
   plantelAll.forEach(function(j){
     var est = dispGetEstado(j.id, fecha);
     var k = (est&&est.estado)||'disponible';
     if(fecha===TODAY && dispTecnicoNoDisp(j, est)) k = 'tecnico'; // v.177: decisión técnica (solo hoy)
     var apellido = ((j.apellido||j.lastname||'').split(' ')[0]||'').toUpperCase();
     var nom1     = (j.nombre||j.name||'').split(' ')[0]||'';
+    var _marcaX = (fecha===TODAY && k!=='tecnico' && plantillaTecnicoMarca(j.id)); // v.178: estado médico + decisión técnica
     g[k] = g[k]||[];
     g[k].push({
       etiq: apellido ? apellido+(nom1?' '+nom1:'') : nom1,
       num:  j.numero||j.dorsal||'',
       pos:  abrevPos(j.pos||j.posicion||''),
-      nota: (est&&(est.restriccion||est.protocolo))||'',
+      nota: ((est&&(est.restriccion||est.protocolo))||'') + (_marcaX ? (((est&&(est.restriccion||est.protocolo))?' · ':'')+'No disp. técnico') : ''),
       retorno: (est&&est.retornoEstimado)||''
     });
   });
@@ -10393,9 +10472,10 @@ function dispGenerarImagen(){
   var FILAS = [
     {key:'disponible',    label:'DISPONIBLES',            color:'#22c55e', dark:'#052e16', light:'rgba(34,197,94,.14)',   icon:'✅'},
     {key:'restriccion',   label:'CON RESTRICCIÓN',         color:'#f59e0b', dark:'#431407', light:'rgba(245,158,11,.14)',  icon:'⚠️'},
+    {key:'duda',          label:'EN DUDA',                 color:'#eab308', dark:'#422006', light:'rgba(234,179,8,.14)',   icon:'❓'},
     {key:'recuperacion',  label:'EN RECUPERACIÓN',         color:'#f97316', dark:'#431407', light:'rgba(249,115,22,.14)',  icon:'🟠'},
     {key:'readaptacion',  label:'READAPTACIÓN FÍSICO-DEP.',color:'#0891b2', dark:'#082f49', light:'rgba(8,145,178,.14)',   icon:'🔁'},
-    {key:'rehabilitacion',label:'REHABILITACIÓN / BAJA',   color:'#dc2626', dark:'#3b0000', light:'rgba(220,38,38,.14)',   icon:'🏥', extra: g.baja||[]},
+    {key:'rehabilitacion',label:'REHABILITACIÓN / BAJA',   color:'#dc2626', dark:'#3b0000', light:'rgba(220,38,38,.14)',   icon:'🏥', extra: (g.baja||[]).concat(g.lesionado||[])},
     {key:'tecnico',       label:'NO DISPONIBLES · DECISIÓN TÉCNICA', color:'#ef4444', dark:'#2a0a0a', light:'rgba(239,68,68,.14)', icon:'⛔'}
   ].filter(function(f){ return (g[f.key]||[]).length>0||(f.extra||[]).length>0||f.key==='disponible'; });
 
@@ -10465,10 +10545,11 @@ function dispGenerarImagen(){
     {n:(g.restriccion||[]).length,  c:'#f59e0b', l:'Restricción'},
     {n:(g.recuperacion||[]).length, c:'#f97316', l:'Recuperación'},
     {n:(g.readaptacion||[]).length, c:'#0891b2', l:'Readapt.'},
-    {n:((g.rehabilitacion||[]).length+(g.baja||[]).length), c:'#dc2626', l:'Lesionados'}
+    {n:((g.rehabilitacion||[]).length+(g.baja||[]).length+(g.lesionado||[]).length), c:'#dc2626', l:'Lesionados'}
   ];
+  if((g.duda||[]).length) sumData.splice(2,0,{n:(g.duda||[]).length, c:'#eab308', l:'Duda'}); // v.178
   if(fecha===TODAY) sumData.push({n:(g.tecnico||[]).length, c:'#ef4444', l:'No disp. téc.'});
-  var boxW=68, boxH=HDR_H-24, sumStartX = W-PAD-(sumData.length*(boxW+6));
+  var boxW=(sumData.length>=7?62:68), boxH=HDR_H-24, sumStartX = W-PAD-(sumData.length*(boxW+6));
   sumData.forEach(function(s,i){
     var bx = sumStartX + i*(boxW+6);
     ctx.fillStyle = 'rgba(255,255,255,0.06)'; roundRect(ctx,bx,12,boxW,boxH,8,'fill');
@@ -10624,7 +10705,7 @@ function dispCopiarWhatsapp(){
   var lineas = ['📋 *DISPONIBILIDAD BFC*', '_'+fechaLabel+'_', ''];
   if(fecha!==TODAY) lineas.splice(2,0,'_Solo estado médico (sin decisión técnica para esta fecha)_');
 
-  var grupos = {disponible:[],restriccion:[],recuperacion:[],rehabilitacion:[],readaptacion:[],baja:[],tecnico:[]};
+  var grupos = {disponible:[],restriccion:[],duda:[],recuperacion:[],rehabilitacion:[],readaptacion:[],baja:[],tecnico:[]};
   plantelAll.forEach(function(j){
     var est = dispGetEstado(j.id, fecha);
     var nombre = ((j.apellido||j.lastname||'')+' '+(j.nombre||j.name||'')).trim();
@@ -10635,6 +10716,8 @@ function dispCopiarWhatsapp(){
     if(est.retornoEstimado) str += ' | Retorno: '+est.retornoEstimado;
     var gr = est.estado||'disponible';
     if(fecha===TODAY && dispTecnicoNoDisp(j, est)) gr = 'tecnico'; // v.177: decisión técnica (solo hoy)
+    if(gr==='lesionado') gr='rehabilitacion'; // v.178: los lesionados salían sin listar
+    if(fecha===TODAY && gr!=='tecnico' && plantillaTecnicoMarca(j.id)) str += ' — No disponible por decisión técnica';
     if(!grupos[gr]) grupos[gr]=[];
     grupos[gr].push(str);
   });
@@ -10642,6 +10725,7 @@ function dispCopiarWhatsapp(){
   if(grupos.disponible.length)    { lineas.push('✅ *APTOS ('+grupos.disponible.length+')*');    grupos.disponible.forEach(function(l){lineas.push(l);}); lineas.push(''); }
   if(grupos.restriccion.length)   { lineas.push('⚠️ *RESTRICCIÓN ('+grupos.restriccion.length+')*');  grupos.restriccion.forEach(function(l){lineas.push(l);}); lineas.push(''); }
   if(grupos.recuperacion.length)  { lineas.push('🟠 *RECUPERACIÓN ('+grupos.recuperacion.length+')*'); grupos.recuperacion.forEach(function(l){lineas.push(l);}); lineas.push(''); }
+  if(grupos.duda.length)          { lineas.push('❓ *EN DUDA ('+grupos.duda.length+')*');  grupos.duda.forEach(function(l){lineas.push(l);}); lineas.push(''); }
   if(grupos.rehabilitacion.length){ lineas.push('🏥 *LESIONADOS ('+grupos.rehabilitacion.length+')*');  grupos.rehabilitacion.forEach(function(l){lineas.push(l);}); lineas.push(''); }
   if(grupos.readaptacion.length)  { lineas.push('🔁 *READAPTACIÓN ('+grupos.readaptacion.length+')*');  grupos.readaptacion.forEach(function(l){lineas.push(l);}); lineas.push(''); }
   if(grupos.baja.length)          { lineas.push('🔴 *BAJA ('+grupos.baja.length+')*');           grupos.baja.forEach(function(l){lineas.push(l);}); lineas.push(''); }
@@ -33630,7 +33714,8 @@ function dispTecnicoNoDisp(j, est){
     || safeArr(_plantillaManual).some(function(m){ return m.id===j.id; });
   if(man) return true;
   var k = (est && est.estado) ? est.estado : 'disponible';
-  return ['rehabilitacion','baja','readaptacion','lesionado','recuperacion','duda','restriccion'].indexOf(k)===-1;
+  // v.178: igual que plantillaEstado — la decisión técnica prevalece sobre Restricción y Duda; el resto de estados médicos se mantiene
+  return ['rehabilitacion','baja','readaptacion','lesionado','recuperacion'].indexOf(k)===-1;
 }
 function dispChipTecnicoHtml(){
   return "<span style='display:inline-flex;align-items:center;gap:6px;background:rgba(239,68,68,.14);color:#f87171;font-size:10px;font-weight:800;padding:4px 10px;border-radius:99px;border:1px solid rgba(239,68,68,.4);'>"+_plIc('no',11)+"No disponible · técnico</span>";
@@ -33831,7 +33916,7 @@ function dispTabDiaria(plantel, hoy){
     h += "</div>";
   }
   // Badges médicos (Baja + Rehabilitación + Readaptación — gestionados desde Novedades/Lesiones)
-  var totalMedico = (contadores.baja||0)+(contadores.rehabilitacion||0)+(contadores.readaptacion||0);
+  var totalMedico = (contadores.baja||0)+(contadores.rehabilitacion||0)+(contadores.readaptacion||0)+(contadores.lesionado||0); // v.178: incluye 'lesionado' (antes no se contaba)
   if(totalMedico>0){
     h += "<div style='text-align:center;padding:10px 18px;background:#192036;border-radius:10px;border:1px solid rgba(124,58,237,.5);min-width:92px;'>";
     h += "<div style='font-size:26px;font-weight:900;color:#a78bfa;line-height:1;'>"+totalMedico+"</div>";
@@ -33908,11 +33993,11 @@ function dispTabDiaria(plantel, hoy){
       if(est.fase)        h += "<div style='font-size:10px;color:#a78bfa;margin-top:2px;font-weight:700;'>"+_plIc('clip',13)+" "+est.fase+"</div>";
       if(est.retornoEstimado) h += "<div style='font-size:10px;color:#b9c9dc;margin-top:2px;'>"+_plIc('cal',13)+" Retorno estimado: "+est.retornoEstimado+"</div>";
       if(est.notas)       h += "<div style='font-size:10px;color:#9fb2c8;margin-top:2px;'>"+_plIc('doc',13)+" "+est.notas+"</div>";
-      if(esHoy && dispTecnicoNoDisp(j, est)) h += "<div style='font-size:10px;color:#9fb2c8;margin-top:2px;'>Decisión técnica · se cambia en Plantilla</div>";
+      if(esHoy && plantillaTecnicoMarca(j.id)) h += "<div style='font-size:10px;color:#9fb2c8;margin-top:2px;'>Decisión técnica · se cambia en Plantilla</div>";
       h += "</div>";
       h += "<div style='display:flex;gap:4px;align-items:center;'>";
-      h += dispChipHtml(est.estado, (esHoy && dispTecnicoNoDisp(j, est)) ? 'médico' : '');
-      if(esHoy && dispTecnicoNoDisp(j, est)) h += dispChipTecnicoHtml();
+      h += dispChipHtml(est.estado, (esHoy && plantillaTecnicoMarca(j.id)) ? 'médico' : '');
+      if(esHoy && plantillaTecnicoMarca(j.id)) h += dispChipTecnicoHtml();
       h += "<button onclick='dispEditarEstado(\""+jidSafe+"\",\""+fecha+"\",\""+nomSafe+"\")' style='background:#10162b;color:#b9c9dc;border:1px solid rgba(0,212,255,.22);padding:4px 8px;border-radius:8px;cursor:pointer;font-size:10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;'>"+_plIc('pencil',13)+"</button>";
       h += "</div>";
       h += "</div>";
@@ -33960,11 +34045,11 @@ function dispTabDiaria(plantel, hoy){
       if(est.restriccion) h += "<div style='font-size:10px;color:#86efac;margin-top:2px;'>"+_plIc('bolt',13)+" "+est.restriccion+"</div>";
       if(est.protocolo)   h += "<div style='font-size:10px;color:#b9c9dc;margin-top:2px;'>"+_plIc('reset',13)+" "+est.protocolo+"</div>";
       if(est.notas)       h += "<div style='font-size:10px;color:#9fb2c8;margin-top:2px;'>"+_plIc('doc',13)+" "+est.notas+"</div>";
-      if(esHoy && dispTecnicoNoDisp(j, est)) h += "<div style='font-size:10px;color:#9fb2c8;margin-top:2px;'>Decisión técnica · se cambia en Plantilla</div>";
+      if(esHoy && plantillaTecnicoMarca(j.id)) h += "<div style='font-size:10px;color:#9fb2c8;margin-top:2px;'>Decisión técnica · se cambia en Plantilla</div>";
       h += "</div>";
       h += "<div style='display:flex;gap:4px;align-items:center;'>";
-      h += dispChipHtml(est.estado, (esHoy && dispTecnicoNoDisp(j, est)) ? 'médico' : '');
-      if(esHoy && dispTecnicoNoDisp(j, est)) h += dispChipTecnicoHtml();
+      h += dispChipHtml(est.estado, (esHoy && plantillaTecnicoMarca(j.id)) ? 'médico' : '');
+      if(esHoy && plantillaTecnicoMarca(j.id)) h += dispChipTecnicoHtml();
       h += "<button onclick='dispEditarEstado(\""+jidSafe+"\",\""+fecha+"\",\""+nomSafe+"\")' style='background:#10162b;color:#b9c9dc;border:1px solid rgba(0,212,255,.22);padding:4px 8px;border-radius:8px;cursor:pointer;font-size:10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;'>"+_plIc('pencil',13)+"</button>";
       h += "</div>";
       h += "</div>";
@@ -34017,11 +34102,11 @@ function dispTabDiaria(plantel, hoy){
       if(est.fase)        h += "<div style='font-size:10px;color:#a78bfa;margin-top:2px;font-weight:700;'>"+_plIc('clip',13)+" "+est.fase+"</div>";
       if(est.retornoEstimado) h += "<div style='font-size:10px;color:#b9c9dc;margin-top:2px;'>"+_plIc('cal',13)+" Retorno estimado: "+est.retornoEstimado+"</div>";
       if(est.notas)       h += "<div style='font-size:10px;color:#9fb2c8;margin-top:2px;'>"+_plIc('doc',13)+" "+est.notas+"</div>";
-      if(esHoy && dispTecnicoNoDisp(j, est)) h += "<div style='font-size:10px;color:#9fb2c8;margin-top:2px;'>Decisión técnica · se cambia en Plantilla</div>";
+      if(esHoy && plantillaTecnicoMarca(j.id)) h += "<div style='font-size:10px;color:#9fb2c8;margin-top:2px;'>Decisión técnica · se cambia en Plantilla</div>";
       h += "</div>";
       h += "<div style='display:flex;gap:4px;align-items:center;'>";
-      h += dispChipHtml(est.estado, (esHoy && dispTecnicoNoDisp(j, est)) ? 'médico' : '');
-      if(esHoy && dispTecnicoNoDisp(j, est)) h += dispChipTecnicoHtml();
+      h += dispChipHtml(est.estado, (esHoy && plantillaTecnicoMarca(j.id)) ? 'médico' : '');
+      if(esHoy && plantillaTecnicoMarca(j.id)) h += dispChipTecnicoHtml();
       h += "<button onclick='dispEditarEstado(\""+jidSafe+"\",\""+fecha+"\",\""+nomSafe+"\")' style='background:#10162b;color:#b9c9dc;border:1px solid rgba(0,212,255,.22);padding:4px 8px;border-radius:8px;cursor:pointer;font-size:10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;'>"+_plIc('pencil',13)+"</button>";
       h += "</div>";
       h += "</div>";
@@ -34146,7 +34231,7 @@ function dispEditarEstado(jid, fecha, nombre){
   var _tecRefEl = document.getElementById('disp-tec-ref');
   if(_tecRefEl){
     var _jTec = (safeArr(JDB).length>0?safeArr(JDB):safeArr(PL)).find(function(x){ return String(x.id)===String(jid); });
-    _tecRefEl.style.display = (_jTec && fecha===TODAY && dispTecnicoNoDisp(_jTec, est)) ? 'flex' : 'none';
+    _tecRefEl.style.display = (_jTec && fecha===TODAY && plantillaTecnicoMarca(_jTec.id)) ? 'flex' : 'none';
   }
 
   document.getElementById('disp-modal').style.display = 'flex';
@@ -34771,7 +34856,7 @@ function _novEjecutarEscalado(novId){
   });
   // Plantilla
   if(typeof _plantillaDisp!=='undefined'){
-    _plantillaDisp[nv.jugadorId]={estado:'lesionado',obs:'Lesión: '+diag,retorno:dias>0?_sumarDias(hoy,dias):''};
+    if(!(typeof plantillaTecnicoMarca==='function' && plantillaTecnicoMarca(nv.jugadorId))) _plantillaDisp[nv.jugadorId]={estado:'lesionado',obs:'Lesión: '+diag,retorno:dias>0?_sumarDias(hoy,dias):''};
     try{ localStorage.setItem('BFC_PLANTILLA_DISP', JSON.stringify(_plantillaDisp)); }catch(e){}
     if(typeof fbGuardarPlantillaDisp==='function') fbGuardarPlantillaDisp();
   }
@@ -34900,7 +34985,7 @@ function _novEjecutarFase(novId, nuevaFase){
   // Baja/rehabilitación/readaptación → 'lesionado' en Plantilla (🏥 morado médico).
   if(typeof _plantillaDisp !== 'undefined'){
     var _estadoFasePlant = (_FASES_DISP[nuevaFase]==='recuperacion') ? 'recuperacion' : 'lesionado';
-    _plantillaDisp[nv.jugadorId] = { estado: _estadoFasePlant, obs: 'Fase: '+faseNewNom };
+    if(!(typeof plantillaTecnicoMarca==='function' && plantillaTecnicoMarca(nv.jugadorId))) _plantillaDisp[nv.jugadorId] = { estado: _estadoFasePlant, obs: 'Fase: '+faseNewNom };
     try{ localStorage.setItem('BFC_PLANTILLA_DISP', JSON.stringify(_plantillaDisp)); }catch(e){}
     if(typeof fbGuardarPlantillaDisp === 'function') fbGuardarPlantillaDisp();
   }
@@ -34989,7 +35074,7 @@ function _novAltaOk(novId){
     hora: hora
   });
   // Limpiar plantillaDisp si estaba bloqueado
-  if(typeof _plantillaDisp!=='undefined' && _plantillaDisp[nv.jugadorId]){
+  if(typeof _plantillaDisp!=='undefined' && _plantillaDisp[nv.jugadorId] && !(typeof plantillaTecnicoMarca==='function' && plantillaTecnicoMarca(nv.jugadorId))){ // v.178: el alta médica no borra la decisión técnica
     delete _plantillaDisp[nv.jugadorId];
     try{ localStorage.setItem('BFC_PLANTILLA_DISP', JSON.stringify(_plantillaDisp)); }catch(e){}
     if(typeof fbGuardarPlantillaDisp==='function') fbGuardarPlantillaDisp();
@@ -35092,7 +35177,7 @@ function novGuardar(){
   // Sobrecarga → 'recuperacion' (naranja); cualquier lesión real → 'lesionado' (morado médico).
   if(typeof _plantillaDisp !== 'undefined'){
     var _estadoPlantilla = (tipoKey==='sobrecarga') ? 'recuperacion' : 'lesionado';
-    _plantillaDisp[jid] = { estado: _estadoPlantilla, obs: tipoInf.label+': '+desc };
+    if(!(typeof plantillaTecnicoMarca==='function' && plantillaTecnicoMarca(jid))) _plantillaDisp[jid] = { estado: _estadoPlantilla, obs: tipoInf.label+': '+desc };
     try{ localStorage.setItem('BFC_PLANTILLA_DISP', JSON.stringify(_plantillaDisp)); }catch(e){}
     if(typeof fbGuardarPlantillaDisp === 'function') fbGuardarPlantillaDisp();
   }
@@ -35216,6 +35301,7 @@ function dispExportarResumen(){
     var _tec = dispTecnicoNoDisp(j, est); // v.177: decisión técnica (hoy)
     txt += (_tec?'⛔':inf.icon)+' '+nom+' ('+(j.posicion||j.pos||'')+')';
     if(_tec) txt += ' — No disponible por decisión técnica (estado médico: '+dispEstadoLabel(est.estado)+')';
+    else if(plantillaTecnicoMarca(j.id)) txt += ' — También marcado No disponible por decisión técnica';
     if(est.restriccion) txt += ' — Restriccion: '+est.restriccion;
     if(est.protocolo)   txt += ' — Protocolo: '+est.protocolo;
     txt += '\n';
@@ -36302,6 +36388,7 @@ select.inp,select{color-scheme:dark;}
     var k=e.estado||'disponible';
     var map={baja:'Baja',rehabilitacion:'Rehabilitación',readaptacion:'Readaptación',lesionado:'Lesionado',recuperacion:'En recuperación',duda:'Duda',restriccion:'Con restricción'};
     var t=map[k]||''; var ov=null; try{ ov=_plantillaDisp[j.id]||null; }catch(x){}
+    if((k==='restriccion'||k==='duda') && ov&&typeof ov==='object'&&ov.estado==='no_disponible') t='Decisión técnica'; // v.178
     if(!t){
       if(ov&&typeof ov==='object'&&ov.estado==='no_disponible') t='Decisión técnica';
       else { var p3=null; try{ p3=calcEstado3P(j.id); }catch(x){}
