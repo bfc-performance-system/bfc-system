@@ -3485,7 +3485,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.178';
+var BFC_APP_VERSION = '20261213.179';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -31123,6 +31123,38 @@ function _ciInfoRowHtml(DS, avgUA, def, grpLbl, sinDatos, destLbl, destVal, colU
 }
 
 // ── TAB 1: HOY ───────────────────────────────────────────────────
+// v.179: estado de un jugador en UNA fecha para el semáforo de Carga interna › Actividad.
+// Mismas fuentes y umbrales que alertasJugador, pero solo con lo medido ese día: wellness del día,
+// ACWR calculado hasta ese día y CMJ (VALD) de esa misma fecha. El RPE es informativo y no clasifica.
+function ciEstadoDia(pid, fecha, score){
+  var out = {w:'grey', a:'grey', c:'grey', acwr:null, tieneCmj:false, estado:'listos', fuentes:[]};
+  if(score!==null && score!==undefined){ out.w = semW(score); }
+  try{
+    var regs = safeArr(CI_DB).filter(function(r){ return r.pid===pid||r.jugadorId===pid; });
+    if(regs.length){
+      var ac = ciACWR(regs, fecha);
+      if(ac && ac.acwr!=null){ out.acwr = ac.acwr; out.a = ac.acwr>1.5 ? 'danger' : ac.acwr>1.3 ? 'warn' : 'ok'; }
+    }
+  }catch(e){}
+  try{
+    var serie = cmjSerie(pid);
+    if(serie.length){
+      var ev = cmjEvaluarSerie(serie);
+      for(var i=0;i<ev.length;i++){
+        if(ev[i].test.fecha===fecha){
+          out.tieneCmj = true;
+          out.c = ({alerta:'danger', atencion:'warn', sin_senal:'ok', sin_base:'grey'})[ev[i].estado] || 'grey';
+        }
+      }
+    }
+  }catch(e){}
+  [['Wellness',out.w,null],['ACWR',out.a,out.acwr],['CMJ',out.c,null]].forEach(function(f){
+    if(f[1]==='warn'||f[1]==='danger') out.fuentes.push({l:f[0]+(f[2]!=null?' '+String(f[2]).replace('.',','):''), e:f[1]});
+  });
+  var sts=[out.w,out.a,out.c];
+  out.estado = sts.indexOf('danger')>=0 ? 'alerta' : sts.indexOf('warn')>=0 ? 'precaucion' : 'listos';
+  return out;
+}
 function ciTabHoy(plantel){
   ciLoad();
 
@@ -31200,17 +31232,19 @@ function ciTabHoy(plantel){
     var rpe   = resJ.rpe;
     var evalJ = evalPreHoy[j.id]||{};
     var cmjJ  = evalJ.cmj||0;
-    if(score===null && rpe===0){ grupos.sinDatos.push(j); return; }
-    var nivel = score!==null ? score : 7;
-    if(rpe>=8 || nivel<4)      grupos.alerta.push({j:j,score:score,rpe:rpe,cmj:cmjJ});
-    else if(rpe>=6 || nivel<7) grupos.precaucion.push({j:j,score:score,rpe:rpe,cmj:cmjJ});
-    else                        grupos.listos.push({j:j,score:score,rpe:rpe,cmj:cmjJ});
+    // v.179: clasificación por lo medido ese día (wellness del día, ACWR hasta ese día, CMJ VALD de esa fecha). El RPE no clasifica.
+    var dia = ciEstadoDia(j.id, hoy, score);
+    if(score===null && rpe===0 && !dia.tieneCmj){ grupos.sinDatos.push(j); return; }
+    var _it = {j:j,score:score,rpe:rpe,cmj:cmjJ,fu:dia.fuentes};
+    if(dia.estado==='alerta')          grupos.alerta.push(_it);
+    else if(dia.estado==='precaucion') grupos.precaucion.push(_it);
+    else                                grupos.listos.push(_it);
   });
 
   var semCols = [
-    {k:'alerta',    l:'🔴 Alerta',    desc:'RPE ≥ 8 o Wellness &lt; 4',  bg:'rgba(239,68,68,.08)',  bc:'rgba(239,68,68,.3)',  tc:'#ef4444'},
-    {k:'precaucion',l:'🟡 Precaución',desc:'RPE 6-7 o Wellness 4-6',  bg:'rgba(245,158,11,.08)', bc:'rgba(245,158,11,.3)', tc:'#f59e0b'},
-    {k:'listos',    l:'🟢 Listos',    desc:'RPE &lt; 6 y Wellness ≥ 7',  bg:'rgba(34,197,94,.08)',  bc:'rgba(34,197,94,.3)',  tc:'#22c55e'}
+    {k:'alerta',    l:'🔴 Alerta',    desc:'Alguna fuente en rojo (Wellness, ACWR o CMJ)',  bg:'rgba(239,68,68,.08)',  bc:'rgba(239,68,68,.3)',  tc:'#ef4444'},
+    {k:'precaucion',l:'🟡 Precaución',desc:'Alguna fuente en naranja',  bg:'rgba(245,158,11,.08)', bc:'rgba(245,158,11,.3)', tc:'#f59e0b'},
+    {k:'listos',    l:'🟢 Listos',    desc:'Sin alertas en lo medido',  bg:'rgba(34,197,94,.08)',  bc:'rgba(34,197,94,.3)',  tc:'#22c55e'}
   ];
   h += "<div style='display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px;'>";
   semCols.forEach(function(s){
@@ -31233,8 +31267,12 @@ function ciTabHoy(plantel){
       var pid = it.j.id;
       h += "<div onclick='ciDetalleJugador(\""+pid+"\")' style='display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04);cursor:pointer;border-radius:6px;transition:background .12s;' onmouseover='this.style.background=\"rgba(255,255,255,.04)\"' onmouseout='this.style.background=\"transparent\"'>";
       h += "<span style='font-size:11px;font-weight:700;color:#e2e8f0;'>"+nom+(flags?"<span style='font-size:10px;margin-left:4px;'>"+flags+"</span>":"")+"</span>";
-      h += "<div style='display:flex;gap:4px;'>";
-      if(it.rpe>0)        h += "<span style='font-size:9px;background:rgba(239,68,68,.15);color:#fca5a5;border-radius:4px;padding:1px 5px;font-weight:700;'>RPE "+it.rpe+"</span>";
+      h += "<div style='display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;'>";
+      (it.fu||[]).forEach(function(f){
+        var _c = f.e==='danger' ? ['rgba(239,68,68,.15)','#fca5a5'] : ['rgba(245,158,11,.15)','#fcd34d'];
+        h += "<span style='font-size:9px;background:"+_c[0]+";color:"+_c[1]+";border-radius:4px;padding:1px 5px;font-weight:700;'>"+f.l+"</span>";
+      });
+      if(it.rpe>0)        h += "<span style='font-size:9px;background:rgba(148,163,184,.15);color:#cbd5e1;border-radius:4px;padding:1px 5px;font-weight:700;'>RPE "+it.rpe+"</span>";
       if(it.score!==null) h += "<span style='font-size:9px;background:rgba(220,231,243,.15);color:#eef3f9;border-radius:4px;padding:1px 5px;font-weight:700;'>W "+it.score+"</span>";
       if(it.cmj>0)        h += "<span style='font-size:9px;background:rgba(6,182,212,.15);color:#67e8f9;border-radius:4px;padding:1px 5px;font-weight:700;'>CMJ "+it.cmj+"</span>";
       h += "</div></div>";
@@ -31252,6 +31290,7 @@ function ciTabHoy(plantel){
     h += "</div>";
   }
   h += "<div style='font-size:9px;color:#475569;text-align:center;margin-top:8px;'>👆 Toca un jugador para ver su detalle</div>";
+  h += "<div style='font-size:9px;color:#475569;text-align:center;margin-top:4px;'>Clasificación con lo medido en esta sesión · Wellness &lt; 5 rojo, 5–6,9 naranja · ACWR &gt; 1,5 rojo, &gt; 1,3 naranja · CMJ según VALD de ese día · el RPE es informativo</div>";
 
   // ── DESGLOSE UA (diagnóstico) ─────────────────────────────────────
   var gpsDBci = []; try{ var gd2=localStorage.getItem('BFC_GPS_CAT'); if(gd2) gpsDBci=JSON.parse(gd2)||[]; }catch(e){}
@@ -35346,7 +35385,7 @@ function expLoginMedico(){
     +"<div style='text-align:center;margin-bottom:20px;'>"
     +"<div style='font-size:40px;'>🏥</div>"
     +"<div style='font-size:16px;font-weight:800;color:#1a1a1a;margin-top:8px;'>Acceso Área Médica</div>"
-    +"<div style='font-size:11px;color:#6b7280;margin-top:4px;'>Ingresa tu rol y PIN de acceso</div>"
+    +"<div style='font-size:11px;color:#6b7280;margin-top:4px;'>Elige tu rol para ingresar</div>"
     +"</div>"
     +"<div style='display:flex;flex-direction:column;gap:12px;'>"
     +"<div>"
@@ -35357,31 +35396,18 @@ function expLoginMedico(){
     +"<option value='pf'>Preparador Físico</option>"
     +"<option value='readaptador'>Readaptador Físico</option>"
     +"</select></div>"
-    +"<div>"
-    +"<label style='font-size:9px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:4px;'>PIN de acceso</label>"
-    +"<input id='exp-login-pin' type='password' inputmode='numeric' maxlength='8' style='width:100%;border:1px solid #d1d5db;border-radius:8px;padding:9px 10px;font-size:16px;letter-spacing:4px;text-align:center;box-sizing:border-box;' placeholder='••••' onkeydown='if(event.key===\"Enter\")expLoginMedicoOk()'>"
-    +"</div>"
-    +"<div id='exp-login-err' style='display:none;background:#fee2e2;border:1px solid #fca5a5;border-radius:8px;padding:8px 12px;font-size:11px;color:#991b1b;text-align:center;'>PIN incorrecto. Inténtalo de nuevo.</div>"
     +"</div>"
     +"<div style='display:flex;gap:8px;margin-top:18px;'>"
     +"<button onclick='expLoginMedicoOk()' style='flex:1;background:#1a1a1a;color:#fff;border:none;border-radius:10px;padding:12px;font-size:13px;font-weight:700;cursor:pointer;'>🔓 Ingresar</button>"
     +"<button onclick='closeModal()' style='background:rgba(0,0,0,.05);color:#6b7280;border:1px solid #e5e7eb;border-radius:10px;padding:12px 16px;font-size:12px;cursor:pointer;'>Cancelar</button>"
     +"</div>"
-    +"<div style='text-align:center;margin-top:12px;font-size:10px;color:#9ca3af;'>PIN médico: <strong>0055</strong></div>"
     +"</div>";
   showModal(h);
-  setTimeout(function(){ var el=document.getElementById('exp-login-pin'); if(el) el.focus(); },150);
+  setTimeout(function(){ var el=document.getElementById('exp-login-rol'); if(el) el.focus(); },150);
 }
 
 function expLoginMedicoOk(){
-  var pin = (document.getElementById('exp-login-pin')||{}).value||'';
   var rol = (document.getElementById('exp-login-rol')||{}).value||'medico';
-  var PIN_CORRECTO = '0055';
-  if(pin.trim()!==PIN_CORRECTO){
-    var errEl = document.getElementById('exp-login-err');
-    if(errEl){ errEl.style.display='block'; }
-    return;
-  }
   window._userRol = rol;
   try{ localStorage.setItem('BFC_USER_ROL', rol); }catch(e){}
   closeModal();
