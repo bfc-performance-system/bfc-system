@@ -960,8 +960,8 @@ function fbRestaurarBackup(key) {
     if (o.ejercicios)    EJERCICIOS_DB = safeArr(o.ejercicios);
     if (o.notif)         NOTIF_DB = safeArr(o.notif);
     if (o.disp_db)       DISP_DB = safeArr(o.disp_db);
-    if (o.expedientes_db) EXPEDIENTES_DB = safeArr(o.expedientes_db);
-    if (o.novedades_db)  NOVEDADES_DB = safeArr(o.novedades_db);
+    if (o.expedientes_db) EXPEDIENTES_DB = window._medSin(o.expedientes_db);
+    if (o.novedades_db)  NOVEDADES_DB = window._medSin(o.novedades_db);
     if (o.pp_db)         PP_DB = safeArr(o.pp_db);
     if (o.lesiones_db)   LESIONES_DB = safeArr(o.lesiones_db);
     // Subir a Firebase
@@ -2014,6 +2014,7 @@ function fbEscucharSubnodos(){
     var v = snap.val();
     if(!v) return;
     var arr = Array.isArray(v) ? v : safeArr(v);
+    var _rawE = arr; arr = window._medSin(arr); if(arr.length !== _rawE.length) window._medLimpiarFB('expedientes_db', _rawE);
     if(JSON.stringify(arr)===JSON.stringify(EXPEDIENTES_DB)) return;
     EXPEDIENTES_DB = arr;
     try{ localStorage.setItem('BFC_EXPEDIENTES', JSON.stringify(EXPEDIENTES_DB)); }catch(e){}
@@ -2026,12 +2027,27 @@ function fbEscucharSubnodos(){
     var v = snap.val();
     if(!v) return;
     var arr = Array.isArray(v) ? v : safeArr(v);
+    var _rawN = arr; arr = window._medSin(arr); if(arr.length !== _rawN.length) window._medLimpiarFB('novedades_db', _rawN);
     if(JSON.stringify(arr)===JSON.stringify(NOVEDADES_DB)) return;
     NOVEDADES_DB = arr;
     try{ localStorage.setItem('BFC_NOV', JSON.stringify(NOVEDADES_DB)); }catch(e){}
     console.log('[BFC-SYNC] novedades_db actualizado');
     _fbRenderPaginaActiva();
   }, function(e){ console.warn('[BFC-SYNC] novedades_db err:', e.message); });
+
+  // bfc/med_eliminados — expedientes y novedades eliminados: todos los dispositivos la leen y la aplican
+  window.fbDB.ref('bfc/med_eliminados').on('value', function(snap){
+    var v = snap.val(), E = window._medElim || {};
+    if(v && typeof v === 'object') Object.keys(v).forEach(function(k){ E[k] = v[k]; });
+    window._medElim = E; window._medGuardarLocal();
+    var ae = safeArr(EXPEDIENTES_DB), an = safeArr(NOVEDADES_DB);
+    var e2 = window._medSin(ae), n2 = window._medSin(an);
+    if(e2.length !== ae.length){ EXPEDIENTES_DB = e2; try{ localStorage.setItem('BFC_EXPEDIENTES', JSON.stringify(EXPEDIENTES_DB)); }catch(e){} }
+    if(n2.length !== an.length){ NOVEDADES_DB = n2; try{ localStorage.setItem('BFC_NOV', JSON.stringify(NOVEDADES_DB)); }catch(e){} }
+    window.fbDB.ref('bfc/expedientes_db').once('value', function(s){ var x = s.val(); if(x) window._medLimpiarFB('expedientes_db', Array.isArray(x) ? x : safeArr(x)); });
+    window.fbDB.ref('bfc/novedades_db').once('value', function(s){ var x = s.val(); if(x) window._medLimpiarFB('novedades_db', Array.isArray(x) ? x : safeArr(x)); });
+    if(e2.length !== ae.length || n2.length !== an.length) _fbRenderPaginaActiva();
+  }, function(e){ console.warn('[BFC-MED] med_eliminados err:', e.message); });
 
   // bfc/ci_db — carga interna
   window.fbDB.ref('bfc/ci_db').on('value', function(snap){
@@ -2960,9 +2976,9 @@ function fbGuardar() {
     // ✅ pp_db: escritura por ID
     (function(){ var _ppArr=[]; try{ var _pps=localStorage.getItem('BFC_POSTPARTIDO_DB'); if(_pps) _ppArr=JSON.parse(_pps)||[]; }catch(e){} if(_ppArr.length>0){ var _ppUpd2={}; _ppArr.forEach(function(r){ if(r&&r.id) _ppUpd2[r.id]=r; }); if(Object.keys(_ppUpd2).length>0) fbDB.ref('bfc/pp_db').update(_ppUpd2).catch(function(e){ console.warn('[BFC-SYNC] pp_db err:',e.message); }); } })();
     // ✅ expedientes_db: escritura por ID (exp-xxx)
-    if(safeArr(EXPEDIENTES_DB).length>0){ var _expUpd={}; safeArr(EXPEDIENTES_DB).forEach(function(r){ if(r&&r.id) _expUpd[r.id]=r; }); if(Object.keys(_expUpd).length>0) fbDB.ref('bfc/expedientes_db').update(_expUpd).catch(function(e){ console.warn('[BFC-SYNC] expedientes_db err:',e.message); }); }
+    if(safeArr(EXPEDIENTES_DB).length>0){ var _expUpd={}; window._medSin(EXPEDIENTES_DB).forEach(function(r){ if(r&&r.id) _expUpd[r.id]=r; }); if(Object.keys(_expUpd).length>0) fbDB.ref('bfc/expedientes_db').update(_expUpd).catch(function(e){ console.warn('[BFC-SYNC] expedientes_db err:',e.message); }); }
     // ✅ novedades_db: escritura por ID (nov_xxx)
-    if(safeArr(NOVEDADES_DB).length>0){ var _novUpd={}; safeArr(NOVEDADES_DB).forEach(function(r){ if(r&&r.id) _novUpd[String(r.id)]=r; }); if(Object.keys(_novUpd).length>0) fbDB.ref('bfc/novedades_db').update(_novUpd).catch(function(e){ console.warn('[BFC-SYNC] novedades_db err:',e.message); }); }
+    if(safeArr(NOVEDADES_DB).length>0){ var _novUpd={}; window._medSin(NOVEDADES_DB).forEach(function(r){ if(r&&r.id) _novUpd[String(r.id)]=r; }); if(Object.keys(_novUpd).length>0) fbDB.ref('bfc/novedades_db').update(_novUpd).catch(function(e){ console.warn('[BFC-SYNC] novedades_db err:',e.message); }); }
     // ✅ lesiones_db: escritura por ID (les_xxx)
     if(safeArr(LESIONES_DB).length>0){ var _lesUpd={}; safeArr(LESIONES_DB).forEach(function(r){ if(r&&r.id) _lesUpd[r.id]=r; }); if(Object.keys(_lesUpd).length>0) fbDB.ref('bfc/lesiones_db').update(_lesUpd).catch(function(e){ console.warn('[BFC-SYNC] lesiones_db err:',e.message); }); }
     // ✅ pruebas: escritura por ID (imp_xxx)
@@ -3136,9 +3152,9 @@ function fbForzarSync() {
     // ✅ gps_cat: escritura por ID (pid_fecha) — no destructiva
     if(safeArr(_fbGpsCat).length>0){ var _forzGpsUp={}; safeArr(_fbGpsCat).forEach(function(g){ if(g&&g.id) _forzGpsUp[g.id]=g; }); if(Object.keys(_forzGpsUp).length>0) fbDB.ref('bfc/gps_cat').update(_forzGpsUp).catch(function(e){ console.warn('[BFC-SYNC] forzar gps_cat err:',e.message); }); }
     // ✅ expedientes_db: escritura por ID — no destructiva
-    if(safeArr(EXPEDIENTES_DB).length>0){ var _forzExpUp={}; safeArr(EXPEDIENTES_DB).forEach(function(r){ if(r&&r.id) _forzExpUp[r.id]=r; }); if(Object.keys(_forzExpUp).length>0) fbDB.ref('bfc/expedientes_db').update(_forzExpUp).catch(function(e){ console.warn('[BFC-SYNC] forzar expedientes_db err:',e.message); }); }
+    if(safeArr(EXPEDIENTES_DB).length>0){ var _forzExpUp={}; window._medSin(EXPEDIENTES_DB).forEach(function(r){ if(r&&r.id) _forzExpUp[r.id]=r; }); if(Object.keys(_forzExpUp).length>0) fbDB.ref('bfc/expedientes_db').update(_forzExpUp).catch(function(e){ console.warn('[BFC-SYNC] forzar expedientes_db err:',e.message); }); }
     // ✅ novedades_db: escritura por ID — no destructiva
-    if(safeArr(NOVEDADES_DB).length>0){ var _forzNovUp={}; safeArr(NOVEDADES_DB).forEach(function(r){ if(r&&r.id) _forzNovUp[String(r.id)]=r; }); if(Object.keys(_forzNovUp).length>0) fbDB.ref('bfc/novedades_db').update(_forzNovUp).catch(function(e){ console.warn('[BFC-SYNC] forzar novedades_db err:',e.message); }); }
+    if(safeArr(NOVEDADES_DB).length>0){ var _forzNovUp={}; window._medSin(NOVEDADES_DB).forEach(function(r){ if(r&&r.id) _forzNovUp[String(r.id)]=r; }); if(Object.keys(_forzNovUp).length>0) fbDB.ref('bfc/novedades_db').update(_forzNovUp).catch(function(e){ console.warn('[BFC-SYNC] forzar novedades_db err:',e.message); }); }
     // ✅ lesiones_db: escritura por ID — no destructiva
     if(safeArr(LESIONES_DB).length>0){ var _forzLesUp={}; safeArr(LESIONES_DB).forEach(function(r){ if(r&&r.id) _forzLesUp[r.id]=r; }); if(Object.keys(_forzLesUp).length>0) fbDB.ref('bfc/lesiones_db').update(_forzLesUp).catch(function(e){ console.warn('[BFC-SYNC] forzar lesiones_db err:',e.message); }); }
     // ✅ pruebas: escritura por ID — no destructiva
@@ -3179,8 +3195,8 @@ function fbForzarSync() {
       if (d.ci_db)  { CI_DB = d.ci_db; try{ localStorage.setItem('BFC_CI', JSON.stringify(CI_DB)); }catch(e){} }
       if (d.bien_extra) BIEN_EXTRA = d.bien_extra;
       if (d.disp_db) _dispAplicarRemoto(d.disp_db);
-      if (d.expedientes_db) { EXPEDIENTES_DB = safeArr(d.expedientes_db); try{ localStorage.setItem('BFC_EXPEDIENTES', JSON.stringify(EXPEDIENTES_DB)); }catch(e){} }
-      if (d.novedades_db) { NOVEDADES_DB = safeArr(d.novedades_db); try{ localStorage.setItem('BFC_NOV', JSON.stringify(NOVEDADES_DB)); }catch(e){} }
+      if (d.expedientes_db) { EXPEDIENTES_DB = window._medSin(d.expedientes_db); try{ localStorage.setItem('BFC_EXPEDIENTES', JSON.stringify(EXPEDIENTES_DB)); }catch(e){} }
+      if (d.novedades_db) { NOVEDADES_DB = window._medSin(d.novedades_db); try{ localStorage.setItem('BFC_NOV', JSON.stringify(NOVEDADES_DB)); }catch(e){} }
       // ✅ HISTORIAL: merge aditivo — nunca reemplazar con datos del payload raíz (puede ser incompleto).
       // El historial oficial vive en bfc/historial y lo gestiona fbEscucharHistorial() con merge aditivo.
       // Aquí solo añadimos sesiones que el payload traiga y que no estén ya en memoria.
@@ -3485,7 +3501,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.181';
+var BFC_APP_VERSION = '20261213.183';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -3602,6 +3618,24 @@ function cargar() {
   try { window._evsElim = JSON.parse(localStorage.getItem('bfc_evs_eliminados') || '{}') || {}; } catch(e) { window._evsElim = {}; }
   window._evsElimListo = false; // pasa a true cuando se leyó la lista de Firebase
   window._evsSinEliminados = function(arr){ var E = window._evsElim || {}; return safeArr(arr).filter(function(ev){ return !(ev && ev.id && E[ev.id]); }); };
+  // 🪦 Médico: expedientes y novedades eliminados (bfc/med_eliminados). Un dispositivo con copia vieja no puede resucitarlos.
+  try { window._medElim = JSON.parse(localStorage.getItem('bfc_med_eliminados') || '{}') || {}; } catch(e) { window._medElim = {}; }
+  window._medK = function(id){ return String(id).replace(/[.#$\/\[\]]/g,'_'); };
+  window._medSin = function(arr){ var E = window._medElim || {}; return safeArr(arr).filter(function(r){ return !(r && r.id != null && E[window._medK(r.id)]); }); };
+  window._medGuardarLocal = function(){ try{ localStorage.setItem('bfc_med_eliminados', JSON.stringify(window._medElim||{})); }catch(e){} };
+  window.medMarcarEliminado = function(ids, tipo){
+    var E = window._medElim = window._medElim || {}, upd = {}, ts = Date.now();
+    safeArr(ids).forEach(function(id){ var k = window._medK(id); var m = { ts: ts, tipo: tipo || '' }; E[k] = m; upd['bfc/med_eliminados/'+k] = m; });
+    window._medGuardarLocal();
+    if(window.fbDB && Object.keys(upd).length) return window.fbDB.ref().update(upd).catch(function(e){ console.warn('[BFC-MED] marca eliminado err:', e.message); });
+  };
+  // Auto-limpieza: si un dispositivo con copia vieja volvió a subir algo eliminado, se vuelve a borrar de Firebase
+  window._medLimpiarFB = function(nodo, lista){
+    if(window._bfcVersionDesactualizada || !window.fbDB) return;
+    var E = window._medElim || {}, upd = {}, n = 0;
+    safeArr(lista).forEach(function(r){ if(r && r.id != null && E[window._medK(r.id)]){ upd['bfc/'+nodo+'/'+window._medK(r.id)] = null; n++; } });
+    if(n){ console.log('[BFC-MED] Auto-limpieza: borrando '+n+' registro(s) eliminado(s) de '+nodo+' que reaparecieron'); window.fbDB.ref().update(upd).catch(function(e){ console.warn('[BFC-MED] limpieza err:', e.message); }); }
+  };
   (function(){ var _n = EVS.length; EVS = window._evsSinEliminados(EVS); if(EVS.length !== _n){ try{ localStorage.setItem('bfc_evs', JSON.stringify(EVS)); }catch(e){} } })();
   // Limpiar eventos fantasma "vs Rival" generados por microciclos sin rival definido
   (function(){
@@ -18806,6 +18840,46 @@ function cmjCeldaDelta(res,k){
   var txt=(d>0?'+':'')+(Math.round(d*10)/10).toString().replace('.',',')+' %';
   return "<td style='"+td+"color:"+col+";font-weight:700;'>"+txt+"</td>";
 }
+// ── Guía plegable "Cómo leer el CMJ" (solo presentación: lee los umbrales vigentes, no los define) ──
+function cmjGuiaToggle(){ window._cmjGuia = !window._cmjGuia; renderNeuro(); }
+function cmjGuiaBtn(){
+  var ab = !!window._cmjGuia;
+  return "<button onclick='cmjGuiaToggle()' aria-expanded='"+(ab?'true':'false')+"' style='display:inline-flex;align-items:center;gap:6px;background:"+(ab?"rgba(255,255,255,.10)":"#1a2438")+";border:1px solid "+(ab?"rgba(255,255,255,.28)":"#334155")+";color:#e5e7eb;border-radius:8px;padding:6px 10px;font-size:11px;cursor:pointer;'>"
+    +"<svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='9'/><path d='M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7'/><path d='M12 17h.01'/></svg>"
+    +"Cómo leer el CMJ"
+    +"<svg width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='"+(ab?"M6 15l6-6 6 6":"M6 9l6 6 6-6")+"'/></svg></button>";
+}
+function cmjGuiaPanel(){
+  if(!window._cmjGuia) return '';
+  var H="font-size:10px;font-weight:800;color:#7f93aa;letter-spacing:.05em;text-transform:uppercase;margin:0 0 6px;";
+  var P="margin:0 0 12px;font-size:12px;line-height:1.5;color:#cbd5e1;";
+  var pc=function(k){ return String(CMJ_UMBRAL[k].pct); };
+  var med=function(k,txt){ var u=CMJ_UMBRAL[k]; return "<div style='border:1px solid rgba(255,255,255,.10);border-radius:8px;padding:8px 10px;'><div style='font-size:12px;font-weight:700;color:#e2e8f0;'>"+u.lbl+"</div><div style='font-size:11px;color:#9fb2c8;margin-top:2px;'>"+txt+" "+pc(k)+" % o más · "+u.tipo+"</div></div>"; };
+  var col=function(c,t,d){ return "<div style='display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.5;color:#cbd5e1;margin-bottom:5px;'><span style='width:9px;height:9px;border-radius:50%;background:"+c+";margin-top:5px;flex:none;'></span><span><b style='color:"+c+";'>"+t+"</b> · "+d+"</span></div>"; };
+  return "<div style='background:#10162b;border:1px solid rgba(255,255,255,.10);border-radius:12px;padding:14px 16px;margin-bottom:12px;'>"
+    +"<div style='"+H+"'>1 · Qué se compara</div>"
+    +"<p style='"+P+"'>Cada prueba se compara con el promedio de las últimas pruebas del mismo jugador (hasta "+CMJ_VENTANA+"). Nunca con otros jugadores.</p>"
+    +"<div style='"+H+"'>2 · Las 4 medidas y cuándo cuentan como señal</div>"
+    +"<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-bottom:12px;'>"
+      +med('rsiMod','Baja')+med('tContr','Sube')+med('imp100','Baja')+med('ppBM','Baja')+"</div>"
+    +"<div style='"+H+"'>3 · Qué significa cada color</div>"
+    +"<div style='margin-bottom:12px;'>"
+      +col('#ef4444','Alerta','hay señal en una medida de tiempo y en una de fuerza a la vez.')
+      +col('#f59e0b','Atención','hay señal en una sola medida.')
+      +col('#22c55e','Sin señal','ninguna medida llegó al umbral.')
+      +col('#94a3b8','Sin línea base','todavía no hay pruebas anteriores con qué comparar.')+"</div>"
+    +"<div style='"+H+"'>4 · Tener en cuenta</div>"
+    +"<ul style='margin:0 0 12px;padding-left:18px;font-size:12px;line-height:1.55;color:#cbd5e1;'>"
+      +"<li>Con menos de "+CMJ_MIN_REF+" pruebas de referencia, o con referencia mixta, el resultado no pasa de Atención (aparece como provisional).</li>"
+      +"<li>Las pruebas con menos de 3 saltos se muestran, pero no entran en la comparación.</li>"
+      +"<li>Después del partido (MD+1, MD+2) una caída es esperable y se marca así.</li>"
+      +"<li>Una prueba cuenta como alerta hasta "+CMJ_VIGENCIA_DIAS+" días después de hecha.</li>"
+      +"<li>Los umbrales son iniciales y se ajustan con los datos del club.</li></ul>"
+    +"<div style='display:flex;gap:8px;align-items:flex-start;background:rgba(6,182,212,.08);border:1px solid rgba(6,182,212,.30);border-radius:8px;padding:9px 11px;font-size:12px;line-height:1.5;color:#e2e8f0;'>"
+      +"<svg width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='#06b6d4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' style='flex:none;margin-top:1px;'><circle cx='12' cy='12' r='9'/><path d='M12 11v5'/><path d='M12 8h.01'/></svg>"
+      +"<span>Una alerta del CMJ es una señal para revisar carga y recuperación. No cambia si el jugador está disponible: eso lo deciden el médico y el cuerpo técnico.</span></div>"
+    +"</div>";
+}
 function cmjBadgeCalib(){
   return CMJ_EN_CALIBRACION ? "<span title='Umbrales iniciales: se ajustan con los datos del club durante las primeras 4 a 6 semanas' style='font-size:10px;font-weight:700;color:#f59e0b;border:1px solid #f59e0b55;border-radius:99px;padding:2px 9px;white-space:nowrap;'>En calibración</span>" : "";
 }
@@ -18842,10 +18916,11 @@ function buildCMJEval(){
     +"<select onchange='window._cmjFecha=this.value;renderNeuro()' style='background:#10162b;color:#e2e8f0;border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:6px 10px;font-size:12px;'>"
     +fechas.map(function(f){ return "<option value='"+f+"'"+(f===sel?' selected':'')+">"+valdFechaCorta(f)+"</option>"; }).join('')+"</select>"
     +"<span>"+(dias<=0?'hoy':'hace '+dias+(dias===1?' día':' días'))+"</span><span>· Día: <b style='color:#e2e8f0;'>"+escHtml(etqTxt)+"</b></span><span>· Referencia: "+refTxt+"</span>"
-    +"</div><div style='display:flex;align-items:center;gap:8px;flex-wrap:wrap;'>"+cmjBadgeCalib()
+    +"</div><div style='display:flex;align-items:center;gap:8px;flex-wrap:wrap;'>"+cmjBadgeCalib()+cmjGuiaBtn()
     +"<button onclick='cmjCambiarDia()' style='display:inline-flex;align-items:center;gap:6px;background:#1a2438;border:1px solid #334155;color:#e5e7eb;border-radius:8px;padding:6px 10px;font-size:11px;cursor:pointer;'><svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 20h4l10.5-10.5a2.8 2.8 0 0 0-4-4L4 16v4'/><path d='M13.5 6.5l4 4'/></svg>Cambiar día</button>"
     +"<button onclick='cmjElimImp()' style='display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid #ef4444;color:#f87171;border-radius:8px;padding:6px 10px;font-size:11px;cursor:pointer;'><svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 7h16'/><path d='M10 11v6M14 11v6'/><path d='M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12'/><path d='M9 7V4h6v3'/></svg>Eliminar importación</button>"
     +"</div></div>";
+  h+=cmjGuiaPanel();
   var kp=function(n,l,c){ return "<div style='flex:1;min-width:110px;background:#141b2e;border:1px solid rgba(255,255,255,.08);border-top:3px solid "+c+";border-radius:10px;padding:10px 14px;'><div style='font-size:22px;font-weight:800;color:#fff;line-height:1.1;'>"+n+"</div><div style='font-size:10px;color:#7f93aa;font-weight:600;margin-top:2px;'>"+l+"</div></div>"; };
   h+="<div style='display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;'>"+kp(filas.length,'Evaluados','#64748b')+kp(cnt.sin_senal,'Sin señal','#22c55e')+kp(cnt.atencion,'Atención','#f59e0b')+kp(cnt.alerta,'Alerta','#ef4444')+"</div>";
   var th="padding:8px;text-align:left;font-size:9px;font-weight:700;color:#7f93aa;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap;border-bottom:1px solid rgba(255,255,255,.08);background:#10162b;";
@@ -19011,7 +19086,8 @@ function buildCMJIndividual(){
   var serie=cmjSerie(pid), ev=cmjEvaluarSerie(serie), ult=ev[ev.length-1], ui=cmjEstadoUI(ult.estado);
   var h="<div style='display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px;'>"
     +"<select onchange=\"window._indPid=this.value;renderNeuro()\" style='background:#10162b;color:#e2e8f0;border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:7px 12px;font-size:12px;min-width:220px;'>"
-    +conDatos.map(function(p){return "<option value='"+escHtml(String(p.id))+"'"+(p.id===pid?' selected':'')+">"+escHtml(nombre(p))+"</option>";}).join('')+"</select>"+cmjBadgeCalib()+"</div>";
+    +conDatos.map(function(p){return "<option value='"+escHtml(String(p.id))+"'"+(p.id===pid?' selected':'')+">"+escHtml(nombre(p))+"</option>";}).join('')+"</select><span style='display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;'>"+cmjBadgeCalib()+cmjGuiaBtn()+"</span></div>";
+  h+=cmjGuiaPanel();
   // Resumen de la última prueba
   h+="<div style='"+card+"padding:14px 16px;margin-bottom:12px;'><div style='display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;'>"
     +"<div><div style='font-size:15px;font-weight:800;color:#fff;'>"+escHtml(nombre(jug))+"</div><div style='font-size:11px;color:#7f93aa;margin-top:2px;'>Última prueba: "+valdFechaCorta(ult.test.fecha)+(ult.test.etq?' · '+ult.test.etq:'')+" · "+serie.length+(serie.length===1?' prueba':' pruebas')+"</div></div>"
@@ -33600,7 +33676,7 @@ function novSave(){ try{ localStorage.setItem('BFC_NOV', JSON.stringify(NOVEDADE
 // ══════════════════════════════════════════════════════
 var EXPEDIENTES_DB = [];
 function expSave(){ try{ localStorage.setItem('BFC_EXPEDIENTES', JSON.stringify(EXPEDIENTES_DB)); }catch(e){} fbGuardar(); }
-function expLoad(){ try{ var d=localStorage.getItem('BFC_EXPEDIENTES'); if(d) EXPEDIENTES_DB=safeArr(JSON.parse(d)); }catch(e){} }
+function expLoad(){ try{ var d=localStorage.getItem('BFC_EXPEDIENTES'); if(d) EXPEDIENTES_DB=(window._medSin?window._medSin(safeArr(JSON.parse(d))):safeArr(JSON.parse(d))); }catch(e){} }
 
 // Estados que activan expediente
 var EXP_ESTADOS_ACTIVOS = ['baja','rehabilitacion','readaptacion'];
@@ -33659,7 +33735,7 @@ function expGetActivo(jid){ expLoad(); return EXPEDIENTES_DB.find(function(e){ r
 
 // Generar ID único para bitácora
 function expNewId(){ return 'bc-'+Date.now()+'-'+Math.floor(Math.random()*1000); }
-function novLoad(){ try{ var d=localStorage.getItem('BFC_NOV'); if(d) NOVEDADES_DB=safeArr(JSON.parse(d)); }catch(e){} }
+function novLoad(){ try{ var d=localStorage.getItem('BFC_NOV'); if(d) NOVEDADES_DB=(window._medSin?window._medSin(safeArr(JSON.parse(d))):safeArr(JSON.parse(d))); }catch(e){} }
 
 function dispGetEstado(jugId, fecha){
   dispLoad();
@@ -35261,6 +35337,7 @@ function _novEliminarOk(id){
   var nv = safeArr(NOVEDADES_DB).find(function(n){ return String(n.id)===sid; });
   NOVEDADES_DB = safeArr(NOVEDADES_DB).filter(function(n){ return String(n.id)!==sid; });
   novSave();
+  if(window.medMarcarEliminado) window.medMarcarEliminado([sid],'novedad'); // 🪦 marca: ningún dispositivo viejo puede resucitarla
   // Eliminar el nodo de Firebase (novSave usa .update que no borra nodos)
   if(typeof fbDB !== 'undefined' && fbDB){ fbDB.ref('bfc/novedades_db/'+sid).remove().catch(function(e){ console.warn('[BFC] Error eliminando novedad Firebase:',e.message); }); }
   // Si era una lesión activa, limpiar EXPEDIENTES_DB relacionado
