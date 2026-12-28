@@ -3485,7 +3485,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.179';
+var BFC_APP_VERSION = '20261213.180';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -34377,7 +34377,6 @@ function dispTabSemaforo(plantel, hoy){
     var nombre = ((j.nombre||j.name||'')+' '+(j.apellido||j.lastname||'')).trim();
     var dispEst = dispGetEstado(j.id, fecha);
     var dispInf = dispGetInfo(dispEst.estado);
-    var cruce = cruzarBienestarCarga(j.id, fecha);
     // v.176: color y mensaje salen de la fuente única de alertas (hoy); en fechas pasadas se evalúa con los datos de esa fecha.
     var _hoyS = (fecha===hoy);
     var _A = _hoyS ? alertasJugador(j.id) : null;
@@ -34431,7 +34430,7 @@ function dispTabSemaforo(plantel, hoy){
       rpeAnterior = parseFloat(regsBien[regsBien.length-1].rpe_post);
       if(isNaN(rpeAnterior)) rpeAnterior = null;
     }
-    var rpeColor = rpeAnterior===null?'#9fb2c8':rpeAnterior>=8?'#ef4444':rpeAnterior>=6?'#f59e0b':'#22c55e';
+    var rpeColor = rpeAnterior===null?'#9fb2c8':'#e2e8f0'; // v.180: el RPE es informativo, no se pinta como alerta
     h += "<div style='text-align:center;background:#10162b;border-radius:var(--r-sm);padding:6px 4px;border:1px solid #10162b;'>";
     h += "<div style='font-size:14px;font-weight:900;color:"+rpeColor+";'>"+(rpeAnterior!==null?rpeAnterior:'—')+"</div>";
     h += "<div style='font-size:8px;color:#9fb2c8;font-weight:600;'>RPE ANT.</div></div>";
@@ -34735,8 +34734,8 @@ function dispTabTrazabilidad(plantel){
         var est = dispGetEstado(window._tracJugId, dia);
         celda = "<span style='display:inline-flex;color:"+dispGetInfo(est.estado).color+";'>"+_plIc(dispGetInfo(est.estado).ic,16)+"</span>";
       } else if(fila.tipo==='bien'){
-        var c = cruzarBienestarCarga(window._tracJugId, dia);
-        var bsc = c.bienScore;
+        // v.180: puntaje oficial de wellness (el último registro del día con score), igual que el resto del sistema
+        var bsc = bienResumenJugadorFecha(safeArr(BIEN).filter(function(b){ return (b.pid===window._tracJugId||b.jugadorId===window._tracJugId)&&b.fecha===dia; })).score;
         var bc = bsc===null?'#5f7390':bsc>=7?'#22c55e':bsc>=5?'#f59e0b':'#ef4444';
         celda = "<span style='font-size:12px;font-weight:800;color:"+bc+";'>"+(bsc!==null?bsc.toFixed(1):'—')+"</span>";
       } else if(fila.tipo==='ua'){
@@ -34750,8 +34749,13 @@ function dispTabTrazabilidad(plantel){
         var ac = ciColorACWR(av);
         celda = "<span style='font-size:11px;font-weight:800;color:"+ac.color+";'>"+(av||'—')+"</span>";
       } else if(fila.tipo==='riesgo'){
-        var c2 = cruzarBienestarCarga(window._tracJugId, dia);
-        celda = "<span style='font-size:18px;'>"+(c2.riesgo==='rojo'?_plIc("dot",13):c2.riesgo==='amarillo'?_plIc("dot",13):_plIc("dot",13))+"</span>";
+        // v.180: misma clasificación del día que Carga interna (wellness del día, ACWR hasta ese día, CMJ de ese día). Antes los tres puntos salían del mismo color.
+        var _sc2 = bienResumenJugadorFecha(safeArr(BIEN).filter(function(b){ return (b.pid===window._tracJugId||b.jugadorId===window._tracJugId)&&b.fecha===dia; })).score;
+        var _d2 = ciEstadoDia(window._tracJugId, dia, _sc2);
+        var _sinD2 = (_sc2===null && _d2.acwr===null && !_d2.tieneCmj);
+        var _col2 = _sinD2 ? '#5f7390' : _d2.estado==='alerta' ? '#ef4444' : _d2.estado==='precaucion' ? '#f59e0b' : '#22c55e';
+        var _tit2 = _sinD2 ? 'Sin datos' : (_d2.fuentes.length ? _d2.fuentes.map(function(f){ return f.l; }).join(' · ') : 'Sin alertas');
+        celda = "<span title='"+_tit2+"' style='display:inline-flex;color:"+_col2+";'>"+_plIc("dot",13)+"</span>";
       }
       h += "<td style='padding:8px;text-align:center;'>"+celda+"</td>";
     });
@@ -36491,8 +36495,7 @@ select.inp,select{color-scheme:dark;}
       if(b){ var s=jornadaSemaforoWellness(b); if(s==='rojo'){ sev=2; tags.push('Wellness'); var pw=promW(b); if(pw!==null) meta.push('prom. '+pw.toFixed(1)); } else if(s==='amarillo'){ sev=Math.max(sev,1); tags.push('Wellness'); var pw2=promW(b); if(pw2!==null) meta.push('prom. '+pw2.toFixed(1)); } }
       var a=ciACWR(ci.filter(function(r){ return r.pid===j.id||r.jugadorId===j.id; }),hoy).acwr;
       if(a!==null&&a>1.5){ sev=2; tags.push('ACWR'); meta.push(a.toFixed(2)); } else if(a!==null&&a>1.3){ sev=Math.max(sev,1); tags.push('ACWR'); meta.push(a.toFixed(2)); }
-      var rp=0; regs.forEach(function(r){ if(r.rpe_post>rp) rp=r.rpe_post; });
-      if(rp>=8){ sev=Math.max(sev,1); tags.push('RPE alto'); meta.push('RPE '+rp); }
+      // v.180: el RPE es informativo; ya no genera precaución en esta consulta
       if(sev===0) return;
       var it={j:j,tags:tags,meta:meta.join(' · '),w:!!b}; if(sev===2) al.push(it); else pr.push(it);
     });
