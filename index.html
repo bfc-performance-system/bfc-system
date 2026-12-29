@@ -3501,7 +3501,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.183';
+var BFC_APP_VERSION = '20261213.184';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -13070,6 +13070,267 @@ function _dbTabSemanaCICE(plantelAll) {
   }
 
   return h;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// DASHBOARD NUEVO · MOTOR DE CÁLCULO  (v.184 · etapa 1)
+// SOLO LECTURA: no escribe en localStorage, ni en Firebase, ni toca la pantalla.
+// Lee: CI_DB (UA), BFC_GPS_CAT (GPS), BIEN (wellness), PRUEBAS (CMJ, por cmjSerie),
+//      grupos de la jornada, decisión técnica, estado médico, EVS (partidos).
+// Un nivel (Alerta / Precaución) NUNCA cambia la disponibilidad de un jugador.
+// ═══════════════════════════════════════════════════════════════════════════
+var DBN_CFG = {
+  semanasRef: 4,            // semanas anteriores que forman su "normal"
+  minSemanasRef: 3,         // con menos semanas con datos: sin referencia suficiente
+  minSesionesSemana: 2,     // con menos sesiones evaluables en la semana: Sin evaluar
+  ua:       {naranja:0.30, rojo:0.50},
+  wellness: {naranja:1, rojo:2, minDias:2},
+  ext:      {naranja:0.20, rojo:0.30, minVars:2,
+             vars:[{k:'hsr',lbl:'Alta vel.',min:30},{k:'sprints',lbl:'Sprint',min:15},{k:'acc',lbl:'Acel.',min:3},{k:'dcc',lbl:'Desac.',min:3}]},
+  enCurso:  {naranja:1.20, rojo:1.30},
+  antesPartido: {dias:4, factor:1.30, minSesiones:8, minDiasHistoria:21},
+  evaluables: ['campo','diferenciado'],
+  medicoFuera: ['baja','rehabilitacion','readaptacion','lesionado']
+};
+
+// ── fechas (siempre mediodía local para evitar saltos por zona horaria) ──
+function dbnISO(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function dbnFecha(iso){ return new Date(iso+'T12:00:00'); }
+function dbnSumarDias(iso,n){ var d=dbnFecha(iso); d.setDate(d.getDate()+n); return dbnISO(d); }
+function dbnLunes(iso){ var d=dbnFecha(iso); d.setDate(d.getDate()-((d.getDay()+6)%7)); return dbnISO(d); }
+function dbnProm(a){ return a.length ? a.reduce(function(s,x){return s+x;},0)/a.length : null; }
+function dbnMediana(a){ var b=a.filter(function(x){return x!=null;}).sort(function(x,y){return x-y;}); if(!b.length) return null; var m=Math.floor(b.length/2); return b.length%2?b[m]:(b[m-1]+b[m])/2; }
+function dbnRound(x,d){ if(x==null) return null; var f=Math.pow(10,d||0); return Math.round(x*f)/f; }
+
+// ── lectura única de los datos (nada se modifica) ──
+function dbnPrepararDatos(){
+  var D = {ci:{}, gps:{}, bien:{}, grp:{}, fechasEquipo:{}};
+  safeArr(CI_DB).forEach(function(r){
+    var pid=r.pid||r.jugadorId; if(!pid||!r.fecha||!((r.ua||0)>0)) return;
+    (D.ci[pid]=D.ci[pid]||[]).push({fecha:r.fecha, ua:+r.ua||0});
+    D.fechasEquipo[r.fecha]=1;
+  });
+  var gps=[]; try{ var g=localStorage.getItem('BFC_GPS_CAT'); if(g) gps=JSON.parse(g)||[]; }catch(e){}
+  safeArr(gps).forEach(function(r){
+    var pid=r.pid||r.jugadorId; if(!pid||!r.fecha) return;
+    (D.gps[pid]=D.gps[pid]||[]).push({fecha:r.fecha,
+      hsr:parseFloat(r.hsr)||0, sprints:parseFloat(r.sprints)||0,
+      acc:parseFloat(r.acc!=null?r.acc:r.aceleraciones)||0, dcc:parseFloat(r.dcc!=null?r.dcc:r.desaceleraciones)||0});
+    D.fechasEquipo[r.fecha]=1;
+  });
+  safeArr(BIEN).forEach(function(b){
+    var pid=b.pid||b.jugadorId; if(!pid||!b.fecha) return;
+    var o=(D.bien[pid]=D.bien[pid]||{}); (o[b.fecha]=o[b.fecha]||[]).push(b);
+  });
+  return D;
+}
+function dbnGrupos(D, fecha){
+  if(!D.grp[fecha]) D.grp[fecha] = gruposDeSesionPorFecha(fecha) || {};
+  return D.grp[fecha];
+}
+function dbnGrupoDe(D, pid, fecha){
+  var g=dbnGrupos(D,fecha); if(!Object.keys(g).length) return 'campo';
+  return g[pid]||'campo';
+}
+function dbnEvaluable(D, pid, fecha){ return DBN_CFG.evaluables.indexOf(dbnGrupoDe(D,pid,fecha))>-1; }
+
+// ── una semana (o tramo) de un jugador ──
+function dbnTramo(D, pid, d0, d1){
+  var dias={}, ua=[], gps=[], noEval=0;
+  (D.ci[pid]||[]).forEach(function(r){
+    if(r.fecha<d0||r.fecha>d1) return;
+    if(!dbnEvaluable(D,pid,r.fecha)) return;
+    ua.push(r.ua); dias[r.fecha]=1;
+  });
+  (D.gps[pid]||[]).forEach(function(r){
+    if(r.fecha<d0||r.fecha>d1) return;
+    if(!dbnEvaluable(D,pid,r.fecha)){ return; }
+    gps.push(r); dias[r.fecha]=1;
+  });
+  // jornadas del equipo en ese tramo en las que este jugador no estuvo en Campo ni Diferenciado (No entrena o Rehab)
+  Object.keys(D.fechasEquipo).forEach(function(f){ if(f>=d0 && f<=d1 && !dbnEvaluable(D,pid,f)) noEval++; });
+  var ws=[];
+  var bp=D.bien[pid]||{};
+  Object.keys(bp).forEach(function(f){
+    if(f<d0||f>d1) return;
+    var res=bienResumenJugadorFecha(bp[f]); if(res && res.score!==null && res.score!=null) ws.push(res.score);
+  });
+  var t={d0:d0, d1:d1, dias:Object.keys(dias).length, nUA:ua.length, nGPS:gps.length,
+         uaTot:ua.reduce(function(a,b){return a+b;},0), ext:{}, wProm:dbnProm(ws), wDias:ws.length, sesNoEval:noEval};
+  t.uaSes = ua.length ? t.uaTot/ua.length : null;
+  DBN_CFG.ext.vars.forEach(function(v){
+    var tot=gps.reduce(function(a,r){return a+(r[v.k]||0);},0);
+    t.ext[v.k]={tot:tot, ses:gps.length?tot/gps.length:null};
+  });
+  return t;
+}
+
+// ── su "normal": las 4 semanas anteriores a la semana evaluada ──
+function dbnReferencia(D, pid, lunesEval){
+  var sems=[], i;
+  for(i=DBN_CFG.semanasRef;i>=1;i--){
+    var a=dbnSumarDias(lunesEval,-7*i); sems.push(dbnTramo(D,pid,a,dbnSumarDias(a,6)));
+  }
+  var conUA=sems.filter(function(s){return s.nUA>0;}), conGPS=sems.filter(function(s){return s.nGPS>0;}), conW=sems.filter(function(s){return s.wDias>0;});
+  var nUAtot=conUA.reduce(function(a,s){return a+s.nUA;},0), uaSum=conUA.reduce(function(a,s){return a+s.uaTot;},0);
+  var ref={semanas:sems, nSemUA:conUA.length, nSemGPS:conGPS.length, nSemW:conW.length,
+           uaSes: nUAtot? uaSum/nUAtot : null, ext:{}, wProm: dbnProm(conW.map(function(s){return s.wProm;}))};
+  var nG=conGPS.reduce(function(a,s){return a+s.nGPS;},0);
+  DBN_CFG.ext.vars.forEach(function(v){
+    var tot=conGPS.reduce(function(a,s){return a+s.ext[v.k].tot;},0);
+    ref.ext[v.k]= nG? tot/nG : null;
+  });
+  return ref;
+}
+
+// ── pilares ──
+var DBN_ORD = {rojo:3, naranja:2, ok:1, sin_dato:0};
+function dbnPeor(){ var r='sin_dato'; for(var i=0;i<arguments.length;i++){ if(DBN_ORD[arguments[i]]>DBN_ORD[r]) r=arguments[i]; } return r; }
+
+function dbnPilarUA(sem, ref){
+  var o={estado:'sin_dato', cambio:null, valor:null, ref:null};
+  if(ref.nSemUA<DBN_CFG.minSemanasRef || !(ref.uaSes>0) || sem.nUA<1) return o;
+  o.valor=sem.uaSes; o.ref=ref.uaSes; o.cambio=sem.uaSes/ref.uaSes-1;
+  o.estado = o.cambio>=DBN_CFG.ua.rojo?'rojo' : o.cambio>=DBN_CFG.ua.naranja?'naranja' : 'ok';
+  return o;
+}
+function dbnPilarWellness(sem, ref){
+  var o={estado:'sin_dato', delta:null, valor:null, ref:null};
+  if(ref.nSemW<DBN_CFG.minSemanasRef || ref.wProm==null || sem.wDias<DBN_CFG.wellness.minDias) return o;
+  o.valor=sem.wProm; o.ref=ref.wProm; o.delta=sem.wProm-ref.wProm;
+  o.estado = o.delta<=-DBN_CFG.wellness.rojo?'rojo' : o.delta<=-DBN_CFG.wellness.naranja?'naranja' : 'ok';
+  return o;
+}
+function dbnPilarExterno(sem, ref){
+  var o={estado:'sin_dato', vars:{}, n20:0, n30:0, solo:[]};
+  if(ref.nSemGPS<DBN_CFG.minSemanasRef || sem.nGPS<1) return o;
+  DBN_CFG.ext.vars.forEach(function(v){
+    var s=sem.ext[v.k].ses, r=ref.ext[v.k], x={valor:s, ref:r, cambio:null, sube20:false, sube30:false};
+    if(r>0){
+      x.cambio=s/r-1;
+      var abs=s-r;
+      x.sube20 = x.cambio>=DBN_CFG.ext.naranja && abs>=v.min;
+      x.sube30 = x.cambio>=DBN_CFG.ext.rojo    && abs>=v.min;
+    }
+    o.vars[v.k]=x; if(x.sube20) o.n20++; if(x.sube30) o.n30++;
+  });
+  o.estado = o.n30>=DBN_CFG.ext.minVars?'rojo' : o.n20>=DBN_CFG.ext.minVars?'naranja' : 'ok';
+  if(o.n20===1) DBN_CFG.ext.vars.forEach(function(v){ if(o.vars[v.k].sube20) o.solo.push(v.k); });
+  return o;
+}
+function dbnPilarCMJ(pid, hoy){
+  var o={estado:'sin_dato', motivo:'sin_prueba', fecha:null, dias:null, rsiMod:null, delta:null};
+  var serie=cmjSerie(pid); if(!serie.length) return o;
+  var ev=cmjEvaluarSerie(serie), u=ev[ev.length-1];
+  o.fecha=u.test.fecha; o.dias=Math.round((dbnFecha(hoy)-dbnFecha(u.test.fecha))/864e5);
+  o.rsiMod=u.test.m.rsiMod; o.delta=(u.delta&&u.delta.rsiMod!=null)?u.delta.rsiMod:null;
+  if(o.dias>CMJ_VIGENCIA_DIAS){ o.motivo='vencida'; return o; }
+  if(u.estado==='sin_base'){ o.motivo='sin_base'; return o; }
+  o.motivo='';
+  if(u.estado==='alerta') o.estado='rojo';
+  else if(u.estado==='atencion') o.estado='naranja';
+  else o.estado = (u.cerca && u.cerca.length) ? 'naranja' : 'ok';
+  o.cerca = !!(u.cerca && u.cerca.length && u.estado==='sin_senal');
+  return o;
+}
+
+// ── antes del partido (solo si hay partido registrado en los próximos 4 días) ──
+function dbnProximoPartido(hoy){
+  var lim=dbnSumarDias(hoy,DBN_CFG.antesPartido.dias), mejor=null;
+  safeArr(EVS).forEach(function(e){
+    if(!e||!e.fecha||(e.tipo!=='partido'&&e.tipo!=='amistoso')) return;
+    if(e.fecha>=hoy && e.fecha<=lim && (!mejor||e.fecha<mejor)) mejor=e.fecha;
+  });
+  return mejor;
+}
+function dbnAntesPartido(D, pid, hoy, fechaPartido){
+  var o={estado:'sin_dato', ratio:null, partido:fechaPartido||null};
+  if(!fechaPartido) return o;
+  var v0=dbnSumarDias(hoy,-27), regs=(D.ci[pid]||[]).filter(function(r){return r.fecha>=v0&&r.fecha<=hoy;});
+  var dc={}; regs.forEach(function(r){dc[r.fecha]=1;});
+  var primera=(D.ci[pid]||[]).reduce(function(m,r){ return (!m||r.fecha<m)?r.fecha:m; }, null);
+  // con poca historia no hay "normal" confiable: sin referencia suficiente
+  if(Object.keys(dc).length<DBN_CFG.antesPartido.minSesiones || !primera || primera>dbnSumarDias(hoy,-DBN_CFG.antesPartido.minDiasHistoria+1)) return o;
+  var tot28=regs.reduce(function(a,r){return a+r.ua;},0), normal3=tot28/28*3; if(!(normal3>0)) return o;
+  var w0=dbnSumarDias(fechaPartido,-3), w1=dbnSumarDias(fechaPartido,-1);
+  var win=(D.ci[pid]||[]).filter(function(r){return r.fecha>=w0&&r.fecha<=w1&&r.fecha<=hoy;}).reduce(function(a,r){return a+r.ua;},0);
+  o.ratio=win/normal3; o.estado=o.ratio>=DBN_CFG.antesPartido.factor?'naranja':'ok';
+  return o;
+}
+
+// ── semana en curso (acumulado hasta hoy) frente al total de la semana pasada: solo informativo ──
+function dbnEnCurso(D, pid, hoy, lunes0){
+  var act=dbnTramo(D,pid,lunes0,hoy), pas=dbnTramo(D,pid,dbnSumarDias(lunes0,-7),dbnSumarDias(lunes0,-1));
+  var o={dias:act.dias, vars:{}, wellness:{estado:'sin_dato'}};
+  function pct(a,b){ return (b>0)?a/b:null; }
+  function est(p){ return p==null?'sin_dato':(p>=DBN_CFG.enCurso.rojo?'rojo':(p>=DBN_CFG.enCurso.naranja?'naranja':'ok')); }
+  if(pas.nUA>=DBN_CFG.minSesionesSemana){ var p=pct(act.uaTot,pas.uaTot); o.vars.ua={pct:p,estado:est(p),valor:act.uaTot,ref:pas.uaTot}; }
+  if(pas.nGPS>=DBN_CFG.minSesionesSemana){
+    DBN_CFG.ext.vars.forEach(function(v){ var p=pct(act.ext[v.k].tot,pas.ext[v.k].tot); o.vars[v.k]={pct:p,estado:est(p),valor:act.ext[v.k].tot,ref:pas.ext[v.k].tot}; });
+  }
+  if(act.wDias>=1 && pas.wDias>=DBN_CFG.wellness.minDias){
+    var d=act.wProm-pas.wProm;
+    o.wellness={delta:d, valor:act.wProm, ref:pas.wProm, estado: d<=-DBN_CFG.wellness.rojo?'rojo':d<=-DBN_CFG.wellness.naranja?'naranja':'ok'};
+  }
+  return o;
+}
+
+// ── un jugador ──
+function dbnJugador(D, p, hoy, ctx){
+  var pid=p.id, out={pid:pid, apellido:p.apellido||p.nombre||'', pos:p.pos||p.posicion||'', nivel:'sin_evaluar', motivo:'', pilares:{}, nPilares:0, antes:{estado:'sin_dato'}};
+  var sem=dbnTramo(D,pid,ctx.lunesPasada,ctx.domingoPasado);
+  out.sesiones=sem.dias; out.sesionesEquipo=ctx.diasEquipoPasada;
+  // ¿fuera del grupo hoy? (decisión técnica, estado médico o grupo de la jornada de hoy)
+  var medico=''; try{ var de=dispGetEstado(pid,hoy); medico=(de&&de.estado)||''; }catch(e){}
+  var grpHoy=dbnGrupoDe(D,pid,hoy);
+  var fuera = plantillaTecnicoMarca(pid) || DBN_CFG.medicoFuera.indexOf(medico)>-1 || grpHoy==='no_entrena' || grpHoy==='rehab';
+  var ref=dbnReferencia(D,pid,ctx.lunesPasada);
+  out.enCurso=dbnEnCurso(D,pid,hoy,ctx.lunes0);
+  out.cmj=dbnPilarCMJ(pid,hoy);
+  if(fuera){ out.motivo='fuera_grupo'; return out; }
+  if(sem.dias<DBN_CFG.minSesionesSemana){ out.motivo = sem.sesNoEval>0 ? 'fuera_grupo' : 'pocas_sesiones'; return out; }
+  var ua=dbnPilarUA(sem,ref), w=dbnPilarWellness(sem,ref), ex=dbnPilarExterno(sem,ref);
+  out.pilares={
+    interna:{estado:dbnPeor(ua.estado,w.estado), ua:ua, wellness:w},
+    externa:ex,
+    neuro:out.cmj
+  };
+  out.antes=dbnAntesPartido(D,pid,hoy,ctx.partido);
+  var ps=[out.pilares.interna.estado, ex.estado, out.cmj.estado];
+  out.nPilares=ps.filter(function(s){return s==='rojo'||s==='naranja';}).length;
+  var hayDato=ps.some(function(s){return s!=='sin_dato';});
+  if(!hayDato){ out.motivo='faltan_datos'; return out; }
+  if(ps.indexOf('rojo')>-1) out.nivel='alerta';
+  else if(ps.indexOf('naranja')>-1 || out.antes.estado==='naranja') out.nivel='precaucion';
+  else out.nivel='sin_senal';
+  return out;
+}
+
+// ── el plantel completo ──
+function dbnCalcular(hoyISO){
+  var hoy=hoyISO||TODAY;
+  var plantel = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
+  var D=dbnPrepararDatos();
+  var lunes0=dbnLunes(hoy), lp=dbnSumarDias(lunes0,-7), dp=dbnSumarDias(lunes0,-1);
+  var diasEq=Object.keys(D.fechasEquipo).filter(function(f){return f>=lp&&f<=dp;}).length;
+  var ctx={lunes0:lunes0, lunesPasada:lp, domingoPasado:dp, diasEquipoPasada:diasEq, partido:dbnProximoPartido(hoy)};
+  var js=plantel.map(function(p){ return dbnJugador(D,p,hoy,ctx); });
+  var cnt={alerta:0,precaucion:0,sin_senal:0,sin_evaluar:0};
+  js.forEach(function(j){ cnt[j.nivel]++; });
+  var ord={alerta:0,precaucion:1,sin_senal:2,sin_evaluar:3};
+  js.sort(function(a,b){ return (ord[a.nivel]-ord[b.nivel]) || (b.nPilares-a.nPilares) || a.apellido.localeCompare(b.apellido); });
+  var med={};
+  ['ua'].concat(DBN_CFG.ext.vars.map(function(v){return v.k;})).forEach(function(k){
+    med[k]=dbnMediana(js.map(function(j){ return j.enCurso && j.enCurso.vars[k] ? j.enCurso.vars[k].pct : null; }));
+  });
+  var yaPasan20=0, yaPasan30=0;
+  js.forEach(function(j){
+    var mx=null; Object.keys(j.enCurso.vars).forEach(function(k){ var p=j.enCurso.vars[k].pct; if(p!=null && (mx==null||p>mx)) mx=p; });
+    if(mx!=null && mx>=DBN_CFG.enCurso.rojo) yaPasan30++; else if(mx!=null && mx>=DBN_CFG.enCurso.naranja) yaPasan20++;
+  });
+  return {hoy:hoy, semanaPasada:{desde:lp,hasta:dp}, normal:{desde:dbnSumarDias(lp,-28),hasta:dbnSumarDias(lp,-1)},
+          semanaEnCurso:{desde:lunes0, dia:Math.round((dbnFecha(hoy)-dbnFecha(lunes0))/864e5)+1},
+          partido:ctx.partido, conteo:cnt, medianaEnCurso:med, enCursoPasan20:yaPasan20, enCursoPasan30:yaPasan30, jugadores:js};
 }
 
 function renderDashboard() {
