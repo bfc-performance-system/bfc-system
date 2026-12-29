@@ -3501,7 +3501,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.185';
+var BFC_APP_VERSION = '20261213.186';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -13598,8 +13598,8 @@ function renderDashboard() {
   h += "<div class='ph-title'>Dashboard &mdash; "+new Date().toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'})+"</div>";
   h += "<div class='ph-sub'>Análisis de carga integrado &mdash; evidencia para tomar decisiones</div>";
   h += "</div><div style='display:flex;gap:8px;flex-wrap:wrap;'>";
-  h += "<button class='btn-y' onclick='reporteDiario()'>&#128196; Reporte diario</button>";
-  h += "<button class='btn-g' onclick='reporteSemanal()'>&#128202; Reporte semanal</button>";
+  h += "<button style=\""+DBN_BTN+"\" onclick='reporteDiario()'>"+dbnSvg(DBN_ICO.doc)+"Reporte diario</button>";
+  h += "<button style=\""+DBN_BTN+"\" onclick='reporteSemanal()'>"+dbnSvg('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/>')+"Reporte semanal</button>";
   h += "</div></div>";
 
   // Volver al Plantel (nuevo)
