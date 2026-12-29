@@ -3501,7 +3501,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.186';
+var BFC_APP_VERSION = '20261213.187';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -13423,7 +13423,7 @@ function dbnPosAbrev(p){
   if(t.indexOf('delantero')>-1||t.indexOf('punta')>-1) return 'DEL';
   return p||'';
 }
-function dbnAbrirJugador(pid){ window._dbTab='individual'; window._dbPid=pid; renderDashboard(); }
+function dbnAbrirJugador(pid){ window._dbTab='jugador'; window._dbPid=pid; renderDashboard(); }
 function dbnFiltrar(k){ window._dbnFiltro = (window._dbnFiltro===k)?null:k; dbnPintarPlantel(); }
 function dbnLeer(){ window._dbnLeerAbierto=!window._dbnLeerAbierto; dbnPintarPlantel(); }
 
@@ -13449,10 +13449,7 @@ function dbnHTMLPlantel(R){
   h+="</div></div>";
 
   // ── pestañas ──
-  h+="<div style='display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px;'>";
-  h+="<button style='min-height:40px;padding:0 20px;font-size:14px;font-weight:500;font-family:inherit;color:#67e8f9;background:rgba(6,182,212,.16);border:1px solid rgba(6,182,212,.6);border-radius:99px;cursor:default;'>Plantel</button>";
-  h+="<button onclick='window._dbTab=\"resumen\";renderDashboard();' style='min-height:40px;padding:0 20px;font-size:14px;font-family:inherit;color:#9fb2c8;background:transparent;border:1px dashed rgba(0,212,255,.3);border-radius:99px;cursor:pointer;'>Dashboard anterior</button>";
-  h+="</div>";
+  h+=dbnPestanas('plantel');
 
   // ── panel «Cómo leer» ──
   if(window._dbnLeerAbierto){
@@ -13578,6 +13575,333 @@ function dbnAplicarPaleta(){
   document.head.appendChild(st);
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// DASHBOARD NUEVO · PESTAÑA JUGADOR  (v.187 · etapa 3)
+// SOLO LECTURA: calcula y dibuja. No escribe en localStorage, ni en Firebase.
+// Un nivel (Alerta / Precaución) NUNCA cambia la disponibilidad de un jugador.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ── pestañas compartidas por Plantel y Jugador ──
+function dbnPestanas(act){
+  var base="flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;box-sizing:border-box;padding:0 16px;font-size:13px;font-weight:600;font-family:inherit;border-radius:8px;";
+  var on=base+"color:#00d4ff;background:rgba(0,212,255,.12);border:1px solid rgba(0,212,255,.35);cursor:default;";
+  var off=base+"color:#9fb2c8;background:transparent;border:1px solid transparent;cursor:pointer;";
+  var ic={plantel:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.2a3.2 3.2 0 0 1 0 5.6M18 14.4c1.8.8 3 2.5 3 4.6"/>',
+          jugador:'<circle cx="12" cy="8" r="3.6"/><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"/>',
+          anterior:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>'};
+  function t(k,txt,tab){ var a=(act===k); return "<button style='"+(a?on:off)+"'"+(a?"":" onclick='window._dbTab=\""+tab+"\";renderDashboard();'")+">"+dbnSvg(ic[k])+txt+"</button>"; }
+  return "<div style='display:flex;gap:4px;padding:4px;background:#10162b;border:1px solid rgba(0,212,255,.12);border-radius:12px;margin-bottom:20px;'>"+t('plantel','Plantel','plantel')+t('jugador','Jugador','jugador')+t('anterior','Dashboard anterior','resumen')+"</div>";
+}
+
+// ── datos extra que el motor no necesita (distancia, PlayerLoad, velocidad máxima, RPE, duración) ──
+function dbnExtras(D, pid){
+  var E={gps:[], ci:[]}, g=[];
+  try{ g=JSON.parse(localStorage.getItem('BFC_GPS_CAT')||'[]')||[]; }catch(e){}
+  safeArr(g).forEach(function(r){
+    if((r.pid||r.jugadorId)!==pid || !r.fecha || !dbnEvaluable(D,pid,r.fecha)) return;
+    var vm=parseFloat(r.vmax!=null&&r.vmax!==''?r.vmax:r.velMax);
+    E.gps.push({fecha:r.fecha, dist:parseFloat(r.distancia)||0, pl:parseFloat(r.playerLoad)||0, vmax:isFinite(vm)?vm:0});
+  });
+  safeArr(CI_DB).forEach(function(r){
+    if((r.pid||r.jugadorId)!==pid || !r.fecha || !((r.ua||0)>0) || !dbnEvaluable(D,pid,r.fecha)) return;
+    E.ci.push({fecha:r.fecha, rpe:parseFloat(r.rpe)||null, t:parseFloat(r.tiempo)||null});
+  });
+  return E;
+}
+function dbnExtraTramo(E, d0, d1){
+  var g=E.gps.filter(function(r){return r.fecha>=d0&&r.fecha<=d1;}), c=E.ci.filter(function(r){return r.fecha>=d0&&r.fecha<=d1;});
+  function m(a,k){ var x=a.map(function(r){return r[k];}).filter(function(v){return v!=null&&v>0;}); return x.length?dbnProm(x):null; }
+  var vm=g.map(function(r){return r.vmax;}).filter(function(v){return v>0;});
+  return {nG:g.length, dist:m(g,'dist'), pl:m(g,'pl'), vmax:vm.length?Math.max.apply(null,vm):null, rpe:m(c,'rpe'), t:m(c,'t')};
+}
+function dbnExtraRef(E, lunesPasada){
+  var gs=[], cs=[], vmaxs=[], i;
+  for(i=DBN_CFG.semanasRef;i>=1;i--){
+    var a=dbnSumarDias(lunesPasada,-7*i), b=dbnSumarDias(a,6);
+    E.gps.forEach(function(r){ if(r.fecha>=a&&r.fecha<=b) gs.push(r); });
+    E.ci.forEach(function(r){ if(r.fecha>=a&&r.fecha<=b) cs.push(r); });
+    var t=dbnExtraTramo(E,a,b); if(t.vmax!=null) vmaxs.push(t.vmax);
+  }
+  function m(a,k){ var x=a.map(function(r){return r[k];}).filter(function(v){return v!=null&&v>0;}); return x.length?dbnProm(x):null; }
+  return {dist:m(gs,'dist'), pl:m(gs,'pl'), rpe:m(cs,'rpe'), t:m(cs,'t'), vmax:vmaxs.length?dbnProm(vmaxs):null};
+}
+
+// ── detalle de un jugador: 8 semanas, RPE, CMJ y contexto ──
+function dbnDetalleJugador(pid, hoy){
+  var D=dbnPrepararDatos(), E=dbnExtras(D,pid);
+  var lunes0=dbnLunes(hoy), lp=dbnSumarDias(lunes0,-7), dp=dbnSumarDias(lunes0,-1);
+  var ref=dbnReferencia(D,pid,lp), sem=dbnTramo(D,pid,lp,dp);
+  var serieCMJ=[], u=null;
+  try{ serieCMJ=cmjSerie(pid); var ev=cmjEvaluarSerie(serieCMJ); u=ev.length?ev[ev.length-1]:null; }catch(e){}
+  var semanas=[], k;
+  for(k=7;k>=0;k--){
+    var a=dbnSumarDias(lp,-7*k), b=dbnSumarDias(a,6), t=dbnTramo(D,pid,a,b), x=dbnExtraTramo(E,a,b), rsi=null;
+    safeArr(serieCMJ).forEach(function(T){ if(!T.incompleto && T.fecha>=a && T.fecha<=b && T.m && T.m.rsiMod!=null) rsi=T.m.rsiMod; });
+    semanas.push({desde:a, ua:t.uaSes, hsr:t.ext.hsr.ses, sprints:t.ext.sprints.ses, acc:t.ext.acc.ses, dcc:t.ext.dcc.ses, w:t.wProm, dist:x.dist, rsi:rsi});
+  }
+  return {
+    semanas:semanas, ref:ref, sem:sem,
+    xSem:dbnExtraTramo(E,lp,dp), xRef:dbnExtraRef(E,lp),
+    rpeSem:dbnExtraTramo(E,lp,dp).rpe, cmjU:u
+  };
+}
+
+// ── textos de apoyo ──
+var DBN_PIL = {
+  rojo:   {t:'Alerta',     s:'rojo'},
+  naranja:{t:'Precaución', s:'naranja'},
+  ok:     {t:'Sin señal',  s:'ok'},
+  sin_dato:{t:'Sin dato',  s:'sin'}
+};
+function dbnPctNum(p){ if(p==null) return '—'; var v=Math.round(p); if(v===0) return '0 %'; return (v>0?'+':'−')+Math.abs(v)+' %'; }   // p ya en %
+function dbnVal(x,d,u){ if(x==null) return '—'; var t=dbnNum(x,d); if(!d){ t=t.replace(/\B(?=(\d{3})+(?!\d))/g,'.'); } return t+(u?' '+u:''); }
+
+function dbnFilaTabla(label, w, a, d, color, hit, estilo){
+  var h="<tr style='border-top:1px solid rgba(255,255,255,.07);"+(hit?"background:"+DBN_ESTILO[estilo].bg+";":"")+"'>";
+  h+="<td style='padding:9px 16px;color:#e2e8f0;'>"+dbnEsc(label);
+  if(hit) h+="<span style='margin-left:8px;font-size:11px;color:"+DBN_ESTILO[estilo].c+";border:1px solid "+DBN_ESTILO[estilo].b+";background:"+DBN_ESTILO[estilo].bg+";border-radius:99px;padding:1px 8px;white-space:nowrap;'>Disparó el nivel</span>";
+  h+="</td><td style='padding:9px 4px;color:#fff;white-space:nowrap;'>"+dbnEsc(w)+"</td>";
+  h+="<td style='padding:9px 4px;color:#9fb2c8;white-space:nowrap;'>"+dbnEsc(a)+"</td>";
+  h+="<td style='padding:9px 16px 9px 4px;text-align:right;font-weight:500;color:"+color+";white-space:nowrap;'>"+dbnEsc(d)+"</td></tr>";
+  return h;
+}
+function dbnTarjetaPilar(titulo, estado, filas, nota){
+  var p=DBN_PIL[estado]||DBN_PIL.sin_dato;
+  var h="<section style='"+DBN_PANEL+"overflow:hidden;'>";
+  h+="<div style='padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.07);display:flex;justify-content:space-between;align-items:center;gap:8px;'><h2 style='"+DBN_H2+"'>"+titulo+"</h2>"+dbnChip(p.s,p.t)+"</div>";
+  h+="<div style='overflow-x:auto;'><table style='width:100%;border-collapse:collapse;font-size:12px;'><thead><tr style='color:#9fb2c8;text-align:left;'>";
+  h+="<th style='padding:8px 16px;font-weight:500;text-transform:none;letter-spacing:0;font-size:12px;'>Variable</th>";
+  h+="<th style='padding:8px 4px;font-weight:500;text-transform:none;letter-spacing:0;font-size:12px;white-space:nowrap;'>Por sesión</th>";
+  h+="<th style='padding:8px 4px;font-weight:500;text-transform:none;letter-spacing:0;font-size:12px;white-space:nowrap;'>Prom. 4 sem.</th>";
+  h+="<th style='padding:8px 16px 8px 4px;font-weight:500;text-transform:none;letter-spacing:0;font-size:12px;text-align:right;'>Cambio</th></tr></thead><tbody>"+filas+"</tbody></table></div>";
+  if(nota) h+="<div style='padding:9px 16px;border-top:1px solid rgba(255,255,255,.07);font-size:12px;color:#9fb2c8;line-height:1.45;'>"+nota+"</div>";
+  h+="</section>";
+  return h;
+}
+
+// ── gráfica de 8 semanas ──
+function dbnGrafica(titulo, vals, base, thr, dir, nowTxt, estado, baseTxt, alt){
+  var n=0; vals.forEach(function(v){ if(v!=null) n++; });
+  var box="<div style='background:#10162b;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:12px 14px;'>";
+  if(n<2 || base==null){
+    return box+"<div style='font-size:13px;font-weight:500;color:#e2e8f0;'>"+dbnEsc(titulo)+"</div><div style='font-size:12px;color:#9fb2c8;margin-top:14px;line-height:1.5;'>Aún no hay datos suficientes de las últimas 8 semanas.</div></div>";
+  }
+  var all=[base]; vals.forEach(function(v){ if(v!=null) all.push(v); }); if(thr!=null) all.push(thr);
+  var mn=Math.min.apply(null,all), mx=Math.max.apply(null,all), pad=(mx-mn)*0.12||1; mn-=pad; mx+=pad;
+  function Y(v){ return 8+(1-(v-mn)/(mx-mn))*66; }
+  function X(i){ return 14+i*(272/(vals.length-1)); }
+  var pts=[], ult=null; vals.forEach(function(v,i){ if(v!=null){ pts.push(X(i).toFixed(1)+','+Y(v).toFixed(1)); ult=i; } });
+  var st=DBN_ESTILO[estado]||DBN_ESTILO.ok;
+  var punto = estado==='rojo'?'#ef4444':(estado==='naranja'?'#f59e0b':(estado==='sin'?'#64748b':'#22d3ee'));
+  var s="<svg viewBox='0 0 300 96' width='100%' role='img' aria-label='"+dbnEsc(alt)+"' style='display:block;margin-top:6px;'>";
+  if(thr!=null){
+    var yt=Y(thr), zy, zh, ty;
+    if(dir==='up'){ zy=8; zh=Math.max(0,yt-8); ty=Math.max(17,yt-3); } else { zy=yt; zh=Math.max(0,74-yt); ty=Math.min(70,yt+10); }
+    s+="<rect x='6' y='"+zy.toFixed(1)+"' width='288' height='"+zh.toFixed(1)+"' fill='rgba(245,158,11,.12)'/>";
+    s+="<text x='10' y='"+ty.toFixed(1)+"' font-size='9' fill='#fbbf24'>se marca desde aquí</text>";
+  }
+  s+="<line x1='6' y1='"+Y(base).toFixed(1)+"' x2='294' y2='"+Y(base).toFixed(1)+"' stroke='#94a3b8' stroke-width='1' stroke-dasharray='4 4'/>";
+  s+="<polyline points='"+pts.join(' ')+"' fill='none' stroke='#22d3ee' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'/>";
+  if(ult===vals.length-1) s+="<circle cx='286' cy='"+Y(vals[ult]).toFixed(1)+"' r='5' fill='"+punto+"' stroke='#10162b' stroke-width='2'/>";
+  s+="<text x='6' y='92' font-size='10' fill='#9fb2c8'>hace 7 sem.</text><text x='294' y='92' font-size='10' fill='#9fb2c8' text-anchor='end'>semana pasada</text></svg>";
+  return box+"<div style='display:flex;justify-content:space-between;align-items:baseline;gap:8px;'><span style='font-size:13px;font-weight:500;color:#e2e8f0;'>"+dbnEsc(titulo)+"</span><span style='font-size:12px;color:"+st.c+";'>"+dbnEsc(nowTxt)+"</span></div>"+s+"<div style='font-size:11px;color:#9fb2c8;'>Su promedio: "+dbnEsc(baseTxt)+"</div></div>";
+}
+
+// ── disponibilidad real (la define el médico y el cuerpo técnico) ──
+function dbnDisponibilidad(pid, hoy){
+  var est='', tec=false;
+  try{ var d=dispGetEstado(pid,hoy); est=(d&&d.estado)||''; }catch(e){}
+  try{ tec=!!plantillaTecnicoMarca(pid); }catch(e){}
+  var lbl=est?dispEstadoLabel(est):'Disponible', col='#4ade80';
+  if(est && est!=='disponible'){ col=(est==='restriccion'||est==='duda'||est==='recuperacion')?'#fbbf24':'#f87171'; }
+  var extra=tec?"<div style='font-size:13px;font-weight:500;margin-top:3px;color:#f87171;'>No disponible · decisión técnica</div>":"";
+  return {lbl:lbl, col:col, extra:extra};
+}
+
+function dbnResumenFrase(j){
+  var N={interna:'carga interna', externa:'carga externa', neuro:'estado neuromuscular'};
+  if(j.nivel==='sin_evaluar'){
+    if(j.motivo==='fuera_grupo') return 'Hoy no entrena con el grupo, por eso no se evalúa. Sus datos se muestran como referencia.';
+    if(j.motivo==='pocas_sesiones') return 'Tuvo muy pocas sesiones la semana pasada para evaluarlo con confianza.';
+    return 'Faltan datos para evaluarlo.';
+  }
+  var P=j.pilares||{}, ls=[];
+  Object.keys(N).forEach(function(k){ var e=P[k]&&P[k].estado; if(e==='rojo'||e==='naranja') ls.push(N[k]); });
+  if(!ls.length) return j.nivel==='precaucion' ? 'Sus pilares están en su rango; la señal viene de la acumulación antes del partido.' : 'Sus tres pilares están dentro de su rango habitual.';
+  return 'En señal: '+ls.join(', ')+'. Se compara contra su propio promedio de las 4 semanas anteriores.';
+}
+
+// ── la pantalla ──
+function dbnHTMLJugador(R){
+  var js=R.jugadores, h='';
+  if(!js.length) return "<div style='color:#9fb2c8;padding:40px;text-align:center;'>No hay jugadores en la plantilla.</div>";
+  var pid=window._dbPid, j=null;
+  js.forEach(function(x){ if(x.pid===pid) j=x; });
+  if(!j){ j=js[0]; }
+  var det=dbnDetalleJugador(j.pid,R.hoy);
+  var P=j.pilares||{}, N=DBN_NIVEL[j.nivel], disp=dbnDisponibilidad(j.pid,R.hoy);
+  var ordenAlf=js.slice().sort(function(a,b){ return a.apellido.localeCompare(b.apellido); });
+
+  // cabecera de la página
+  h+="<div class='ph'><div>";
+  h+="<div style='display:flex;flex-wrap:wrap;align-items:center;gap:12px;'><div class='ph-title'>Dashboard</div>";
+  h+="<span style='display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#9fb2c8;border:1px dashed rgba(0,212,255,.3);border-radius:99px;padding:4px 12px;'>"+dbnSvg(DBN_ICO.info,13)+"En calibración · úsalo como guía</span></div>";
+  h+="<div class='ph-sub' style='color:#9fb2c8;'>Los tres pilares de un jugador frente a su propio promedio de 4 semanas, y cómo vienen cambiando en 8 semanas</div></div>";
+  h+="<div style='display:flex;gap:8px;flex-wrap:wrap;'><button style=\""+DBN_BTN+"\" onclick='window._dbnLeerJug=!window._dbnLeerJug;renderDashboard();'>"+dbnSvg(DBN_ICO.help)+"Cómo leer</button></div></div>";
+  h+=dbnPestanas('jugador');
+
+  if(window._dbnLeerJug){
+    var Q=[['Los tres pilares','Cada tarjeta compara lo que hizo la semana pasada, por sesión, con su promedio de las 4 semanas anteriores. «Disparó el nivel» marca la variable que causó el color.'],
+           ['Esta semana','Lo acumulado desde el lunes como % del total de la semana pasada. Naranja desde 120 %, rojo desde 130 %. Es informativo y no cambia el nivel.'],
+           ['Contexto','Distancia, PlayerLoad, duración y velocidad máxima ayudan a entender un cambio. No cuentan para el nivel ni se pintan de alerta.'],
+           ['8 semanas','La línea punteada es su promedio de las 4 semanas anteriores. La zona sombreada es donde esa variable se marca. El punto de color es la semana pasada.']];
+    h+="<div style='"+DBN_PANEL+"padding:16px 18px;margin-bottom:20px;'><h2 style='"+DBN_H2+"margin-bottom:10px;'>Cómo leer al jugador</h2><div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;'>";
+    Q.forEach(function(q){ h+="<div style='background:#10162b;border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:10px 12px;'><div style='font-size:13px;font-weight:600;color:#e2e8f0;'>"+q[0]+"</div><div style='font-size:12px;color:#9fb2c8;margin-top:4px;line-height:1.45;'>"+q[1]+"</div></div>"; });
+    h+="</div><div style='font-size:12px;color:#9fb2c8;margin-top:10px;line-height:1.5;'>Un nivel orienta la conversación del cuerpo técnico. La disponibilidad la definen el médico y el cuerpo técnico.</div></div>";
+  }
+
+  // tarjeta del jugador
+  var st=DBN_ESTILO[N.e];
+  var porq=dbnPorque(j);
+  h+="<section style='"+DBN_PANEL.replace('rgba(0,212,255,.12)',st.b)+"padding:18px 20px;display:flex;flex-wrap:wrap;align-items:center;gap:18px;margin-bottom:16px;'>";
+  h+="<div style='width:56px;height:56px;border-radius:50%;background:#10162b;border:3px solid "+N.bar+";display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:500;color:#fff;flex:none;'>"+dbnEsc(String(j.apellido).charAt(0).toUpperCase())+"</div>";
+  h+="<div style='flex:1 1 260px;min-width:0;'><div style='font-size:22px;font-weight:600;color:#fff;'>"+dbnEsc(j.apellido)+" <span style='font-size:14px;font-weight:400;color:#9fb2c8;'>· "+dbnEsc(j.pos||'')+"</span></div>";
+  h+="<div style='font-size:13px;color:#b9c9dc;margin-top:4px;line-height:1.5;'>"+dbnEsc(dbnResumenFrase(j))+"</div></div>";
+  h+="<div style='display:flex;flex-direction:column;gap:6px;align-items:flex-start;'>"+dbnChip(N.e,N.t+(porq?' · '+porq:''));
+  if(j.antes && j.antes.ratio!=null) h+="<span style='font-size:12px;color:#9fb2c8;'>Antes del partido: <b style='color:"+(j.antes.estado==='naranja'?'#fbbf24':'#e2e8f0')+";font-weight:500;'>"+dbnNum(j.antes.ratio,2)+" × su normal</b></span>";
+  h+="<label style='font-size:12px;color:#9fb2c8;display:flex;align-items:center;gap:6px;'>Jugador <select onchange='window._dbPid=this.value;renderDashboard();' style='min-height:34px;padding:0 10px;border-radius:8px;border:1px solid rgba(0,212,255,.22);background:#10162b;color:#e2e8f0;font-size:13px;font-family:inherit;'>";
+  ordenAlf.forEach(function(x){ h+="<option value=\""+dbnEsc(x.pid)+"\""+(x.pid===j.pid?" selected":"")+">"+dbnEsc(x.apellido)+(x.pos?" · "+dbnEsc(dbnPosAbrev(x.pos)):"")+"</option>"; });
+  h+="</select></label></div>";
+  h+="<div style='flex:1 1 240px;max-width:320px;border-left:1px solid rgba(255,255,255,.1);padding-left:18px;'><div style='font-size:11px;font-weight:600;letter-spacing:.06em;color:#b9c9dc;'>DISPONIBILIDAD</div>";
+  h+="<div style='font-size:15px;font-weight:500;margin-top:3px;color:"+disp.col+";'>"+dispEstadoLabelSeguro(disp.lbl)+"</div>"+disp.extra;
+  h+="<div style='font-size:12px;color:#9fb2c8;line-height:1.45;margin-top:2px;'>La define el médico y el cuerpo técnico en su módulo. Las señales de esta pantalla no la cambian.</div></div></section>";
+
+  // tres pilares
+  if(P.interna){
+    var C='#c3d0e0', fI='', fE='', fN='', ua=P.interna.ua, w=P.interna.wellness, ex=P.externa, I=P.interna;
+    var uaHit=(ua.estado==='naranja'||ua.estado==='rojo'), wHit=(w.estado==='naranja'||w.estado==='rojo');
+    fI+=dbnFilaTabla('Carga por sesión (UA)', dbnVal(ua.valor,0), dbnVal(ua.ref,0), ua.cambio==null?'—':dbnPctTxt(ua.cambio), uaHit?DBN_ESTILO[ua.estado].c:C, uaHit, ua.estado);
+    fI+=dbnFilaTabla('Wellness (promedio de la semana)', dbnVal(w.valor,1), dbnVal(w.ref,1), w.delta==null?'—':((w.delta>=0?'+':'−')+dbnNum(Math.abs(w.delta),1)), wHit?DBN_ESTILO[w.estado].c:C, wHit, w.estado);
+    var rp=det.rpeSem, rr=det.xRef.rpe;
+    fI+=dbnFilaTabla('Percepción del esfuerzo (RPE)', dbnVal(rp,1), dbnVal(rr,1), (rp==null||rr==null)?'—':((rp-rr>=0?'+':'−')+dbnNum(Math.abs(rp-rr),1)), C, false, 'ok');
+    var V=DBN_CFG.ext.vars, nom={hsr:'Alta velocidad (HSR)',sprints:'Sprint',acc:'Aceleraciones >3 m/s²',dcc:'Desaceleraciones >3 m/s²'}, uni={hsr:'m',sprints:'m',acc:'',dcc:''}, dec={hsr:0,sprints:0,acc:1,dcc:1};
+    var exOk=ex && ex.estado!=='sin_dato';
+    V.forEach(function(v){
+      var o=exOk?ex.vars[v.k]:null;
+      if(!o){ fE+=dbnFilaTabla(nom[v.k],'—','—','—',C,false,'ok'); return; }
+      var hit=o.sube20 && (ex.estado==='naranja'||ex.estado==='rojo'), es=o.sube30?'rojo':'naranja';
+      fE+=dbnFilaTabla(nom[v.k], dbnVal(o.valor,dec[v.k],uni[v.k]), dbnVal(o.ref,dec[v.k],uni[v.k]), o.cambio==null?'—':dbnPctTxt(o.cambio), (o.sube20?DBN_ESTILO[es].c:C), hit, es);
+    });
+    h+="<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:16px;margin-bottom:16px;'>";
+    h+=dbnTarjetaPilar('Carga interna', I.estado, fI, '');
+    h+=dbnTarjetaPilar('Carga externa', ex.estado, fE, (exOk&&ex.estado==='ok'&&ex.solo&&ex.solo.length)?'Solo una variable pasó +20 %: por sí sola no marca al jugador.':(exOk?'':'Sin sesiones con GPS suficientes la semana pasada.'));
+    h+=dbnTarjetaPilar('Estado neuromuscular', (j.cmj?j.cmj.estado:'sin_dato'), dbnFilasCMJ(j,det,C), dbnNotaCMJ(j,det));
+    h+="</div>";
+  } else {
+    h+="<section style='"+DBN_PANEL+"padding:16px 18px;margin-bottom:16px;'><h2 style='"+DBN_H2+"'>Los tres pilares</h2><div style='font-size:13px;color:#b9c9dc;margin-top:8px;line-height:1.5;'>"+dbnEsc(dbnResumenFrase(j))+" Debajo se muestran las últimas 8 semanas como referencia.</div></section>";
+  }
+
+  // esta semana
+  h+=dbnHTMLEnCurso(R,j);
+
+  // contexto
+  h+=dbnHTMLContexto(det);
+
+  // 8 semanas
+  var S=det.semanas, ref=det.ref, B=ref.ext, E=(P.externa&&P.externa.estado!=='sin_dato')?P.externa.vars:null;
+  function col(k){ return S.map(function(s){return s[k];}); }
+  function est(x){ return x||'ok'; }
+  var uaE=P.interna?P.interna.ua.estado:'ok', wE=P.interna?P.interna.wellness.estado:'ok';
+  var u=det.cmjU, bRsi=(u&&u.base&&u.base.rsiMod!=null)?u.base.rsiMod:null, cmjE=(j.cmj&&(j.cmj.estado==='rojo'||j.cmj.estado==='naranja'))?j.cmj.estado:'ok';
+  function ult(a){ for(var i=a.length-1;i>=0;i--){ if(a[i]!=null) return a[i]; } return null; }
+  function ve(k){ return E&&E[k]&&E[k].sube20?(E[k].sube30?'rojo':'naranja'):'ok'; }
+  h+="<section style='"+DBN_PANEL+"padding:16px 18px;margin-bottom:16px;'><h2 style='"+DBN_H2+"margin-bottom:4px;'>Últimas 8 semanas</h2>";
+  h+="<div style='font-size:12px;color:#9fb2c8;margin-bottom:14px;line-height:1.5;'>La línea punteada es su promedio de las 4 semanas anteriores. La zona sombreada es donde esa variable se marca; en carga externa el jugador se marca cuando 2 o más variables entran a su zona. El punto de color es la semana pasada.</div>";
+  h+="<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px;'>";
+  h+=dbnGrafica('Carga por sesión (UA)', col('ua'), ref.uaSes, ref.uaSes!=null?ref.uaSes*(1+DBN_CFG.ua.naranja):null, 'up', dbnVal(ult(col('ua')),0,'UA'), uaE, dbnVal(ref.uaSes,0,'UA'), 'Carga por sesión de las últimas 8 semanas');
+  h+=dbnGrafica('Alta velocidad por sesión (m)', col('hsr'), B.hsr, B.hsr!=null?B.hsr*(1+DBN_CFG.ext.naranja):null, 'up', dbnVal(ult(col('hsr')),0,'m'), ve('hsr'), dbnVal(B.hsr,0,'m'), 'Alta velocidad por sesión de las últimas 8 semanas');
+  h+=dbnGrafica('Wellness (promedio semanal)', col('w'), ref.wProm, ref.wProm!=null?ref.wProm-DBN_CFG.wellness.naranja:null, 'down', dbnVal(ult(col('w')),1), wE, dbnVal(ref.wProm,1), 'Wellness semanal de las últimas 8 semanas');
+  h+=dbnGrafica('Desaceleraciones >3 m/s² por sesión', col('dcc'), B.dcc, B.dcc!=null?B.dcc*(1+DBN_CFG.ext.naranja):null, 'up', dbnVal(ult(col('dcc')),1), ve('dcc'), dbnVal(B.dcc,1), 'Desaceleraciones por sesión de las últimas 8 semanas');
+  h+=dbnGrafica('CMJ · RSImod', col('rsi'), bRsi, bRsi!=null?bRsi*(1-CMJ_UMBRAL.rsiMod.pct/100):null, 'down', dbnVal(ult(col('rsi')),2), cmjE, dbnVal(bRsi,2), 'RSImod del CMJ en las últimas 8 semanas');
+  h+=dbnGrafica('Distancia total por sesión (contexto)', col('dist'), det.xRef.dist, null, 'up', dbnVal(ult(col('dist')),0,'m'), 'ok', dbnVal(det.xRef.dist,0,'m'), 'Distancia total por sesión de las últimas 8 semanas');
+  h+="</div></section>";
+  return h;
+}
+function dispEstadoLabelSeguro(t){ return dbnEsc(t); }
+
+function dbnFilasCMJ(j, det, C){
+  var u=det.cmjU, m=j.cmj, f='';
+  var defs=[['rsiMod','CMJ · RSImod',2,''],['altura','CMJ · altura',1,'cm'],['ppBM','CMJ · potencia pico',1,'W/kg']];
+  defs.forEach(function(d){
+    var k=d[0], v=(u&&u.test&&u.test.m)?u.test.m[k]:null, b=(u&&u.base)?u.base[k]:null, dl=(u&&u.delta)?u.delta[k]:null;
+    var vig=m && m.estado!=='sin_dato';
+    var hit=vig && u && u.senales && u.senales.indexOf(k)>-1;
+    var cerca=vig && u && u.cerca && u.cerca.indexOf(k)>-1;
+    var es=(m&&m.estado==='rojo')?'rojo':'naranja';
+    f+=dbnFilaTabla(d[1], dbnVal(v,d[2],d[3]), dbnVal(b,d[2],d[3]), dl==null?'—':dbnPctNum(dl), (hit?DBN_ESTILO[es].c:(cerca?DBN_ESTILO.naranja.c:C)), hit, es);
+  });
+  return f;
+}
+function dbnNotaCMJ(j, det){
+  var m=j.cmj, u=det.cmjU;
+  if(!u) return 'Sin prueba de CMJ registrada.';
+  var dias=m&&m.dias!=null?m.dias:null, txt='Última prueba'+(dias!=null?' hace '+dias+(dias===1?' día':' días'):'')+'.';
+  if(m && m.motivo==='vencida') return txt+' Tiene más de '+CMJ_VIGENCIA_DIAS+' días: no cuenta para el nivel.';
+  if(m && m.motivo==='sin_base') return txt+' Aún no tiene suficientes pruebas anteriores para compararse.';
+  if(m && m.cerca) return txt+' Está cerca del umbral en alguna métrica.';
+  return txt;
+}
+
+// ── esta semana vs la semana pasada ──
+function dbnHTMLEnCurso(R, j){
+  var sc=R.semanaEnCurso, ec=j.enCurso||{vars:{}}, rows=[
+    ['ua','Carga (UA)'],['hsr','Alta velocidad'],['sprints','Sprint'],['acc','Aceleraciones >3 m/s²'],['dcc','Desaceleraciones >3 m/s²']];
+  var h="<section style='"+DBN_PANEL+"padding:16px 18px;margin-bottom:16px;'>";
+  h+="<div style='display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;'><h2 style='"+DBN_H2+"'>Esta semana · día "+sc.dia+" de 7 · vs la semana pasada</h2></div>";
+  h+="<div style='font-size:12px;color:#9fb2c8;margin:4px 0 12px;line-height:1.5;'>Lo acumulado desde el lunes, como % del total de la semana pasada. Naranja desde 120 %, rojo desde 130 %. Informativo: no cambia el nivel.</div>";
+  var hay=ec.dias>0 && rows.some(function(r){ return ec.vars[r[0]] && ec.vars[r[0]].pct!=null; });
+  if(!hay){
+    h+="<div style='font-size:13px;color:#b9c9dc;line-height:1.5;'>"+(ec.dias>0?"Todavía no hay referencia suficiente de la semana pasada para comparar.":"Todavía no hay sesiones registradas esta semana.")+"</div></section>";
+    return h;
+  }
+  h+="<div style='display:grid;grid-template-columns:200px minmax(160px,1fr) 64px;gap:10px 14px;align-items:center;'><div></div>";
+  h+="<div style='position:relative;height:16px;font-size:11px;color:#9fb2c8;'><span style='position:absolute;left:62.5%;transform:translateX(-50%);'>100 %</span><span style='position:absolute;left:75%;transform:translateX(-50%);color:#fbbf24;'>120</span><span style='position:absolute;left:81.25%;transform:translateX(-50%);color:#f87171;'>130</span></div><div></div>";
+  rows.forEach(function(r){
+    var o=ec.vars[r[0]]; if(!o||o.pct==null) return;
+    var pct=Math.round(o.pct*100), w=Math.min(o.pct/1.6,1)*100;
+    var c=o.estado==='rojo'?'#ef4444':(o.estado==='naranja'?'#f59e0b':'#22d3ee'), tc=o.estado==='rojo'?'#f87171':(o.estado==='naranja'?'#fbbf24':'#c3d0e0');
+    h+="<div style='font-size:13px;color:#e2e8f0;'>"+r[1]+"</div>";
+    h+="<div style='position:relative;height:12px;border-radius:6px;background:#10162b;overflow:hidden;'><div style='position:absolute;left:75%;width:6.25%;top:0;bottom:0;background:rgba(245,158,11,.22);'></div><div style='position:absolute;left:81.25%;right:0;top:0;bottom:0;background:rgba(239,68,68,.22);'></div><div style='position:absolute;left:0;top:2px;bottom:2px;width:"+w.toFixed(1)+"%;border-radius:4px;background:"+c+";'></div><div style='position:absolute;left:62.5%;top:0;bottom:0;width:2px;background:#cbd5e1;'></div></div>";
+    h+="<div style='font-size:13px;font-weight:500;color:"+tc+";text-align:right;'>"+pct+" %</div>";
+  });
+  h+="</div></section>";
+  return h;
+}
+
+// ── contexto para entender el cambio (informativo) ──
+function dbnHTMLContexto(det){
+  var s=det.xSem, r=det.xRef;
+  function pc(a,b){ return (a==null||b==null||!(b>0))?'—':dbnPctNum((a/b-1)*100); }
+  var rows=[
+    ['Distancia total por sesión', dbnVal(s.dist,0,'m'), dbnVal(r.dist,0,'m'), pc(s.dist,r.dist)],
+    ['PlayerLoad por sesión', dbnVal(s.pl,0), dbnVal(r.pl,0), pc(s.pl,r.pl)],
+    ['Duración de las sesiones', dbnVal(s.t,0,'min'), dbnVal(r.t,0,'min'), pc(s.t,r.t)],
+    ['Velocidad máxima alcanzada', dbnVal(s.vmax,1,'km/h'), dbnVal(r.vmax,1,'km/h'), pc(s.vmax,r.vmax)]
+  ];
+  var h="<section style='"+DBN_PANEL+"padding:16px 18px;margin-bottom:16px;'><div style='display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px;'><h2 style='"+DBN_H2+"'>Contexto para entender el cambio</h2><span style='font-size:12px;color:#9fb2c8;'>Informativo: no cuenta para el nivel ni se pinta de alerta</span></div>";
+  h+="<div style='overflow-x:auto;'><table style='width:100%;border-collapse:collapse;font-size:12px;'><thead><tr style='color:#9fb2c8;text-align:left;'><th style='padding:8px 0;font-weight:500;text-transform:none;letter-spacing:0;font-size:12px;'>Dato</th><th style='padding:8px 4px;font-weight:500;text-transform:none;letter-spacing:0;font-size:12px;'>Semana pasada</th><th style='padding:8px 4px;font-weight:500;text-transform:none;letter-spacing:0;font-size:12px;'>Su prom. 4 sem.</th><th style='padding:8px 0;font-weight:500;text-transform:none;letter-spacing:0;font-size:12px;text-align:right;'>Cambio</th></tr></thead><tbody>";
+  rows.forEach(function(x){ h+="<tr style='border-top:1px solid rgba(255,255,255,.07);'><td style='padding:8px 0;color:#e2e8f0;'>"+x[0]+"</td><td style='padding:8px 4px;color:#fff;white-space:nowrap;'>"+x[1]+"</td><td style='padding:8px 4px;color:#9fb2c8;white-space:nowrap;'>"+x[2]+"</td><td style='padding:8px 0;text-align:right;font-weight:500;color:#c3d0e0;white-space:nowrap;'>"+x[3]+"</td></tr>"; });
+  h+="</tbody></table></div></section>";
+  return h;
+}
+
+// Dibuja la pestaña en #page-dashboard
+function dbnPintarJugador(){
+  var el=document.getElementById('page-dashboard'); if(!el) return;
+  dbnAplicarPaleta();
+  el.innerHTML="<div style='padding:20px;max-width:1360px;'>"+dbnHTMLJugador(dbnCalcular(TODAY))+"</div>";
+}
+
 function renderDashboard() {
   ciLoad(); dispLoad();
   var plantelAll = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
@@ -13587,6 +13911,10 @@ function renderDashboard() {
   dbnAplicarPaleta();
   var tabAct = window._dbTab||'plantel';
   // Pestaña nueva: Plantel. Si algo fallara, se vuelve al dashboard anterior sin tocar datos.
+  if(tabAct==='jugador'){
+    try{ el.innerHTML = "<div style='padding:20px;max-width:1360px;'>"+dbnHTMLJugador(dbnCalcular(TODAY))+"</div>"; return; }
+    catch(e){ console.error('[BFC] Jugador nuevo:', e); window._dbTab=tabAct='resumen'; }
+  }
   if(tabAct==='plantel'){
     try{ el.innerHTML = "<div style='padding:20px;max-width:1360px;'>"+dbnHTMLPlantel(dbnCalcular(TODAY))+"</div>"; return; }
     catch(e){ console.error('[BFC] Plantel nuevo:', e); window._dbTab=tabAct='resumen'; }
@@ -13602,11 +13930,8 @@ function renderDashboard() {
   h += "<button style=\""+DBN_BTN+"\" onclick='reporteSemanal()'>"+dbnSvg('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/>')+"Reporte semanal</button>";
   h += "</div></div>";
 
-  // Volver al Plantel (nuevo)
-  h += "<div style='display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;'>";
-  h += "<button onclick='window._dbTab=\"plantel\";renderDashboard();' style='min-height:40px;padding:0 20px;font-size:14px;font-family:inherit;color:#9fb2c8;background:transparent;border:1px solid rgba(0,212,255,.22);border-radius:99px;cursor:pointer;'>Plantel (nuevo)</button>";
-  h += "<button style='min-height:40px;padding:0 20px;font-size:14px;font-weight:500;font-family:inherit;color:#67e8f9;background:rgba(6,182,212,.16);border:1px solid rgba(6,182,212,.6);border-radius:99px;cursor:default;'>Dashboard anterior</button>";
-  h += "</div>";
+  // Pestañas del dashboard nuevo (Plantel · Jugador · Dashboard anterior)
+  h += dbnPestanas('anterior');
 
   // ── TABS ──
   var dbTabs=[
