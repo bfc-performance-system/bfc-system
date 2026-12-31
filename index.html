@@ -3501,7 +3501,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.188';
+var BFC_APP_VERSION = '20261213.189';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -13591,7 +13591,7 @@ function dbnPestanas(act){
           carga:'<path d="M4 20V11M10 20V4M16 20v-6M22 20H2"/>',
           anterior:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>'};
   function t(k,txt,tab){ var a=(act===k); return "<button style='"+(a?on:off)+"'"+(a?"":" onclick='window._dbTab=\""+tab+"\";renderDashboard();'")+">"+dbnSvg(ic[k])+txt+"</button>"; }
-  return "<div style='display:flex;gap:4px;padding:4px;background:#10162b;border:1px solid rgba(0,212,255,.12);border-radius:12px;margin-bottom:20px;'>"+t('plantel','Plantel','plantel')+t('carga','Control de carga','carga')+t('jugador','Jugador','jugador')+t('anterior','Dashboard anterior','resumen')+"</div>";
+  return "<div style='display:flex;gap:4px;padding:4px;background:#10162b;border:1px solid rgba(0,212,255,.12);border-radius:12px;margin-bottom:20px;'>"+t('plantel','Plantel','plantel')+t('carga','Control de carga','controlcarga')+t('jugador','Jugador','jugador')+"</div>";
 }
 
 // ── datos extra que el motor no necesita (distancia, PlayerLoad, velocidad máxima, RPE, duración) ──
@@ -14161,7 +14161,7 @@ function renderDashboard() {
   dbnAplicarPaleta();
   var tabAct = window._dbTab||'plantel';
   // Pestaña nueva: Plantel. Si algo fallara, se vuelve al dashboard anterior sin tocar datos.
-  if(tabAct==='carga'){
+  if(tabAct==='controlcarga'){
     try{ el.innerHTML = "<div style='padding:20px;max-width:1360px;'>"+dbnHTMLCarga(dbnCalcular(TODAY))+"</div>"; return; }
     catch(e){ console.error('[BFC] Control de carga nuevo:', e); window._dbTab=tabAct='resumen'; }
   }
