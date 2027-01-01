@@ -3501,7 +3501,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.194';
+var BFC_APP_VERSION = '20261213.195';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -13994,15 +13994,15 @@ function dbnBloqueEquipo(){
   }
   var ks=['ua','hsr','sprints','acc','dcc'], dn=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
   var fm=function(x){ return x==null?'—':Math.round(x).toLocaleString('es-CO'); };
-  var th="padding:8px 10px;font-size:12px;font-weight:500;color:#9fb2c8;text-align:right;white-space:nowrap;";
-  var td="padding:8px 10px;font-size:13px;color:#e2e8f0;text-align:right;white-space:nowrap;border-top:1px solid rgba(255,255,255,.06);";
+  var th="padding:8px 6px;font-size:12px;font-weight:500;color:#9fb2c8;text-align:right;white-space:nowrap;";
+  var td="padding:8px 6px;font-size:13px;color:#e2e8f0;text-align:right;white-space:nowrap;border-top:1px solid rgba(255,255,255,.06);";
   var tdl=td.replace('text-align:right','text-align:left');
   var fila=function(lbl,n,o,fuerte,bg){ return "<tr style='"+(bg?"background:"+bg+";":"")+(fuerte?"font-weight:700;":"")+"'><td style='"+tdl+"'>"+lbl+"</td><td style='"+td+"color:#9fb2c8;'>"+(n==null?'':n)+"</td>"+ks.map(function(k){ return "<td style='"+td+"'>"+fm(o[k])+"</td>"; }).join('')+"</tr>"; };
-  h+="<div style='overflow-x:auto;'><table style='width:100%;min-width:560px;border-collapse:collapse;'><thead><tr style='background:#10162b;'>";
-  h+="<th style='"+th+"text-align:left;'>Sesión</th><th style='"+th+"'>Jugadores</th><th style='"+th+"'>Carga UA</th><th style='"+th+"'>Alta vel. (m)</th><th style='"+th+"'>Sprint (m)</th><th style='"+th+"'>Acel. &gt;3</th><th style='"+th+"'>Desac. &gt;3</th></tr></thead><tbody>";
+  h+="<div style='overflow-x:auto;'><table style='width:100%;border-collapse:collapse;'><thead><tr style='background:#10162b;'>";
+  h+="<th style='"+th+"text-align:left;'>Sesión</th><th style='"+th+"'>Jug.</th><th style='"+th+"'>Carga UA</th><th style='"+th+"'>Alta vel. (m)</th><th style='"+th+"'>Sprint (m)</th><th style='"+th+"'>Acel. &gt;3</th><th style='"+th+"'>Desac. &gt;3</th></tr></thead><tbody>";
   EQ.esta.forEach(function(x){ var d=dbnFecha(x.f); h+=fila(dn[d.getDay()]+' '+d.getDate(), x.n, x, false); });
   h+=fila('Esta semana · '+EQ.nEsta+(EQ.nEsta===1?' sesión':' sesiones'), '', EQ.tot, true, 'rgba(0,212,255,.06)');
-  h+=fila('Semana pasada · '+EQ.nPasada+(EQ.nPasada===1?' sesión':' sesiones'), '', EQ.ref, false);
+  h+=fila('Sem. pasada · '+EQ.nPasada+(EQ.nPasada===1?' sesión':' sesiones'), '', EQ.ref, false);
   h+="<tr><td style='"+tdl+"font-weight:700;'>% de la semana pasada</td><td style='"+td+"'></td>"+ks.map(function(k){ return "<td style='"+td+"font-weight:800;color:#f1f5f9;'>"+(EQ.pct[k]==null?'—':Math.round(EQ.pct[k]*100)+' %')+"</td>"; }).join('')+"</tr>";
   h+="</tbody></table></div>";
   if(EQ.motivo==='sin_referencia') h+="<div style='font-size:12px;color:#9fb2c8;margin-top:10px;'>Falta la semana pasada (mínimo "+DBN_EQ.minSesionesRef+" sesiones) para calcular el porcentaje.</div>";
@@ -14032,18 +14032,7 @@ function dbnTablaEstaSemana(R, teamSes){
   h+="<tr style='background:#10162b;color:#9fb2c8;text-align:left;'>"+dbnTH('Jugador','',{p:'10px 18px',fw:500,fs:13,rs:2})+dbnTH('Sesiones','',{p:'10px 8px',fw:500,fs:13,rs:2})+dbnTH('Carga interna','',{p:'8px',fw:500,fs:13,bl:1,cs:2})+dbnTH('Carga externa (GPS)','',{p:'8px',fw:500,fs:13,bl:1,cs:4})+dbnTH('Neuromuscular','',{p:'8px',fw:500,fs:13,bl:1})+"</tr>";
   h+="<tr style='background:#10162b;color:#9fb2c8;text-align:left;'>"+dbnTH('Carga UA','% sem. pasada',{bl:1})+dbnTH('Wellness','puntos')+dbnTH('Alta vel.','',{bl:1})+dbnTH('Sprint')+dbnTH('Acel. &gt;3')+dbnTH('Desac. &gt;3')+dbnTH('CMJ (RSImod)','último test vs su base',{bl:1})+"</tr></thead><tbody>";
 
-  // fila del plantel (mediana)
-  var M=R.medianaEnCurso||{}, dw=[], dc=[];
-  js.forEach(function(j){ var w=j.enCurso&&j.enCurso.wellness; if(w&&w.estado!=='sin_dato'&&w.delta!=null) dw.push(w.delta); if(j.cmj&&j.cmj.estado!=='sin_dato'&&j.cmj.delta!=null) dc.push(j.cmj.delta); });
-  var mw=dbnMediana(dw), mc=dbnMediana(dc);
   function pctTxt(p){ return Math.round(p*100)+' %'; }
-  h+="<tr style='border-top:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.02);'><td style='padding:9px 18px;font-weight:600;white-space:nowrap;color:#e2e8f0;'>Plantel (mediana)</td>";
-  h+="<td style='padding:4px 8px;color:#9fb2c8;font-size:12px;white-space:nowrap;'>"+teamSes+" del equipo</td>";
-  h+=dbnCelda('tenue', M.ua!=null?pctTxt(M.ua):'—','',{bl:1});
-  h+=dbnCelda('tenue', mw!=null?dbnSigno(mw,1):'—','');
-  V.forEach(function(v,i){ h+=dbnCelda('tenue', M[v.k]!=null?pctTxt(M[v.k]):'—','',{bl:i===0}); });
-  h+=dbnCelda('tenue', mc!=null?dbnPctNum(mc):'—','',{bl:1})+"</tr>";
-
   js.forEach(function(j){
     var ec=j.enCurso||{vars:{},wellness:{estado:'sin_dato'},dias:0};
     var fuera=(j.motivo==='fuera_grupo');
