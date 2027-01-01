@@ -3501,7 +3501,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.189';
+var BFC_APP_VERSION = '20261213.190';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -4469,7 +4469,7 @@ function plantillaModalDisp(pid){
   var dispEst = dispGetEstado(pid, TODAY);
   var dispKey = (dispEst && dispEst.estado) ? dispEst.estado : 'disponible';
   var _MED_LBL = {rehabilitacion:'Rehabilitación',baja:'Baja',readaptacion:'Readaptación',lesionado:'Lesionado',recuperacion:'Recuperación',restriccion:'Restricción',duda:'Duda'};
-  var _MED_COL = {rehabilitacion:'#a78bfa',baja:'#a78bfa',readaptacion:'#a78bfa',lesionado:'#a78bfa',recuperacion:'#f87171',restriccion:'#fbbf24',duda:'#fbbf24'};
+  var _MED_COL = {rehabilitacion:'#a78bfa',baja:'#a78bfa',readaptacion:'#a78bfa',lesionado:'#a78bfa',recuperacion:'#fbbf24',restriccion:'#fbbf24',duda:'#fbbf24'};
   var medLimita = !!_MED_LBL[dispKey];
 
   // Decisión técnica actual (solo cuentan los valores 'disponible' / 'no_disponible')
@@ -4625,7 +4625,9 @@ function plantillaEstado(j){
     return 'lesion';   // 🏥 morado — gestionado por área médica
   }
   if(dispKey==='recuperacion'){
-    return 'danger';   // ❌ rojo — fuera del campo clínicamente
+    // v.190: recuperación activa = precaución (entrena diferenciado), igual que en Disponibilidad y Jornada. Si el técnico lo marcó no disponible, prevalece.
+    if(plantillaTecnicoMarca(j.id)) return 'danger';
+    return 'warn';     // ⚠️ amarillo — en recuperación activa
   }
   if(dispKey==='duda'){
     if(plantillaTecnicoMarca(j.id)) return 'danger'; // v.178: decisión técnica prevalece
@@ -4786,7 +4788,7 @@ function renderPlantilla(){
     var estF = plantillaEstado(j);
     if(_plantillaFiltro==='lesion') return estF==='lesion';
     // Jugadores manuales: usar plantillaEstado que ya respeta _plantillaDisp técnico
-    if(esManual) return _plantillaFiltro==='ok' ? (estF==='ok') : (estF==='danger'||estF==='danger');
+    if(esManual) return _plantillaFiltro==='ok' ? (estF==='ok') : (_plantillaFiltro==='danger' && estF==='danger'); // v.190: 'Dudas' no lista manuales
     var bHoyF = safeArr(BIEN).some(function(b){ return (b.pid===j.id||b.jugadorId===j.id)&&b.fecha===hoy; });
     var dispEstF = dispGetEstado(j.id, hoy);
     var tieneDispF = dispEstF && dispEstF.estado && dispEstF.estado !== 'disponible';
@@ -5042,7 +5044,7 @@ function renderPlantilla(){
       var estP2 = plantillaEstado(j);
       if(_plantillaFiltro==='lesion') return estP2==='lesion';
       // Jugadores manuales: respetar estado técnico desde _plantillaDisp
-      if(esManualP2) return _plantillaFiltro==='ok' ? (estP2==='ok') : (estP2==='danger');
+      if(esManualP2) return _plantillaFiltro==='ok' ? (estP2==='ok') : (_plantillaFiltro==='danger' && estP2==='danger'); // v.190: 'Dudas' no lista manuales
       var bHoyP2 = safeArr(BIEN).some(function(b){ return (b.pid===j.id||b.jugadorId===j.id)&&b.fecha===hoy; });
       var dispEstP2 = dispGetEstado(j.id, hoy);
       var tieneDispP2 = dispEstP2 && dispEstP2.estado && dispEstP2.estado !== 'disponible';
@@ -5264,7 +5266,7 @@ function renderPlantilla(){
     h += "<td style='padding:9px 12px;'>";
     if(bloqT||esLesT){
       var _DL={'rehabilitacion':'Rehabilitación','baja':'Baja','readaptacion':'Readaptación','recuperacion':'Recuperación','lesionado':'Lesionado'};
-      var _DC={'rehabilitacion':'#a78bfa','baja':'#a78bfa','readaptacion':'#a78bfa','recuperacion':'#f87171','lesionado':'#a78bfa'};
+      var _DC={'rehabilitacion':'#a78bfa','baja':'#a78bfa','readaptacion':'#a78bfa','recuperacion':'#fbbf24','lesionado':'#a78bfa'};
       h += "<div style='display:flex;flex-direction:column;gap:4px;'>";
       h += "<span style='display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:700;color:"+(_DC[dispKeyT]||'#a78bfa')+";background:"+(_DC[dispKeyT]||'#a78bfa')+"18;border:1px solid "+(_DC[dispKeyT]||'#a78bfa')+"44;border-radius:99px;padding:3px 9px;'>"+_plIc('lock',11)+" "+(_DL[dispKeyT]||dispKeyT)+"</span>";
       if(_retVencT){
@@ -5765,7 +5767,7 @@ function plantillaMostrarJugador(jid){
 
   if(_bloqM){
     var _DLM = {rehabilitacion:'Rehabilitación',baja:'Baja',readaptacion:'Readaptación',recuperacion:'Recuperación',restriccion:'Restricción',lesionado:'Lesionado'};
-    var _DCM = {rehabilitacion:'#a78bfa',baja:'#a78bfa',readaptacion:'#a78bfa',recuperacion:'#f87171',restriccion:'#fbbf24',lesionado:'#a78bfa'};
+    var _DCM = {rehabilitacion:'#a78bfa',baja:'#a78bfa',readaptacion:'#a78bfa',recuperacion:'#fbbf24',restriccion:'#fbbf24',lesionado:'#a78bfa'};
     var _cBloq = _DCM[_dispKeyM]||'#a78bfa';
     html += "<div style='display:flex;align-items:center;gap:10px;background:"+_cBloq+"0f;border:1px solid "+_cBloq+"33;border-radius:10px;padding:10px 13px;'>";
     html += "<span style='font-size:18px;'>🔒</span>";
@@ -5932,7 +5934,7 @@ function plantillaVerLesion(jid){
   }
 
   var _DL2 = {rehabilitacion:'Rehabilitación', baja:'Baja / No entrena', readaptacion:'Readaptación', recuperacion:'Recuperación', restriccion:'Restricción', disponible:'Disponible'};
-  var _DC2 = {rehabilitacion:'#a78bfa', baja:'#c084fc', readaptacion:'#818cf8', recuperacion:'#f87171', restriccion:'#fbbf24', disponible:'#4ade80'};
+  var _DC2 = {rehabilitacion:'#a78bfa', baja:'#c084fc', readaptacion:'#818cf8', recuperacion:'#fbbf24', restriccion:'#fbbf24', disponible:'#4ade80'};
   var estado2 = rec ? (rec.estado||'disponible') : 'sin registro';
   var estadoLabel2 = _DL2[estado2] || estado2;
   var estadoColor2 = _DC2[estado2] || '#94a3b8';
@@ -34927,7 +34929,7 @@ function dispTecnicoNoDisp(j, est){
   if(man) return true;
   var k = (est && est.estado) ? est.estado : 'disponible';
   // v.178: igual que plantillaEstado — la decisión técnica prevalece sobre Restricción y Duda; el resto de estados médicos se mantiene
-  return ['rehabilitacion','baja','readaptacion','lesionado','recuperacion'].indexOf(k)===-1;
+  return ['rehabilitacion','baja','readaptacion','lesionado'].indexOf(k)===-1; // v.190: recuperación ya no bloquea la decisión técnica
 }
 function dispChipTecnicoHtml(){
   return "<span style='display:inline-flex;align-items:center;gap:6px;background:rgba(239,68,68,.14);color:#f87171;font-size:10px;font-weight:800;padding:4px 10px;border-radius:99px;border:1px solid rgba(239,68,68,.4);'>"+_plIc('no',11)+"No disponible · técnico</span>";
