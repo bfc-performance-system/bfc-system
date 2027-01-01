@@ -3501,7 +3501,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.192';
+var BFC_APP_VERSION = '20261213.194';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -11543,22 +11543,9 @@ function renderProgramacion() {
       return tot + regsP.reduce(function(a,r){return a+(r.ua||0);},0);
     },0);
 
-    // v.192: Alertas de Inicio = mismo motor y mismas palabras que el Dashboard (dbnCalcular). Informan, no cambian la disponibilidad.
-    var _alC = {alerta:0, precaucion:0, sin_senal:0, sin_evaluar:0};
-    try{ _alC = dbnCalcular(TODAY).conteo; }catch(eAl){}
-    var nAlertas = _alC.alerta + _alC.precaucion;
-
-    // Sin datos: no mostrar el panel
-    if(avgAcwr2===null && avgBProg===null && uaSemEq===0 && nAlertas===0) return;
-
-    var acwrCol2 = avgAcwr2===null ? '#b9c9dc' : (avgAcwr2>1.5 ? '#fca5a5' : (avgAcwr2>1.3 ? '#fcd34d' : '#e2e8f0'));
-    // punto: verde = zona óptima (0.8–1.3); ámbar = fuera de zona (<0.8 o 1.3–1.5); rojo = riesgo (>1.5)
-    var acwrDot  = avgAcwr2===null ? '#64748b' : (avgAcwr2>1.5 ? '#f87171' : ((avgAcwr2>1.3 || avgAcwr2<0.8) ? '#fbbf24' : '#4ade80'));
-    var acwrLbl2 = avgAcwr2!==null ? ciColorACWR(avgAcwr2).label : '—';
-    var bCol2 = avgBProg===null ? '#b9c9dc' : (avgBProg>=7?'#e2e8f0':avgBProg>=5?'#fcd34d':'#fca5a5');
-    var bDot  = avgBProg===null ? '#64748b' : (avgBProg>=7?'#4ade80':avgBProg>=5?'#fbbf24':'#f87171'); // verde ≥7, ámbar 5–7, rojo <5
-    var _pdot = function(c){ return "<i style='display:block;width:6px;height:6px;border-radius:50%;background:"+c+";flex:none;'></i>"; };
-    var _subSt = "font-size:8px;color:#b9c9dc;font-weight:700;display:flex;align-items:center;justify-content:center;gap:5px;";
+    // v.194: Inicio = resumen general. Alertas salen de dbnCalcular; la carga del equipo de dbnEquipoSemana (promedio por sesión, solo campo). Solo informan; no cambian la disponibilidad.
+    var _R193 = null, _alC = {alerta:0, precaucion:0, sin_senal:0, sin_evaluar:0};
+    try{ _R193 = dbnCalcular(TODAY); _alC = _R193.conteo; }catch(eAl){}
 
     h += "<div style='padding:0 28px 16px;'>";
     h += "<div style='background:#141b2e;border:1px solid rgba(0,212,255,.12);border-radius:14px;padding:14px 18px;'>";
@@ -11570,45 +11557,32 @@ function renderProgramacion() {
     h += "</div>";
     h += "</div>";
     h += "<div style='display:flex;gap:10px;flex-wrap:wrap;'>";
-
-    // ACWR equipo
-    if(avgAcwr2!==null){
-      h += "<div style='flex:1;min-width:90px;background:#192036;border:1px solid rgba(0,212,255,.12);border-radius:10px;padding:10px 12px;text-align:center;'>";
-      h += "<div style='font-size:9px;color:#b9c9dc;font-weight:700;text-transform:uppercase;margin-bottom:3px;'>ACWR equipo</div>";
-      h += "<div style='font-size:22px;font-weight:900;color:"+acwrCol2+";'>"+avgAcwr2+"</div>";
-      h += "<div style='"+_subSt+"'>"+_pdot(acwrDot)+acwrLbl2+"</div>";
+    // Tarjeta 1 (ancha): Carga de la semana · equipo — general y sin colores de alerta
+    var _EQ = null; try{ _EQ = dbnEquipoSemana(TODAY); }catch(eEq){}
+    var _P193 = function(x){ return (x==null) ? '—' : Math.round(x*100)+' %'; };
+    var _mini193 = function(l,v){ return "<div style='text-align:center;white-space:nowrap;'><div style='font-size:16px;font-weight:800;color:#f1f5f9;line-height:1;'>"+v+"</div><div style='font-size:9px;color:#9fb2c8;font-weight:700;margin-top:4px;'>"+l+"</div></div>"; };
+    h += "<div style='flex:2;min-width:260px;background:#192036;border:1px solid rgba(0,212,255,.12);border-radius:10px;padding:10px 14px;cursor:pointer;' onclick=\"irA('dashboard');setTimeout(function(){window._dbTab='controlcarga';renderDashboard();},200);\">";
+    h += "<div style='font-size:9px;color:#b9c9dc;font-weight:700;text-transform:uppercase;margin-bottom:8px;letter-spacing:.06em;'>Carga de la semana · equipo</div>";
+    if(_EQ && _EQ.ok){
+      h += "<div style='display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;'>";
+      h += "<div style='white-space:nowrap;'><div style='font-size:26px;font-weight:900;color:#f1f5f9;line-height:1;'>"+_P193(_EQ.pct.ua)+"</div><div style='font-size:10px;color:#b9c9dc;font-weight:700;margin-top:5px;'>de la semana pasada · "+_EQ.nEsta+" de "+_EQ.nPasada+(_EQ.nPasada===1?" sesión":" sesiones")+"</div></div>";
+      h += "<div style='display:flex;gap:24px;'>"+_mini193('Alta vel.',_P193(_EQ.pct.hsr))+_mini193('Sprint',_P193(_EQ.pct.sprints))+_mini193('Aceler.',_P193(_EQ.pct.acc))+_mini193('Desacel.',_P193(_EQ.pct.dcc))+"</div>";
       h += "</div>";
+      h += "<div style='font-size:9px;color:#7f93aa;font-weight:600;margin-top:8px;'>Promedio por sesión de los jugadores de campo · ~"+_EQ.promJug+" por sesión</div>";
+    } else if(_EQ && (_EQ.motivo==='sin_referencia' || _EQ.motivo==='pocos_jugadores')){
+      h += "<div style='font-size:13px;font-weight:700;color:#e2e8f0;margin:10px 0 4px;'>Datos insuficientes</div><div style='font-size:9px;color:#7f93aa;font-weight:600;'>"+(_EQ.motivo==='sin_referencia'?"Falta la semana pasada para comparar":"Pocos jugadores de campo en las sesiones")+"</div>";
+    } else {
+      h += "<div style='font-size:13px;font-weight:700;color:#e2e8f0;margin:10px 0 4px;'>Sin sesiones esta semana</div><div style='font-size:9px;color:#7f93aa;font-weight:600;'>Aparece desde la primera sesión de la semana</div>";
     }
+    h += "</div>";
 
-    // Bienestar promedio
-    if(avgBProg!==null){
-      h += "<div style='flex:1;min-width:90px;background:#192036;border:1px solid rgba(0,212,255,.12);border-radius:10px;padding:10px 12px;text-align:center;'>";
-      h += "<div style='font-size:9px;color:#b9c9dc;font-weight:700;text-transform:uppercase;margin-bottom:3px;'>Bienestar</div>";
-      h += "<div style='font-size:22px;font-weight:900;color:"+bCol2+";'>"+avgBProg+"</div>";
-      h += "<div style='"+_subSt+"'>"+_pdot(bDot)+"/ 10 · "+bHoyProg.length+" reg.</div>";
-      h += "</div>";
-    }
-
-    // UA semana equipo
-    if(uaSemEq>0){
-      h += "<div style='flex:1;min-width:90px;background:#192036;border:1px solid rgba(0,212,255,.12);border-radius:10px;padding:10px 12px;text-align:center;'>";
-      h += "<div style='font-size:9px;color:#b9c9dc;font-weight:700;text-transform:uppercase;margin-bottom:3px;'>UA equipo sem.</div>";
-      h += "<div style='font-size:22px;font-weight:900;color:#f1f5f9;'>"+uaSemEq+"</div>";
-      h += "<div style='font-size:8px;color:#b9c9dc;font-weight:700;'>RPE × tiempo</div>";
-      h += "</div>";
-    }
-
-    // v.192: tarjeta Alertas · plantel — números en blanco; el color va solo en el punto de cada etiqueta
+    // Tarjeta 2 (angosta): Alertas · plantel — números en blanco; el color va solo en el punto
     var _dotAl = function(c){ return "<i style='display:inline-block;width:7px;height:7px;border-radius:50%;background:"+c+";margin-right:5px;vertical-align:1px;'></i>"; };
-    h += "<div style='flex:1;min-width:90px;background:#192036;border:1px solid rgba(0,212,255,.12);border-radius:10px;padding:10px 12px;text-align:center;cursor:pointer;' onclick=\"irA('dashboard');setTimeout(function(){window._dbTab='plantel';renderDashboard();},200);\">";
+    var _num193 = function(n,l,c){ return "<div style='text-align:center;'><div style='font-size:26px;font-weight:900;color:#f1f5f9;line-height:1;'>"+n+"</div><div style='font-size:10px;color:#b9c9dc;font-weight:700;margin-top:5px;'>"+_dotAl(c)+l+"</div></div>"; };
+    h += "<div style='flex:1;min-width:170px;background:#192036;border:1px solid rgba(0,212,255,.12);border-radius:10px;padding:10px 12px;text-align:center;cursor:pointer;' onclick=\"irA('dashboard');setTimeout(function(){window._dbTab='plantel';renderDashboard();},200);\">";
     h += "<div style='font-size:9px;color:#b9c9dc;font-weight:700;text-transform:uppercase;margin-bottom:8px;letter-spacing:.06em;'>Alertas · plantel</div>";
-    h += "<div style='display:flex;justify-content:center;gap:28px;align-items:flex-end;'>";
-    h += "<div style='text-align:center;'><div style='font-size:26px;font-weight:900;color:#f1f5f9;line-height:1;'>"+_alC.alerta+"</div><div style='font-size:10px;color:#b9c9dc;font-weight:700;margin-top:5px;'>"+_dotAl('#ef4444')+"Alerta</div></div>";
-    h += "<div style='text-align:center;'><div style='font-size:26px;font-weight:900;color:#f1f5f9;line-height:1;'>"+_alC.precaucion+"</div><div style='font-size:10px;color:#b9c9dc;font-weight:700;margin-top:5px;'>"+_dotAl('#f59e0b')+"Precaución</div></div>";
+    h += "<div style='display:flex;justify-content:center;gap:22px;align-items:flex-end;'>"+_num193(_alC.alerta,'Alerta','#ef4444')+_num193(_alC.precaucion,'Precaución','#f59e0b')+"</div>";
     h += "</div>";
-    h += "<div style='font-size:9px;color:#7f93aa;font-weight:600;margin-top:8px;'>"+_alC.sin_senal+" sin señal · "+_alC.sin_evaluar+" sin evaluar</div>";
-    h += "</div>";
-
     h += "</div></div></div>";
   })();
 
@@ -13260,6 +13234,48 @@ function dbnAntesPartido(D, pid, hoy, fechaPartido){
   return o;
 }
 
+// ── v.194 · carga del equipo por sesión: solo contexto, solo lectura ──
+// Cada sesión = promedio de los jugadores que ese día estuvieron en Campo. La semana = suma de esos promedios.
+// No genera alertas ni cambia el nivel de nadie; no toca dbnCalcular ni las fórmulas.
+var DBN_EQ = {minJugadores:8, minSesionesRef:2};
+function dbnEquipoSemana(hoyISO){
+  var hoy=hoyISO||TODAY, ks=['ua','hsr','sprints','acc','dcc'];
+  var out={ok:false, motivo:'', esta:[], pasada:[], tot:{}, ref:{}, pct:{}, nEsta:0, nPasada:0, promJug:null, lunes0:null, lunesPasada:null, domingoPasado:null};
+  try{
+    var D=dbnPrepararDatos(), l0=dbnLunes(hoy), lp=dbnSumarDias(l0,-7), dp=dbnSumarDias(l0,-1);
+    out.lunes0=l0; out.lunesPasada=lp; out.domingoPasado=dp;
+    var lista=function(d0,d1){
+      var m={}, nuevo=function(){ return {ua:[],hsr:[],sprints:[],acc:[],dcc:[]}; };
+      Object.keys(D.ci).forEach(function(pid){ D.ci[pid].forEach(function(r){
+        if(r.fecha<d0||r.fecha>d1||dbnGrupoDe(D,pid,r.fecha)!=='campo') return;
+        (m[r.fecha]=m[r.fecha]||nuevo()).ua.push(r.ua); }); });
+      Object.keys(D.gps).forEach(function(pid){ D.gps[pid].forEach(function(r){
+        if(r.fecha<d0||r.fecha>d1||dbnGrupoDe(D,pid,r.fecha)!=='campo') return;
+        var s=(m[r.fecha]=m[r.fecha]||nuevo()); s.hsr.push(r.hsr); s.sprints.push(r.sprints); s.acc.push(r.acc); s.dcc.push(r.dcc); }); });
+      var fechas=Object.keys(m).sort(), res=[];
+      fechas.forEach(function(f){
+        var s=m[f], o={f:f, n:0};
+        ks.forEach(function(k){ o.n=Math.max(o.n,s[k].length); o[k]=(s[k].length>=DBN_EQ.minJugadores)?dbnProm(s[k]):null; });
+        if(o.n>=DBN_EQ.minJugadores) res.push(o);
+      });
+      return {sesiones:res, crudas:fechas.length};
+    };
+    var a=lista(l0,hoy), b=lista(lp,dp);
+    out.esta=a.sesiones; out.pasada=b.sesiones; out.nEsta=a.sesiones.length; out.nPasada=b.sesiones.length;
+    var suma=function(arr,k){ var t=0, c=0; arr.forEach(function(s){ if(s[k]!=null){ t+=s[k]; c++; } }); return c?t:null; };
+    ks.forEach(function(k){
+      var t=suma(out.esta,k), r=suma(out.pasada,k);
+      out.tot[k]=t; out.ref[k]=r;
+      out.pct[k]=(t!=null && r!=null && r>0 && out.nPasada>=DBN_EQ.minSesionesRef) ? t/r : null;
+    });
+    if(out.nEsta){ out.promJug=Math.round(out.esta.reduce(function(x,s){return x+s.n;},0)/out.nEsta); }
+    if(!out.nEsta){ out.motivo = a.crudas>0 ? 'pocos_jugadores' : 'sin_sesiones'; return out; }
+    if(out.nPasada<DBN_EQ.minSesionesRef){ out.motivo='sin_referencia'; return out; }
+    out.ok=true;
+  }catch(e){ out.motivo='error'; }
+  return out;
+}
+
 // ── semana en curso (acumulado hasta hoy) frente al total de la semana pasada: solo informativo ──
 function dbnEnCurso(D, pid, hoy, lunes0){
   var act=dbnTramo(D,pid,lunes0,hoy), pas=dbnTramo(D,pid,dbnSumarDias(lunes0,-7),dbnSumarDias(lunes0,-1));
@@ -13965,6 +13981,36 @@ function dbnTH(txt,sub,o){
   return "<th style='padding:"+(o.p||'6px 8px')+";font-weight:"+(o.fw||400)+";font-size:"+(o.fs||12)+"px;text-transform:none;letter-spacing:0;"+(o.bl?"border-left:1px solid rgba(255,255,255,.08);":"")+"'"+(o.rs?" rowspan='"+o.rs+"'":"")+(o.cs?" colspan='"+o.cs+"'":"")+">"+txt+(sub?"<span style='display:block;font-weight:400;font-size:11px;color:#9fb2c8;margin-top:2px;'>"+sub+"</span>":"")+"</th>";
 }
 
+// ── v.194 · Bloque: carga del equipo por sesión (contexto; el mismo cálculo que Inicio) ──
+function dbnBloqueEquipo(){
+  var EQ=null; try{ EQ=dbnEquipoSemana(TODAY); }catch(e){}
+  var h="<section style='"+DBN_PANEL+"padding:16px 18px;'>";
+  h+="<h2 style='"+DBN_H2+"'>Carga del equipo por sesión</h2>";
+  h+="<div style='font-size:12px;color:#aab9cc;margin:6px 0 12px;max-width:760px;line-height:1.5;'>Promedio de cada sesión con los jugadores que estuvieron en campo ese día. La semana es la suma de esos promedios. Es lo que se ve en Inicio y es solo contexto: no genera alertas ni cambia el nivel de nadie.</div>";
+  if(!EQ || !EQ.nEsta){
+    var mot=(EQ&&EQ.motivo==='pocos_jugadores')?'Hay sesiones esta semana, pero con menos de '+DBN_EQ.minJugadores+' jugadores de campo: no alcanzan para un promedio del equipo.':'Todavía no hay sesiones de campo registradas esta semana.';
+    h+="<div style='font-size:13px;color:#9fb2c8;line-height:1.5;'>"+mot+"</div></section>";
+    return h;
+  }
+  var ks=['ua','hsr','sprints','acc','dcc'], dn=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+  var fm=function(x){ return x==null?'—':Math.round(x).toLocaleString('es-CO'); };
+  var th="padding:8px 10px;font-size:12px;font-weight:500;color:#9fb2c8;text-align:right;white-space:nowrap;";
+  var td="padding:8px 10px;font-size:13px;color:#e2e8f0;text-align:right;white-space:nowrap;border-top:1px solid rgba(255,255,255,.06);";
+  var tdl=td.replace('text-align:right','text-align:left');
+  var fila=function(lbl,n,o,fuerte,bg){ return "<tr style='"+(bg?"background:"+bg+";":"")+(fuerte?"font-weight:700;":"")+"'><td style='"+tdl+"'>"+lbl+"</td><td style='"+td+"color:#9fb2c8;'>"+(n==null?'':n)+"</td>"+ks.map(function(k){ return "<td style='"+td+"'>"+fm(o[k])+"</td>"; }).join('')+"</tr>"; };
+  h+="<div style='overflow-x:auto;'><table style='width:100%;min-width:560px;border-collapse:collapse;'><thead><tr style='background:#10162b;'>";
+  h+="<th style='"+th+"text-align:left;'>Sesión</th><th style='"+th+"'>Jugadores</th><th style='"+th+"'>Carga UA</th><th style='"+th+"'>Alta vel. (m)</th><th style='"+th+"'>Sprint (m)</th><th style='"+th+"'>Acel. &gt;3</th><th style='"+th+"'>Desac. &gt;3</th></tr></thead><tbody>";
+  EQ.esta.forEach(function(x){ var d=dbnFecha(x.f); h+=fila(dn[d.getDay()]+' '+d.getDate(), x.n, x, false); });
+  h+=fila('Esta semana · '+EQ.nEsta+(EQ.nEsta===1?' sesión':' sesiones'), '', EQ.tot, true, 'rgba(0,212,255,.06)');
+  h+=fila('Semana pasada · '+EQ.nPasada+(EQ.nPasada===1?' sesión':' sesiones'), '', EQ.ref, false);
+  h+="<tr><td style='"+tdl+"font-weight:700;'>% de la semana pasada</td><td style='"+td+"'></td>"+ks.map(function(k){ return "<td style='"+td+"font-weight:800;color:#f1f5f9;'>"+(EQ.pct[k]==null?'—':Math.round(EQ.pct[k]*100)+' %')+"</td>"; }).join('')+"</tr>";
+  h+="</tbody></table></div>";
+  if(EQ.motivo==='sin_referencia') h+="<div style='font-size:12px;color:#9fb2c8;margin-top:10px;'>Falta la semana pasada (mínimo "+DBN_EQ.minSesionesRef+" sesiones) para calcular el porcentaje.</div>";
+  h+="<div style='font-size:11px;color:#7f93aa;margin-top:10px;line-height:1.5;'>Solo cuentan los días de campo de cada jugador: los días diferenciado, rehabilitación o sin entrenar no suman al promedio del equipo. Una sesión cuenta si tiene al menos "+DBN_EQ.minJugadores+" jugadores de campo. El detalle de cada jugador está en la tabla de abajo.</div>";
+  h+="</section>";
+  return h;
+}
+
 // ── Tabla 1: esta semana vs la semana pasada ──────────────────────────────
 function dbnTablaEstaSemana(R, teamSes){
   var js=R.jugadores, V=DBN_CFG.ext.vars, h='';
@@ -14142,7 +14188,7 @@ function dbnHTMLCarga(R){
   h+="<div style='font-size:12px;color:#9fb2c8;line-height:1.45;max-width:760px;'>"+(vista==='esta'?'¿Cómo va esta semana frente a la pasada? Es informativo y no cambia el nivel.':'¿Cómo estuvo la semana pasada frente a lo que él suele hacer? Esta tabla define el nivel.')+"</div></div>";
 
   h+="<div style='display:flex;flex-direction:column;gap:20px;'>";
-  h+= vista==='esta' ? dbnTablaEstaSemana(R,teamSes) : dbnTablaSemanaPasada(R);
+  h+= vista==='esta' ? dbnBloqueEquipo()+dbnTablaEstaSemana(R,teamSes) : dbnTablaSemanaPasada(R);
   h+=dbnPanelesLeyenda();
   h+="</div>";
   return h;
