@@ -3501,7 +3501,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.196';
+var BFC_APP_VERSION = '20261213.198';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -3965,12 +3965,6 @@ function cmjTarjeta(pid){
   return t;
 }
 
-// v.174: presentación común del resumen de alertas (Dashboard, reportes)
-var ALERTA_ESTADO_UI = {
-  alerta:     {lbl:'CON ALERTA', col:'#ef4444', fg:'#991b1b', bg:'#fee2e2'},
-  sin_alerta: {lbl:'SIN ALERTA', col:'#22c55e', fg:'#166534', bg:'#dcfce7'},
-  sin_datos:  {lbl:'SIN DATOS',  col:'#9ca3af', fg:'#6b7280', bg:'#f3f4f6'}
-};
 function alertaColorEstado(st){ return st==='danger'?'#ef4444':st==='warn'?'#eab308':st==='ok'?'#22c55e':'#9ca3af'; }
 function alertaResumenPlantel(plantel){
   var r = {alerta:0, sin_alerta:0, sin_datos:0, total:plantel.length, filas:[]};
@@ -25875,23 +25869,37 @@ function prevBDFS(inp){ prevBDF("s", inp); }
 // ================================================
 // REPORTES DIARIO Y SEMANAL
 // ================================================
+// v.197 · los reportes leen el mismo motor que el Dashboard (dbnCalcular). Solo informan; no cambian la disponibilidad.
+var REPORTE_NIVEL_UI = {
+  alerta:     {lbl:'Alerta',      fg:'#991b1b', bg:'#fee2e2', ord:0},
+  precaucion: {lbl:'Precaución',  fg:'#92400e', bg:'#fef3c7', ord:1},
+  sin_senal:  {lbl:'Sin señal',   fg:'#166534', bg:'#dcfce7', ord:2},
+  sin_evaluar:{lbl:'Sin evaluar', fg:'#6b7280', bg:'#f3f4f6', ord:3}
+};
+function reporteNiveles(){
+  var o={conteo:{alerta:0,precaucion:0,sin_senal:0,sin_evaluar:0}, porPid:{}};
+  try{ var R=dbnCalcular(TODAY); o.conteo=R.conteo; R.jugadores.forEach(function(j){ o.porPid[j.pid]=j; }); }catch(e){}
+  return o;
+}
+function reporteCmjTxt(j){
+  var e=j&&j.cmj?j.cmj.estado:'sin_dato';
+  return e==='rojo'?'Alerta':(e==='naranja'?'Precaución':(e==='ok'?'Sin señal':'—'));
+}
 function reporteDiario(){
   var plantelAll = safeArr(JDB).length>0 ? safeArr(JDB) : safeArr(PL);
   var fecha = new Date().toLocaleDateString("es-CO",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
-  var conAlerta=0,sinAlerta=0,sinDatos=0;
+  var _NV = reporteNiveles(), _cnt = _NV.conteo;
   var filas = plantelAll.map(function(p){
     var al = alertasJugador(p.id);
     var nm = p.nombre+(p.apellido?" "+p.apellido:"");
-    if(al.estadoAlerta==="alerta") conAlerta++;
-    else if(al.estadoAlerta==="sin_alerta") sinAlerta++;
-    else sinDatos++;
+    var _jd = _NV.porPid[p.id];
+    var _niv = (_jd && REPORTE_NIVEL_UI[_jd.nivel]) ? _jd.nivel : 'sin_evaluar';
     var bS = al.wellness.valor!==null ? al.wellness.valor+"/10" : "—";
-    var cS = al.acwr.valor!==null ? String(al.acwr.valor) : "—";
-    var _ct = cmjTarjeta(p.id);
-    var nS = _ct.hay ? _ct.valor : "—";
-    var _ui = ALERTA_ESTADO_UI[al.estadoAlerta];
+    var cS = (al.acwr.valor!==null && al.acwr.valor>0) ? String(al.acwr.valor) : "—";
+    var nS = reporteCmjTxt(_jd);
+    var _ui = REPORTE_NIVEL_UI[_niv];
     var gLabel = _ui.lbl, gColor = _ui.fg, gBg = _ui.bg;
-    return "<tr style='border-bottom:1px solid #f0f0f0;'>"+
+    return {ord:_ui.ord, nm:nm, html:"<tr style='border-bottom:1px solid #f0f0f0;'>"+
       "<td style='padding:8px 12px;font-size:12px;font-weight:700;color:#9ca3af;'>#"+(p.num||p.numero||"")+"</td>"+
       "<td style='padding:8px 12px;font-size:13px;font-weight:600;'>"+nm+"</td>"+
       "<td style='padding:8px 12px;font-size:12px;color:var(--text-2);'>"+(p.pos||p.posicion||"")+"</td>"+
@@ -25899,8 +25907,10 @@ function reporteDiario(){
       "<td style='padding:8px 12px;text-align:center;font-size:12px;font-weight:700;'>"+cS+"</td>"+
       "<td style='padding:8px 12px;text-align:center;font-size:12px;font-weight:700;'>"+nS+"</td>"+
       "<td style='padding:8px 12px;text-align:center;'><span style='font-size:10px;font-weight:700;padding:3px 10px;border-radius:99px;background:"+gBg+";color:"+gColor+"'>"+gLabel+"</span></td>"+
-      "</tr>";
-  }).join("");
+      "</tr>"};
+  });
+  filas.sort(function(a,b){ return (a.ord-b.ord) || a.nm.localeCompare(b.nm); });
+  filas = filas.map(function(f){ return f.html; }).join("");
 
   var bHoy = safeArr(BIEN).filter(function(b){return b.fecha===TODAY;});
   var scores = bHoy.map(function(b){return bienScore6(b);}).filter(function(x){return x!==null;});
@@ -25915,7 +25925,7 @@ function reporteDiario(){
     ".hdr img{width:52px;height:52px;object-fit:contain;}"+
     ".hdr-t{font-size:22px;font-weight:900;color:#0f3d1e;}"+
     ".hdr-s{font-size:13px;color:var(--text-2);margin-top:2px;}"+
-    ".mets{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px;}"+
+    ".mets{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:24px;}"+
     ".met{border-radius:10px;padding:14px;border:1px solid var(--border);text-align:center;}"+
     ".met-v{font-size:28px;font-weight:800;}.met-l{font-size:11px;color:#9ca3af;margin-top:4px;}"+
     "table{width:100%;border-collapse:collapse;border:1px solid var(--border);border-radius:10px;overflow:hidden;}"+
@@ -25927,17 +25937,18 @@ function reporteDiario(){
     "<div><div class='hdr-t'>Barranquilla FC &mdash; Reporte Diario</div>"+
     "<div class='hdr-s'>"+fecha+"</div></div></div>"+
     "<div class='mets'>"+
-    "<div class='met' style='border-top:3px solid #ef4444;'><div class='met-v' style='color:#991b1b;'>"+conAlerta+"</div><div class='met-l'>Con alerta</div></div>"+
-    "<div class='met' style='border-top:3px solid #22c55e;'><div class='met-v' style='color:#166534;'>"+sinAlerta+"</div><div class='met-l'>Sin alerta</div></div>"+
-    "<div class='met' style='border-top:3px solid #9ca3af;'><div class='met-v' style='color:#6b7280;'>"+sinDatos+"</div><div class='met-l'>Sin datos</div></div>"+
-    "<div class='met' style='border-top:3px solid #f5c800;'><div class='met-v'>"+avgB+"</div><div class='met-l'>Bienestar prom.</div></div>"+
+    "<div class='met' style='border-top:3px solid #ef4444;'><div class='met-v' style='color:#991b1b;'>"+_cnt.alerta+"</div><div class='met-l'>Alerta</div></div>"+
+    "<div class='met' style='border-top:3px solid #f59e0b;'><div class='met-v' style='color:#92400e;'>"+_cnt.precaucion+"</div><div class='met-l'>Precaución</div></div>"+
+    "<div class='met' style='border-top:3px solid #22c55e;'><div class='met-v' style='color:#166534;'>"+_cnt.sin_senal+"</div><div class='met-l'>Sin señal</div></div>"+
+    "<div class='met' style='border-top:3px solid #9ca3af;'><div class='met-v' style='color:#6b7280;'>"+_cnt.sin_evaluar+"</div><div class='met-l'>Sin evaluar</div></div>"+
+    "<div class='met' style='border-top:3px solid #f5c800;'><div class='met-v'>"+avgB+"</div><div class='met-l'>Wellness prom.</div></div>"+
     "</div>"+
     "<table><thead><tr>"+
     "<th>#</th><th>Jugador</th><th>Posicion</th>"+
     "<th style='text-align:center;color:#86efac;'>Wellness</th>"+
     "<th style='text-align:center;color:#93c5fd;'>ACWR</th>"+
     "<th style='text-align:center;color:#c4b5fd;'>CMJ</th>"+
-    "<th style='text-align:center;'>Alertas</th>"+
+    "<th style='text-align:center;'>Nivel</th>"+
     "</tr></thead><tbody>"+filas+"</tbody></table>"+
     "<div class='footer'>Generado por BFC Performance System &mdash; "+new Date().toLocaleString("es-CO")+"</div>"+
     "</body></html>";
@@ -25973,7 +25984,8 @@ function reporteSemanal(){
   // Pruebas de la semana
   var pSemana = Array.isArray(PRUEBAS) ? PRUEBAS.filter(function(p){return p.fecha>=fechaIni&&p.fecha<=fechaFin;}) : [];
 
-  // Estado actual por jugador
+  // Nivel actual por jugador (motor del Dashboard)
+  var _NVs = reporteNiveles();
   var filas = plantelAll.map(function(p){
     var est = calcEstado3P(p.id);
     var nm = p.nombre+(p.apellido?" "+p.apellido:"");
@@ -25982,7 +25994,7 @@ function reporteSemanal(){
     var bJ = bSemana.filter(function(b){return b.pid===p.id;});
     var scJ = bJ.map(function(b){return scoreW(b);}).filter(function(x){return x!==null;});
     var avgJ = scJ.length ? Math.round(scJ.reduce(function(a,b){return a+b;},0)/scJ.length*10)/10 : "—";
-    var _alS = alertasJugador(p.id), _uiS = ALERTA_ESTADO_UI[_alS.estadoAlerta];
+    var _jdS = _NVs.porPid[p.id], _nivS = (_jdS && REPORTE_NIVEL_UI[_jdS.nivel]) ? _jdS.nivel : 'sin_evaluar', _uiS = REPORTE_NIVEL_UI[_nivS];
     var gLabel = _uiS.lbl, gColor = _uiS.fg, gBg = _uiS.bg;
     return "<tr style='border-bottom:1px solid #f0f0f0;'>"+
       "<td style='padding:8px 12px;font-size:12px;font-weight:700;color:#9ca3af;'>#"+(p.num||p.numero||"")+"</td>"+
@@ -26016,7 +26028,7 @@ function reporteSemanal(){
     "<div class='hdr-s'>Semana del "+semStr+"</div></div></div>"+
     "<div class='sec'>Resumen de la semana</div>"+
     "<div class='mets'>"+
-    "<div class='met' style='border-top:3px solid #22c55e;'><div class='met-v' style='color:#166534;'>"+avgBSem+"</div><div class='met-l'>Bienestar prom.</div></div>"+
+    "<div class='met' style='border-top:3px solid #22c55e;'><div class='met-v' style='color:#166534;'>"+avgBSem+"</div><div class='met-l'>Wellness prom.</div></div>"+
     "<div class='met' style='border-top:3px solid #3b82f6;'><div class='met-v'>"+(distSem?Math.round(distSem/1000*10)/10+"km":"—")+"</div><div class='met-l'>Distancia total</div></div>"+
     "<div class='met' style='border-top:3px solid #f59e0b;'><div class='met-v'>"+(hsrSem?Math.round(hsrSem/1000*10)/10+"km":"—")+"</div><div class='met-l'>HSR total</div></div>"+
     "<div class='met' style='border-top:3px solid #8b5cf6;'><div class='met-v'>"+pSemana.length+"</div><div class='met-l'>Tests realizados</div></div>"+
@@ -26024,10 +26036,10 @@ function reporteSemanal(){
     "<div class='sec'>Estado del plantel</div>"+
     "<table><thead><tr>"+
     "<th>#</th><th>Jugador</th>"+
-    "<th style='text-align:center;color:#86efac;'>Bienestar prom.</th>"+
+    "<th style='text-align:center;color:#86efac;'>Wellness prom.</th>"+
     "<th style='text-align:center;color:#93c5fd;'>Distancia sem.</th>"+
     "<th style='text-align:center;'>Sesiones</th>"+
-    "<th style='text-align:center;'>Alertas actuales</th>"+
+    "<th style='text-align:center;'>Nivel</th>"+
     "</tr></thead><tbody>"+filas+"</tbody></table>"+
     "<div class='footer'>Generado por BFC Performance System &mdash; "+new Date().toLocaleString("es-CO")+"</div>"+
     "</body></html>";
@@ -35564,112 +35576,6 @@ function dispRegistrarTodos(fecha){
   if(typeof fbGuardarPlantillaDisp === 'function') fbGuardarPlantillaDisp();
   renderDisponibilidad();
   if(document.getElementById('page-plantilla') && document.getElementById('page-plantilla').innerHTML.length>100) renderPlantilla();
-}
-
-// ── TAB 2: SEMÁFORO DE RIESGO LESIONAL ─────────────────────────
-function dispTabSemaforo(plantel, hoy){
-  var fecha = window._dispFecha || hoy;
-  var h = '';
-
-  h += "<div style='background:#141b2e;border:1px solid rgba(0,212,255,.12);border-radius:16px;padding:18px 20px;margin-bottom:14px;margin-bottom:14px;padding:12px 16px;background:#141b2e;'>";
-  h += "<div style='font-size:10px;font-weight:800;color:#b9c9dc;letter-spacing:.10em;text-transform:uppercase;margin-bottom:8px;display:flex;align-items:center;gap:7px;'>"+_plIc('flask',13)+" Metodología de Cruce — BFC 2027-I</div>";
-  h += "<div style='display:grid;grid-template-columns:repeat(4,1fr);gap:10px;'>";
-  h += "<div style='font-size:10px;color:#9fb2c8;'><span style='color:#e2e8f0;font-weight:700;'>ACWR (7:28d)</span><br>Rico-González 2024 · Zona óptima 0.8–1.3</div>";
-  h += "<div style='font-size:10px;color:#9fb2c8;'><span style='color:#e2e8f0;font-weight:700;'>Bienestar (5 ítems)</span><br>Hooper Index · Sueño + Dolor + Fatiga + Estrés + Disposición</div>";
-  h += "<div style='font-size:10px;color:#9fb2c8;'><span style='color:#e2e8f0;font-weight:700;'>RPE anterior</span><br>Foster 2001 · Percepción de esfuerzo última sesión (0–10) · dato informativo, no genera alerta</div>";
-  h += "<div style='font-size:10px;color:#9fb2c8;'><span style='color:#e2e8f0;font-weight:700;'>CMJ (VALD)</span><br>Comparado con la referencia propia del jugador (media de sus últimas 8 pruebas) · en calibración</div>";
-  h += "</div></div>";
-
-  h += "<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin-bottom:14px;'>";
-
-  plantel.forEach(function(j){
-    var nombre = ((j.nombre||j.name||'')+' '+(j.apellido||j.lastname||'')).trim();
-    var dispEst = dispGetEstado(j.id, fecha);
-    var dispInf = dispGetInfo(dispEst.estado);
-    // v.176: color y mensaje salen de la fuente única de alertas (hoy); en fechas pasadas se evalúa con los datos de esa fecha.
-    var _hoyS = (fecha===hoy);
-    var _A = _hoyS ? alertasJugador(j.id) : null;
-    var _bienV = _hoyS ? _A.wellness.valor : _bienV; if(_bienV===undefined) _bienV=null;
-    var _acwrV = _hoyS ? _A.acwr.valor : _acwrV; if(_acwrV===undefined) _acwrV=null;
-    var _fu=[], _peor=false, _estS;
-    if(_hoyS){
-      _fu=_A.fuentes.slice(); _peor=[_A.wellness.estado,_A.acwr.estado,_A.cmj.estado].indexOf('danger')>=0; _estS=_A.estadoAlerta;
-    } else {
-      if(_bienV!==null && _bienV<7){ _fu.push('Wellness'); if(_bienV<5) _peor=true; }
-      if(_acwrV!==null && _acwrV>1.3){ _fu.push('ACWR'); if(_acwrV>1.5) _peor=true; }
-      _estS = _fu.length ? 'alerta' : ((_bienV!==null||_acwrV!==null) ? 'sin_alerta' : 'sin_datos');
-    }
-    var _rk = _estS==='alerta' ? (_peor?'rojo':'amarillo') : (_estS==='sin_alerta'?'verde':'gris');
-
-    var bgCard = _rk==='rojo'?'#fee2e2':_rk==='amarillo'?'#fef9c3':_rk==='gris'?'#f1f5f9':'#f0fdf4';
-    var brCard = _rk==='rojo'?'#ef4444':_rk==='amarillo'?'#f59e0b':_rk==='gris'?'#64748b':'#22c55e';
-
-    var fotoSem = j.foto
-      ? "<div style='width:52px;height:52px;border-radius:50%;border:2.5px solid "+brCard+";overflow:hidden;flex-shrink:0;box-shadow:0 0 14px "+brCard+"60;'><img src='"+j.foto+"' style='width:100%;height:100%;object-fit:cover;'></div>"
-      : "<div style='width:52px;height:52px;border-radius:50%;border:2.5px solid "+brCard+";display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:900;color:"+brCard+";background:"+brCard+"20;flex-shrink:0;'>"+ini(nombre)+"</div>";
-    var bgCard2 = _rk==='rojo'?'rgba(239,68,68,.08)':_rk==='amarillo'?'rgba(245,158,11,.08)':_rk==='gris'?'rgba(100,116,139,.08)':'rgba(16,185,129,.07)';
-    h += "<div style='background:"+bgCard2+";border:1.5px solid "+brCard+"40;border-radius:var(--r-lg);padding:12px;'>";
-    h += "<div style='display:flex;align-items:center;gap:10px;margin-bottom:10px;'>";
-    h += fotoSem;
-    h += "<div style='flex:1;min-width:0;'>";
-    h += "<div style='font-size:13px;font-weight:800;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'>"+nombre+"</div>";
-    h += "<div style='font-size:10px;color:#7f93aa;margin-top:1px;'>"+(j.posicion||j.pos||'')+" · #"+(j.numero||j.dorsal||'')+"</div>";
-    h += "</div>";
-    h += "<span title='"+dispEstadoLabel(dispEst.estado)+"' style='display:inline-flex;align-items:center;background:"+dispInf.bg+";color:"+dispInf.color+";padding:5px 7px;border-radius:99px;border:1px solid "+(dispInf.ring||dispInf.color)+"66;flex-shrink:0;'>"+_plIc(dispInf.ic,12)+"</span>";
-    h += "</div>";
-
-    h += "<div style='display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;margin-bottom:8px;'>";
-
-    var bienColor = _bienV===null?'#9fb2c8':_bienV>=7?'#22c55e':_bienV>=5?'#f59e0b':'#ef4444';
-    h += "<div style='text-align:center;background:#10162b;border-radius:var(--r-sm);padding:6px 4px;border:1px solid #10162b;'>";
-    h += "<div style='font-size:14px;font-weight:900;color:"+bienColor+";'>"+(_bienV!==null?_bienV.toFixed(1):'—')+"</div>";
-    h += "<div style='font-size:8px;color:#9fb2c8;font-weight:600;'>BIENESTAR</div></div>";
-
-    var acwrInf = ciColorACWR(_acwrV);
-    h += "<div style='text-align:center;background:#10162b;border-radius:var(--r-sm);padding:6px 4px;border:1px solid #10162b;'>";
-    h += "<div style='font-size:14px;font-weight:900;color:"+acwrInf.color+";'>"+(_acwrV!==null?_acwrV:'—')+"</div>";
-    h += "<div style='font-size:8px;color:#9fb2c8;font-weight:600;'>ACWR</div></div>";
-
-    // RPE anterior: buscar el último registro de BIEN con rpe_post para este jugador
-    var rpeAnterior = null;
-    var bienAll = (typeof BIEN !== 'undefined' && Array.isArray(BIEN) && BIEN.length) ? BIEN : (function(){ try{ var d=localStorage.getItem('BFC_BW'); return d?JSON.parse(d)||[]:[];}catch(e){return[];} })();
-    var regsBien = bienAll.filter(function(b){ return (b.jugadorId===j.id||b.pid===j.id) && b.rpe_post!=null && b.rpe_post!==''; });
-    if(regsBien.length){
-      regsBien.sort(function(a,b){ return (a.fecha||'')>(b.fecha||'')?1:-1; });
-      rpeAnterior = parseFloat(regsBien[regsBien.length-1].rpe_post);
-      if(isNaN(rpeAnterior)) rpeAnterior = null;
-    }
-    var rpeColor = rpeAnterior===null?'#9fb2c8':'#e2e8f0'; // v.180: el RPE es informativo, no se pinta como alerta
-    h += "<div style='text-align:center;background:#10162b;border-radius:var(--r-sm);padding:6px 4px;border:1px solid #10162b;'>";
-    h += "<div style='font-size:14px;font-weight:900;color:"+rpeColor+";'>"+(rpeAnterior!==null?rpeAnterior:'—')+"</div>";
-    h += "<div style='font-size:8px;color:#9fb2c8;font-weight:600;'>RPE ANT.</div></div>";
-
-    var _ct = _hoyS ? cmjTarjeta(j.id) : null;
-    h += "<div style='text-align:center;background:#10162b;border-radius:var(--r-sm);padding:6px 4px;border:1px solid #10162b;'>";
-    if(_ct && _ct.hay) h += "<div style='font-size:11px;font-weight:900;color:"+_ct.color+";padding-top:2px;'>"+escHtml(_ct.valor)+"</div>";
-    else h += "<div style='font-size:14px;font-weight:900;color:#9fb2c8;'>—</div>";
-    h += "<div style='font-size:8px;color:#9fb2c8;font-weight:600;'>CMJ</div>";
-    h += "<div style='font-size:8px;color:#9fb2c8;margin-top:1px;'>"+(_ct ? (_ct.hay ? escHtml(_ct.sub) : 'sin prueba') : 'solo hoy')+"</div>";
-    h += "</div>";
-
-    h += "</div>";
-
-    if(_estS==='alerta'){
-      h += "<div style='font-size:10px;color:"+brCard+";font-weight:600;line-height:1.5;display:flex;gap:5px;align-items:flex-start;'><span style='flex-shrink:0;display:inline-flex;margin-top:1px;'>"+_plIc('warn',13)+"</span><span>"+(_fu.length>1?'Alertas':'Alerta')+": "+_fu.join(' · ')+"</span></div>";
-    } else if(_estS==='sin_alerta'){
-      h += "<div style='font-size:10px;color:#22c55e;font-weight:600;'>"+_plIc('ok',13)+" Sin alertas</div>";
-    } else {
-      h += "<div style='font-size:10px;color:#94a3b8;font-weight:600;'>Sin datos</div>";
-    }
-
-    if(dispEst.restriccion){
-      h += "<div style='margin-top:6px;font-size:10px;color:#86efac;background:#10162b;border:1px solid rgba(0,212,255,.15);padding:4px 8px;border-radius:6px;'>"+_plIc('bolt',13)+" "+dispEst.restriccion+"</div>";
-    }
-    h += "</div>";
-  });
-
-  h += "</div>";
-  return h;
 }
 
 // ── TAB 3: NOVEDADES / LESIONES ─────────────────────────────────
