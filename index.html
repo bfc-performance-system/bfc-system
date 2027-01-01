@@ -3501,7 +3501,7 @@ var BIEN_SESIONES = []; // Sesiones de jornada (nombre, fecha, creadas manualmen
 // ✅ VERSIÓN DEL SISTEMA — actualizar este número cada vez que se suba una versión nueva a GitHub
 // Formato: YYYYMMDD.N (fecha + número de build del día)
 // IMPORTANTE: cambiar también BFC_CACHE_VERSION en sw.js al mismo número
-var BFC_APP_VERSION = '20261213.195';
+var BFC_APP_VERSION = '20261213.196';
 
 // ══════════════════════════════════════════════════════════════════════
 // RECARGA SEGURA — espera a que el profe no esté activo antes de recargar
@@ -35051,6 +35051,7 @@ function renderDisponibilidad(){
   var plantel = (Array.isArray(JDB) && JDB.length>0) ? JDB : (Array.isArray(PL) ? PL : []);
   var hoy = TODAY;
   var tabAct = window._dispTab || 'diaria';
+  if(tabAct==='semaforo'){ tabAct='diaria'; window._dispTab='diaria'; } // v.196: la pestaña Semáforo Riesgo se retiró; cae en Control Diario
 
   var h = "<div style='padding:24px 28px;'>";
 
@@ -35085,7 +35086,6 @@ function renderDisponibilidad(){
 
   var tabs = [
     {k:'diaria',       l:''+_plIc("clip",13)+' Control Diario'},
-    {k:'semaforo',     l:''+_plIc("gauge",13)+' Semáforo Riesgo'},
     {k:'novedades',    l:''+_plIc("pin",13)+' Novedades / Lesiones'},
     {k:'trazabilidad', l:''+_plIc("search",13)+' Trazabilidad'},
     {k:'areaMedica',   l:''+_plIc("les",13)+' Área Médica'},
@@ -35103,7 +35103,6 @@ function renderDisponibilidad(){
 
   try{
     if(tabAct==='diaria')       h += dispTabDiaria(plantel, hoy);
-    if(tabAct==='semaforo')     h += dispTabSemaforo(plantel, hoy);
     if(tabAct==='novedades')    h += dispTabNovedades(plantel, hoy);
     if(tabAct==='trazabilidad') h += dispTabTrazabilidad(plantel);
     if(tabAct==='areaMedica')   h += dispTabAreaMedica(plantel, hoy);
